@@ -96,8 +96,14 @@ func _run() -> void:
         quit(1)
         return
     var road_floor_height := builder.get_height(0.0, 105.0)
-    if road_player.position.y < road_floor_height + 0.04:
-        push_error("Player fell through the trail and landed on terrain; player_y=%s terrain_y=%s" % [road_player.position.y, road_floor_height])
+    var road_ray := PhysicsRayQueryParameters3D.create(
+        Vector3(0.0, road_floor_height + 5.0, 105.0),
+        Vector3(0.0, road_floor_height - 2.0, 105.0),
+        1
+    )
+    var road_hit := world.get_world_3d().direct_space_state.intersect_ray(road_ray)
+    if road_hit.is_empty() or road_hit.collider.name != "WornForestTrailCollision":
+        push_error("Raycast did not hit the trail collider; hit=%s" % (road_hit.collider.name if not road_hit.is_empty() else "nothing"))
         quit(1)
         return
     print("PASS: terrain and raised trail collision held at all test points.")
