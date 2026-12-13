@@ -123,6 +123,12 @@ jobs:
           set -euxo pipefail
           timeout 45s godot --headless --path . --quit-after 5
 
+      - name: Terrain collision and movement regression test
+        shell: bash
+        run: |
+          set -euxo pipefail
+          godot --headless --path . --script res://tests/terrain_physics_test.gd
+
       - name: Verify Android export configuration
         shell: bash
         run: |
