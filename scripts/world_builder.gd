@@ -2,8 +2,8 @@ extends RefCounted
 
 const SIZE := 360.0
 const HALF := SIZE * 0.5
-const CELLS := 112
-const COLLISION_TILE_CELLS := 14
+const CELLS := 160
+const COLLISION_TILE_CELLS := 16
 var rng := RandomNumberGenerator.new()
 var noise := FastNoiseLite.new()
 var detail := FastNoiseLite.new()
@@ -454,7 +454,7 @@ func _forest() -> void:
     root_mesh.bottom_radius = 0.18
     root_mesh.height = 2.8
     root_mesh.radial_segments = 10
-    for i in range(72):
+    for i in range(100):
         var angle := rng.randf_range(0.0, TAU)
         var radius := rng.randf_range(68.0, 174.0)
         var x := cos(angle) * radius
@@ -581,7 +581,7 @@ func _ground_cover() -> void:
     shrub.rings = 8
     var shrub_mat := _mat(Color(0.16, 0.29, 0.12), 0.96)
     var shrubs: Array[Transform3D] = []
-    for i in range(180):
+    for i in range(260):
         var x := rng.randf_range(-169.0, 169.0)
         var z := rng.randf_range(-119.0, 119.0)
         if abs(x) < 19.0 and abs(z) < 100.0:
@@ -593,7 +593,7 @@ func _ground_cover() -> void:
     var fern := _fern_mesh()
     var fern_mat := _mat(Color(0.19, 0.36, 0.16), 0.92)
     var ferns: Array[Transform3D] = []
-    for i in range(95):
+    for i in range(150):
         var x := rng.randf_range(-166.0, 166.0)
         var z := rng.randf_range(-116.0, 116.0)
         if abs(x) < 21.0 and abs(z) < 95.0:
@@ -697,7 +697,7 @@ func _rocks() -> void:
     rock.rings = 12
     var rocks: Array[Transform3D] = []
     var moss: Array[Transform3D] = []
-    for i in range(115):
+    for i in range(160):
         var x := rng.randf_range(-174.0, 174.0)
         var z := rng.randf_range(-124.0, 124.0)
         if abs(x) < 17.0 and abs(z) < 110.0:
