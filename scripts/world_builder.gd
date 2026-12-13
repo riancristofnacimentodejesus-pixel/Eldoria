@@ -852,7 +852,7 @@ func _trail() -> void:
 
     var road_body := StaticBody3D.new()
     road_body.name = "WornForestTrailCollision"
-    road_body.collision_layer = 1
+    road_body.collision_layer = 2
     road_body.collision_mask = 1
     var road_collision := CollisionShape3D.new()
     road_collision.shape = path.mesh.create_trimesh_shape()
