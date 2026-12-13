@@ -33,6 +33,24 @@ jobs:
           apt-get install -y --no-install-recommends curl unzip ca-certificates
           rm -rf /var/lib/apt/lists/*
 
+      - name: Install Android SDK components for Godot 4.4
+        shell: bash
+        run: |
+          set -euxo pipefail
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/lib/android-sdk}}"
+          command -v sdkmanager
+          sdkmanager --sdk_root="$SDK_DIR" --licenses < <(yes)
+          sdkmanager --sdk_root="$SDK_DIR" \
+            "platform-tools" \
+            "build-tools;34.0.0" \
+            "platforms;android-34" \
+            "cmdline-tools;latest" \
+            "cmake;3.10.2.4988404" \
+            "ndk;23.2.8568313"
+          test -x "$SDK_DIR/platform-tools/adb"
+          test -d "$SDK_DIR/build-tools/34.0.0"
+          test -d "$SDK_DIR/platforms/android-34"
+
       - name: Install Android export templates and configure signing
         shell: bash
         run: |
@@ -46,7 +64,7 @@ jobs:
           keytool -genkeypair -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US" -noprompt
           JAVA_BIN="$(readlink -f "$(command -v javac)")"
           JAVA_HOME_DIR="$(dirname "$(dirname "$JAVA_BIN")")"
-          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/opt/android-sdk}}"
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/lib/android-sdk}}"
           cat > "$HOME/.config/godot/editor_settings-4.tres" <<EOF_SETTINGS
           [gd_resource type="EditorSettings" format=3]
           [resource]
