@@ -32,6 +32,9 @@ func build_world(target: Node3D) -> void:
     _particles(Vector3(-10.0, _height(-10.0, -70.0) + 3.0, -69.0), 180)
     _particles(Vector3(0.0, 7.0, 0.0), 220)
 
+func get_height(x: float, z: float) -> float:
+    return _height(x, z)
+
 func _height(x: float, z: float) -> float:
     var broad := noise.get_noise_2d(x, z) * 8.0
     var fine := detail.get_noise_2d(x, z) * 1.7
@@ -111,6 +114,15 @@ func _terrain() -> void:
     material.roughness = 0.96
     terrain.material_override = material
     root.add_child(terrain)
+
+    var terrain_body := StaticBody3D.new()
+    terrain_body.name = "ValleyTerrainCollision"
+    var terrain_collision := CollisionShape3D.new()
+    var terrain_shape := ConcavePolygonShape3D.new()
+    terrain_shape.set_faces(terrain.mesh.get_faces())
+    terrain_collision.shape = terrain_shape
+    terrain_body.add_child(terrain_collision)
+    root.add_child(terrain_body)
 
 func _terrain_vertex(st: SurfaceTool, p: Vector3) -> void:
     var n := detail.get_noise_2d(p.x, p.z)
