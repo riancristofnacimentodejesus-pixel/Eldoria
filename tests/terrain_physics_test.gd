@@ -72,5 +72,28 @@ func _run() -> void:
         player.queue_free()
         await physics_frame
 
-    print("PASS: terrain collision held at all spawn points and during movement.")
+    var road_player := CharacterBody3D.new()
+    road_player.collision_layer = 1
+    road_player.collision_mask = 1
+    var road_capsule := CapsuleShape3D.new()
+    road_capsule.radius = 0.38
+    road_capsule.height = 1.82
+    var road_collision := CollisionShape3D.new()
+    road_collision.shape = road_capsule
+    road_collision.position.y = 0.91
+    road_player.add_child(road_collision)
+    road_player.position = Vector3(0.0, builder.get_height(0.0, 105.0) + 1.1, 105.0)
+    world.add_child(road_player)
+    for frame in range(90):
+        if not road_player.is_on_floor():
+            road_player.velocity.y -= 19.6 / 60.0
+        else:
+            road_player.velocity.y = 0.0
+        road_player.move_and_slide()
+        await physics_frame
+    if not road_player.is_on_floor():
+        push_error("Trail collision failed at the starting path; player_y=%s" % road_player.position.y)
+        quit(1)
+        return
+    print("PASS: terrain and starting trail collision held at all test points.")
     quit(0)
