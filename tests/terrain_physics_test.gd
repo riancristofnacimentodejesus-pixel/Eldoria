@@ -95,5 +95,10 @@ func _run() -> void:
         push_error("Trail collision failed at the starting path; player_y=%s" % road_player.position.y)
         quit(1)
         return
-    print("PASS: terrain and starting trail collision held at all test points.")
+    var road_floor_height := builder.get_height(0.0, 105.0)
+    if road_player.position.y < road_floor_height + 0.04:
+        push_error("Player fell through the trail and landed on terrain; player_y=%s terrain_y=%s" % [road_player.position.y, road_floor_height])
+        quit(1)
+        return
+    print("PASS: terrain and raised trail collision held at all test points.")
     quit(0)
