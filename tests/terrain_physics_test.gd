@@ -101,6 +101,7 @@ func _run() -> void:
         Vector3(0.0, road_floor_height - 2.0, 105.0),
         1
     )
+    road_ray.exclude = [road_player.get_rid()]
     var road_hit := world.get_world_3d().direct_space_state.intersect_ray(road_ray)
     if road_hit.is_empty() or road_hit.collider.name != "WornForestTrailCollision":
         push_error("Raycast did not hit the trail collider; hit=%s" % (road_hit.collider.name if not road_hit.is_empty() else "nothing"))
