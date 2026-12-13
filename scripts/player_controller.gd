@@ -89,56 +89,92 @@ func _physics_process(delta: float) -> void:
         velocity.x = direction.x * DODGE_SPEED
         velocity.z = direction.z * DODGE_SPEED
     else:
-        var speed := 2.8 if in_water else WALK_SPEED
-        if not in_water and (run_held or Input.is_action_pressed("run")):
-            speed = RUN_SPEED
-        velocity.x = direction.x * speed
-        velocity.z = direction.z * speed
+        var target_speed := 0.0
+        if direction.length_squared() > 0.001:
+            target_speed = 2.8 if in_water else (RUN_SPEED if run_held or Input.is_action_pressed("run") else WALK_SPEED)
+        var current_horizontal := Vector2(velocity.x, velocity.z).length()
+        var acceleration := 10.0 if target_speed > current_horizontal else 17.0
+        var target_velocity := direction * target_speed
+        velocity.x = move_toward(velocity.x, target_velocity.x, acceleration * delta)
+        velocity.z = move_toward(velocity.z, target_velocity.z, acceleration * delta)
 
     move_and_slide()
-    global_position.x = clampf(global_position.x, -126.0, 126.0)
-    global_position.z = clampf(global_position.z, -126.0, 126.0)
+    global_position.x = clampf(global_position.x, -176.0, 176.0)
+    global_position.z = clampf(global_position.z, -176.0, 176.0)
 
     if direction.length_squared() > 0.01:
         var target_yaw := atan2(-direction.x, -direction.z)
         rotation.y = lerp_angle(rotation.y, target_yaw, 1.0 - exp(-12.0 * delta))
-        _play_movement_animation("run" if run_held or Input.is_action_pressed("run") else "walk")
+
+    var horizontal_speed := Vector2(velocity.x, velocity.z).length()
+    if not is_on_floor():
+        _play_movement_animation("jump" if velocity.y > 0.5 else "fall", 1.0)
+    elif horizontal_speed < 0.18:
+        _play_movement_animation("idle", 1.0)
+    elif horizontal_speed > WALK_SPEED * 0.82 and (run_held or Input.is_action_pressed("run")):
+        _play_movement_animation("run", horizontal_speed / RUN_SPEED)
     else:
-        _play_movement_animation("idle")
+        _play_movement_animation("walk", horizontal_speed / WALK_SPEED)
 
 func set_visual(model: Node3D) -> void:
     if visual != null and is_instance_valid(visual):
         visual.queue_free()
     visual = model
+    animation_player = null
+    current_animation = ""
     if visual == null:
         return
     for item in visual.find_children("*", "AnimationPlayer", true, false):
         animation_player = item as AnimationPlayer
         if animation_player != null:
             break
-    _play_movement_animation("idle")
+    if animation_player != null:
+        print("Player animation clips: ", animation_player.get_animation_list())
+        _play_movement_animation("idle", 1.0)
+    else:
+        push_warning("O modelo do personagem não contém AnimationPlayer; animações esqueléticas indisponíveis.")
 
-func _play_movement_animation(state: String) -> void:
+func _play_movement_animation(state: String, speed_ratio: float = 1.0) -> void:
     if animation_player == null:
         return
     var chosen := ""
-    for animation_name in animation_player.get_animation_list():
-        var lower := animation_name.to_lower()
-        if lower.contains(state):
-            chosen = animation_name
+    var terms: Array[String] = []
+    match state:
+        "idle":
+            terms = ["idle", "stand", "breath"]
+        "walk":
+            terms = ["walk", "locomotion", "move"]
+        "run":
+            terms = ["run", "sprint", "jog"]
+        "jump":
+            terms = ["jump", "takeoff"]
+        "fall":
+            terms = ["fall", "air", "jump"]
+        _:
+            terms = [state]
+    for term in terms:
+        for animation_name in animation_player.get_animation_list():
+            if animation_name.to_lower().contains(term):
+                chosen = animation_name
+                break
+        if chosen != "":
             break
     if chosen == "" and state == "run":
         for animation_name in animation_player.get_animation_list():
             if animation_name.to_lower().contains("walk"):
                 chosen = animation_name
                 break
-    if chosen == "" and state != "idle":
+    if chosen == "" and state == "fall":
+        for animation_name in animation_player.get_animation_list():
+            if animation_name.to_lower().contains("jump"):
+                chosen = animation_name
+                break
+    if chosen == "":
         return
-    if chosen == "" and animation_player.get_animation_list().size() > 0:
-        chosen = animation_player.get_animation_list()[0]
-    if chosen != "" and chosen != current_animation:
+    if chosen != current_animation:
         current_animation = chosen
-        animation_player.play(chosen)
+        animation_player.play(chosen, 0.16)
+    animation_player.speed_scale = clampf(speed_ratio, 0.72, 1.55)
 
 func attack() -> void:
     if attack_cooldown > 0.0 or health <= 0.0:
