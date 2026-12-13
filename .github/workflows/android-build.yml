@@ -11,7 +11,6 @@ on:
       - '**.godot'
       - 'project.godot'
       - 'export_presets.cfg'
-      - 'export_presets.cfg'
       - '.github/workflows/android-build.yml'
 
 permissions:
@@ -26,18 +25,41 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Prepare export templates
+      - name: Install Android export templates and configure signing
+        shell: bash
         run: |
-          mkdir -p ~/.cache
-          godot --headless --editor --path . --quit || true
+          set -euxo pipefail
+          GODOT_VERSION="4.4.1"
+          TEMPLATE_DIR="$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
+          mkdir -p "$TEMPLATE_DIR" "$HOME/.android" "$HOME/.config/godot"
+          curl -L --fail --retry 3 "https://downloads.tuxfamily.org/godotengine/${GODOT_VERSION}/Godot_v${GODOT_VERSION}-stable_export_templates.tpz" -o /tmp/godot-templates.tpz
+          unzip -o /tmp/godot-templates.tpz -d /tmp/godot-templates
+          cp -a /tmp/godot-templates/templates/. "$TEMPLATE_DIR/"
+          keytool -genkeypair -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US" -noprompt
+          JAVA_BIN="$(readlink -f "$(command -v javac)")"
+          JAVA_HOME_DIR="$(dirname "$(dirname "$JAVA_BIN")")"
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/opt/android-sdk}}"
+          cat > "$HOME/.config/godot/editor_settings-4.tres" <<EOF
+          [gd_resource type="EditorSettings" format=3]
+          [resource]
+          export/android/android_sdk_path = "$SDK_DIR"
+          export/android/java_sdk_path = "$JAVA_HOME_DIR"
+          export/android/debug_keystore = "$HOME/.android/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          EOF
+          echo "JAVA_HOME=$JAVA_HOME_DIR" >> "$GITHUB_ENV"
+          echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_DIR" >> "$GITHUB_ENV"
 
-      - name: Validate project
+      - name: Import and validate project
         run: godot --headless --editor --path . --quit
 
       - name: Export Android APK
         run: |
           mkdir -p build
           godot --headless --path . --export-debug "Android" build/Eldoria-debug.apk
+          test -s build/Eldoria-debug.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
