@@ -125,9 +125,17 @@ func _create_hud() -> void:
     add_child(boss_bar)
 
 func _create_buttons() -> void:
-    var male_button := _make_button("GUERREIRO", -270.0, 18.0, 112.0, 38.0)
+    var male_button := _make_button("GUERREIRO", -270.0, 16.0, 112.0, 38.0)
+    male_button.anchor_top = 0.0
+    male_button.anchor_bottom = 0.0
+    male_button.offset_top = 16.0
+    male_button.offset_bottom = 54.0
     male_button.pressed.connect(func(): hero_selected.emit("male"))
-    var female_button := _make_button("GUERREIRA", -150.0, 18.0, 112.0, 38.0)
+    var female_button := _make_button("GUERREIRA", -150.0, 16.0, 112.0, 38.0)
+    female_button.anchor_top = 0.0
+    female_button.anchor_bottom = 0.0
+    female_button.offset_top = 16.0
+    female_button.offset_bottom = 54.0
     female_button.pressed.connect(func(): hero_selected.emit("female"))
 
     var dodge_button := _make_button("ESQUIVA", -204.0, -102.0, 82.0, 70.0)
