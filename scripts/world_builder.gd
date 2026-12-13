@@ -294,7 +294,7 @@ func _forest() -> void:
     branch.bottom_radius = 0.15
     branch.height = 2.8
     branch.radial_segments = 10
-    var branch_mat := _mat(Color(0.23, 0.13, 0.07), 0.98)
+    var branch_mat := _wind_branch_material()
     var crown := SphereMesh.new()
     crown.radius = 1.0
     crown.height = 2.0
@@ -405,6 +405,27 @@ void vertex() {
 void fragment() {
     ALBEDO = leaf_color.rgb;
     ROUGHNESS = 0.84;
+}
+"""
+    var material := ShaderMaterial.new()
+    material.shader = shader
+    return material
+
+
+func _wind_branch_material() -> ShaderMaterial:
+    var shader := Shader.new()
+    shader.code = """
+shader_type spatial;
+uniform vec4 bark_color : source_color = vec4(0.23, 0.13, 0.07, 1.0);
+void vertex() {
+    float phase = TIME * 0.82 + MODEL_MATRIX[3].x * 0.11 + MODEL_MATRIX[3].z * 0.09;
+    float bend = sin(phase + VERTEX.y * 0.32) * VERTEX.y * VERTEX.y * 0.006;
+    VERTEX.x += bend;
+    VERTEX.z += cos(phase * 0.74) * VERTEX.y * VERTEX.y * 0.0025;
+}
+void fragment() {
+    ALBEDO = bark_color.rgb;
+    ROUGHNESS = 0.98;
 }
 """
     var material := ShaderMaterial.new()
