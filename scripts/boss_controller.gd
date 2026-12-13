@@ -39,7 +39,7 @@ func _physics_process(delta: float) -> void:
         direction = offset.normalized()
         velocity.x = direction.x * movement_speed
         velocity.z = direction.z * movement_speed
-        rotation.y = lerp_angle(rotation.y, atan2(direction.x, direction.z), 1.0 - exp(-5.0 * delta))
+        rotation.y = lerp_angle(rotation.y, atan2(-direction.x, -direction.z), 1.0 - exp(-5.0 * delta))
     else:
         velocity.x = move_toward(velocity.x, 0.0, 7.0 * delta)
         velocity.z = move_toward(velocity.z, 0.0, 7.0 * delta)
