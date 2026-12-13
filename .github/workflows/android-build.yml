@@ -11,6 +11,7 @@ on:
       - '**.godot'
       - 'project.godot'
       - 'export_presets.cfg'
+      - 'export_presets.cfg'
       - '.github/workflows/android-build.yml'
 
 permissions:
