@@ -23,7 +23,11 @@ func _process(delta: float) -> void:
     var horizontal := cos(pitch)
     var offset := Vector3(sin(yaw) * horizontal, sin(pitch), cos(yaw) * horizontal) * distance
     var desired := focus + offset
-    camera.global_position = camera.global_position.lerp(desired, 1.0 - exp(-7.0 * delta))
+    if not camera_snapped:
+        camera.global_position = desired
+        camera_snapped = true
+    else:
+        camera.global_position = camera.global_position.lerp(desired, 1.0 - exp(-10.0 * delta))
     camera.look_at(focus, Vector3.UP)
 
 func _unhandled_input(event: InputEvent) -> void:
