@@ -137,8 +137,8 @@ func _run() -> void:
 
     var ruin_base_y: float = builder.get_height(22.0, -28.0)
     var column_ray := PhysicsRayQueryParameters3D.create(
-        Vector3(29.0, ruin_base_y + 12.0, -28.0),
-        Vector3(29.0, ruin_base_y - 1.0, -28.0),
+        Vector3(29.68, ruin_base_y + 12.0, -28.0),
+        Vector3(29.68, ruin_base_y - 1.0, -28.0),
         1
     )
     column_ray.exclude = [road_player.get_rid()]
