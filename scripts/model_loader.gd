@@ -1,0 +1,118 @@
+extends Node
+
+signal model_loaded(key: String, model: Node3D)
+signal model_failed(key: String, message: String)
+
+const MODEL_URLS := {
+    "male": "https://cdn.mint.gg/owned-artifacts/69ee0af9b2a54f2d908997a6ea8147e5448b18d485596e30084f0660f6f75158",
+    "female": "https://cdn.mint.gg/owned-artifacts/6135f6ac1b74d76cf3b802d55043dabc5c53d0f8c1a765247b5cb88a692661e8",
+    "dragon": "https://cdn.mint.gg/owned-artifacts/5dae7637e179d0c865150008bbb59e64bdd92f03f2a0a114689c535790e79ea3"
+}
+
+var cached_bytes: Dictionary = {}
+
+func load_model(key: String, parent: Node3D, target_height: float) -> void:
+    if not MODEL_URLS.has(key):
+        model_failed.emit(key, "Modelo não cadastrado.")
+        return
+
+    var resource_path := "res://assets/models/%s.glb" % key
+    if ResourceLoader.exists(resource_path):
+        var packed := ResourceLoader.load(resource_path) as PackedScene
+        if packed == null:
+            model_failed.emit(key, "O arquivo 3D não pôde ser importado pelo Godot.")
+            return
+        _attach_and_fit(key, packed.instantiate() as Node3D, parent, target_height)
+        return
+
+    if cached_bytes.has(key):
+        _create_from_buffer(key, cached_bytes[key], parent, target_height)
+        return
+
+    var cache_path := "user://models/%s.glb" % key
+    if FileAccess.file_exists(cache_path):
+        var cached := FileAccess.get_file_as_bytes(cache_path)
+        cached_bytes[key] = cached
+        _create_from_buffer(key, cached, parent, target_height)
+        return
+
+    var request := HTTPRequest.new()
+    request.timeout = 60.0
+    add_child(request)
+    request.request_completed.connect(_on_request_completed.bind(key, parent, target_height, request), CONNECT_ONE_SHOT)
+    var error := request.request(MODEL_URLS[key])
+    if error != OK:
+        request.queue_free()
+        model_failed.emit(key, "Não foi possível iniciar o download do modelo 3D.")
+
+func _on_request_completed(
+    result: int,
+    response_code: int,
+    _headers: PackedStringArray,
+    body: PackedByteArray,
+    key: String,
+    parent: Node3D,
+    target_height: float,
+    request: HTTPRequest
+) -> void:
+    request.queue_free()
+    if result != HTTPRequest.RESULT_SUCCESS or response_code < 200 or response_code >= 300 or body.size() < 1024:
+        model_failed.emit(key, "O servidor não entregou o modelo 3D. Verifique a conexão.")
+        return
+
+    cached_bytes[key] = body
+    DirAccess.make_dir_recursive_absolute("user://models")
+    var file := FileAccess.open("user://models/%s.glb" % key, FileAccess.WRITE)
+    if file != null:
+        file.store_buffer(body)
+        file.close()
+    _create_from_buffer(key, body, parent, target_height)
+
+func _create_from_buffer(key: String, bytes: PackedByteArray, parent: Node3D, target_height: float) -> void:
+    var document := GLTFDocument.new()
+    var state := GLTFState.new()
+    var error := document.append_from_buffer(bytes, "", state)
+    if error != OK:
+        model_failed.emit(key, "O modelo 3D usa um formato que esta versão do Godot não conseguiu importar.")
+        return
+    var model := document.generate_scene(state)
+    if model == null:
+        model_failed.emit(key, "O Godot não conseguiu montar a cena do modelo 3D.")
+        return
+    _attach_and_fit(key, model, parent, target_height)
+
+func _attach_and_fit(key: String, model: Node3D, parent: Node3D, target_height: float) -> void:
+    if model == null:
+        model_failed.emit(key, "O arquivo não contém uma cena 3D válida.")
+        return
+    parent.add_child(model)
+    model.scale = Vector3.ONE
+    model.position = Vector3.ZERO
+    model.force_update_transform()
+
+    var bounds := AABB()
+    var has_bounds := false
+    var mesh_nodes := model.find_children("*", "MeshInstance3D", true, false)
+    for item in mesh_nodes:
+        var mesh_node := item as MeshInstance3D
+        if mesh_node == null or mesh_node.mesh == null:
+            continue
+        var relative_transform := model.global_transform.affine_inverse() * mesh_node.global_transform
+        var mesh_bounds := mesh_node.get_aabb().transformed(relative_transform)
+        if has_bounds:
+            bounds = bounds.merge(mesh_bounds)
+        else:
+            bounds = mesh_bounds
+            has_bounds = true
+
+    if has_bounds and bounds.size.y > 0.001:
+        var scale_factor := target_height / bounds.size.y
+        model.scale = Vector3.ONE * scale_factor
+        model.position.y = -bounds.position.y * scale_factor
+
+    for item in model.find_children("*", "MeshInstance3D", true, false):
+        var mesh_node := item as MeshInstance3D
+        mesh_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+        mesh_node.receive_shadow = true
+
+    model_loaded.emit(key, model)
