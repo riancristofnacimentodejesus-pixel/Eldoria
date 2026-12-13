@@ -78,6 +78,32 @@ jobs:
           echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK_DIR" >> "$GITHUB_ENV"
 
+      - name: Download existing character and dragon models
+        shell: bash
+        run: |
+          set -euxo pipefail
+          mkdir -p assets/models
+          curl -fL --retry 3 --retry-delay 2 "https://cdn.mint.gg/owned-artifacts/69ee0af9b2a54f2d908997a6ea8147e5448b18d485596e30084f0660f6f75158" -o assets/models/male.glb
+          curl -fL --retry 3 --retry-delay 2 "https://cdn.mint.gg/owned-artifacts/6135f6ac1b74d76cf3b802d55043dabc5c53d0f8c1a765247b5cb88a692661e8" -o assets/models/female.glb
+          curl -fL --retry 3 --retry-delay 2 "https://cdn.mint.gg/owned-artifacts/5dae7637e179d0c865150008bbb59e64bdd92f03f2a0a114689c535790e79ea3" -o assets/models/dragon.glb
+          python3 - <<'PY'
+          import json, pathlib, struct
+          for path in sorted(pathlib.Path("assets/models").glob("*.glb")):
+              data = path.read_bytes()
+              if len(data) < 1024 or data[:4] != b"glTF":
+                  raise SystemExit(f"Invalid GLB asset: {path}")
+              json_length, chunk_type = struct.unpack_from("<II", data, 12)
+              if chunk_type != 0x4E4F534A:
+                  raise SystemExit(f"Missing GLB JSON chunk: {path}")
+              document = json.loads(data[20:20 + json_length])
+              unsupported = set(document.get("extensionsRequired", [])) & {
+                  "EXT_meshopt_compression", "KHR_draco_mesh_compression"
+              }
+              if unsupported:
+                  raise SystemExit(f"Godot 4.4 cannot import compressed mesh extensions in {path}: {sorted(unsupported)}")
+              print(f"Verified {path}: {len(data)} bytes, {len(document.get('meshes', []))} meshes, {len(document.get('animations', []))} animation clips")
+          PY
+
       - name: Import and validate project
         run: godot --headless --editor --path . --quit
 
