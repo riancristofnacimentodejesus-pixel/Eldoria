@@ -120,6 +120,8 @@ jobs:
           test -f "$HOME/.android/debug.keystore"
           test -f "$HOME/.local/share/godot/export_templates/4.4.1.stable/android_debug.apk"
           test -x "$SDK_DIR/build-tools/34.0.0/apksigner"
+          test -d "$SDK_DIR/cmake/3.10.2.4988404"
+          test -d "$SDK_DIR/ndk/23.2.8568313"
           adb start-server
           JAVA_HOME_DIR="${JAVA_HOME:-/usr/lib/jvm/java-17-openjdk-amd64}"
           cat > "$HOME/.config/godot/editor_settings-4.4.tres" <<EOF_SETTINGS
