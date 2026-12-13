@@ -81,6 +81,8 @@ func _physics_process(delta: float) -> void:
         velocity.z = direction.z * speed
 
     move_and_slide()
+    global_position.x = clampf(global_position.x, -126.0, 126.0)
+    global_position.z = clampf(global_position.z, -126.0, 126.0)
 
     if direction.length_squared() > 0.01:
         var target_yaw := atan2(-direction.x, -direction.z)
@@ -128,8 +130,11 @@ func attack() -> void:
         return
     attack_cooldown = 0.48
     var direction := -global_transform.basis.z
+    if movement_camera != null:
+        direction = -movement_camera.global_transform.basis.z
     direction.y = 0.0
     direction = direction.normalized()
+    rotation.y = atan2(-direction.x, -direction.z)
     attack_requested.emit(global_position + Vector3(0.0, 1.25, 0.0) + direction * 0.9, direction)
 
 func dodge() -> void:
