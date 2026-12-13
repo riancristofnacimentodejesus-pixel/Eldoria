@@ -287,11 +287,15 @@ func _add_river_water_areas() -> void:
         collision.shape = shape
         area.add_child(collision)
         area.body_entered.connect(func(body: Node3D) -> void:
-            if body.has_method("set_in_water"):
+            if body.has_method("enter_water_volume"):
+                body.enter_water_volume()
+            elif body.has_method("set_in_water"):
                 body.set_in_water(true)
         )
         area.body_exited.connect(func(body: Node3D) -> void:
-            if body.has_method("set_in_water"):
+            if body.has_method("exit_water_volume"):
+                body.exit_water_volume()
+            elif body.has_method("set_in_water"):
                 body.set_in_water(false)
         )
         root.add_child(area)
