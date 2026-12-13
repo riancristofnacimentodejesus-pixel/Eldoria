@@ -29,10 +29,12 @@ var last_move_direction := Vector3.ZERO
 func _ready() -> void:
     collision_layer = 1
     collision_mask = 3
-    floor_snap_length = 0.45
-    floor_max_angle = deg_to_rad(55.0)
+    floor_snap_length = 0.7
+    floor_max_angle = deg_to_rad(50.0)
     floor_block_on_wall = true
-    safe_margin = 0.05
+    floor_constant_speed = true
+    floor_stop_on_slope = true
+    safe_margin = 0.02
     var shape := CapsuleShape3D.new()
     shape.radius = 0.38
     shape.height = 1.82
@@ -99,6 +101,9 @@ func _physics_process(delta: float) -> void:
         velocity.z = move_toward(velocity.z, target_velocity.z, acceleration * delta)
 
     move_and_slide()
+    if velocity.y <= 0.0 and not is_on_floor():
+        apply_floor_snap()
+    _align_visual_to_ground(delta)
     global_position.x = clampf(global_position.x, -176.0, 176.0)
     global_position.z = clampf(global_position.z, -176.0, 176.0)
 
@@ -128,11 +133,25 @@ func set_visual(model: Node3D) -> void:
         animation_player = item as AnimationPlayer
         if animation_player != null:
             break
-    if animation_player != null:
+    if animation_player != null and not animation_player.get_animation_list().is_empty():
         print("Player animation clips: ", animation_player.get_animation_list())
         _play_movement_animation("idle", 1.0)
     else:
-        push_warning("O modelo do personagem não contém AnimationPlayer; animações esqueléticas indisponíveis.")
+        animation_player = null
+        push_warning("MODELO SEM CLIPES DE ANIMAÇÃO: é necessário integrar um GLB humanoide rigado com idle/walk/run/jump; o controlador não inventará animações falsas.")
+
+func _align_visual_to_ground(delta: float) -> void:
+    if visual == null or not is_instance_valid(visual):
+        return
+    var target_x := 0.0
+    var target_z := 0.0
+    if is_on_floor():
+        var local_normal := global_transform.basis.inverse() * get_floor_normal()
+        target_x = atan2(local_normal.z, maxf(0.001, local_normal.y))
+        target_z = -atan2(local_normal.x, maxf(0.001, local_normal.y))
+    var blend := 1.0 - exp(-16.0 * delta)
+    visual.rotation.x = lerp_angle(visual.rotation.x, target_x, blend)
+    visual.rotation.z = lerp_angle(visual.rotation.z, target_z, blend)
 
 func _play_movement_animation(state: String, speed_ratio: float = 1.0) -> void:
     if animation_player == null:
