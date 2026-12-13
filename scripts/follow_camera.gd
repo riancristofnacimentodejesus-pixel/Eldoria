@@ -7,6 +7,7 @@ var pitch := 0.28
 var distance := 7.2
 var mouse_dragging := false
 var active_look_touch := -1
+var camera_snapped := false
 
 func _ready() -> void:
     camera = Camera3D.new()
