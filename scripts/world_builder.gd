@@ -306,6 +306,7 @@ func _forest() -> void:
     var branches: Array[Transform3D] = []
     var crowns: Array[Transform3D] = []
     var lit_crowns: Array[Transform3D] = []
+    var leaves: Array[Transform3D] = []
     var roots: Array[Transform3D] = []
     var root_mesh := CylinderMesh.new()
     root_mesh.top_radius = 0.045
@@ -344,11 +345,24 @@ func _forest() -> void:
                 lit_crowns.append(tr)
             else:
                 crowns.append(tr)
+        # Individual leaf meshes are instanced separately so the wind shader can
+        # sway each leaf subtly while nearby leaves share the same gust direction.
+        for leaf_index in range(44):
+            var leaf_angle := rng.randf_range(0.0, TAU)
+            var leaf_radius := rng.randf_range(1.0, 3.5) * s
+            var leaf_position := Vector3(
+                x + cos(leaf_angle) * leaf_radius,
+                ground + rng.randf_range(6.2, 9.8) * s,
+                z + sin(leaf_angle) * leaf_radius
+            )
+            var leaf_scale := rng.randf_range(0.42, 0.78) * s
+            leaves.append(_xform(leaf_position, Vector3.ONE * leaf_scale, rng.randf_range(0.0, TAU)))
     _multi("ForestTrunks", trunk, bark, trunks)
     _multi("ExposedTreeRoots", root_mesh, bark, roots)
     _multi("ForkedBranches", branch, branch_mat, branches)
     _multi("LayeredCanopies", crown, deep, crowns)
     _multi("SunlitCanopyClusters", crown, light, lit_crowns)
+    _multi("IndividualWindLeaves", _leaf_mesh(), _wind_leaf_material(), leaves)
     _add_tree_trunk_collisions(trunks)
 
 func _ground_cover() -> void:
