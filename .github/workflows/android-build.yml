@@ -112,6 +112,7 @@ jobs:
           PY
 
       - name: Import and validate project
+        shell: bash
         run: |
           set -euxo pipefail
           godot --headless --editor --path . --quit
