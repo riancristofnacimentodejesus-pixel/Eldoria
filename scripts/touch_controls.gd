@@ -19,6 +19,8 @@ var boss_value_label: Label
 func _ready() -> void:
     set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     mouse_filter = Control.MOUSE_FILTER_IGNORE
+    _update_joystick_center()
+    get_viewport().size_changed.connect(_update_joystick_center)
     _create_hud()
     _create_buttons()
     queue_redraw()
@@ -26,9 +28,11 @@ func _ready() -> void:
 func _process(_delta: float) -> void:
     queue_redraw()
 
-func _draw() -> void:
+func _update_joystick_center() -> void:
     var view_size := get_viewport_rect().size
     joystick_center = Vector2(104.0, view_size.y - 108.0)
+
+func _draw() -> void:
     draw_circle(joystick_center, joystick_radius, Color(0.025, 0.055, 0.06, 0.54))
     draw_arc(joystick_center, joystick_radius, 0.0, TAU, 64, Color(0.82, 0.72, 0.48, 0.62), 2.0, true)
     draw_circle(joystick_center + joystick_vector * 48.0, 24.0, Color(0.78, 0.68, 0.43, 0.88))
