@@ -69,7 +69,7 @@ jobs:
           JAVA_BIN="$(readlink -f "$(command -v javac)")"
           JAVA_HOME_DIR="$(dirname "$(dirname "$JAVA_BIN")")"
           SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/lib/android-sdk}}"
-          cat > "$HOME/.config/godot/editor_settings-4.tres" <<EOF_SETTINGS
+          cat > "$HOME/.config/godot/editor_settings-4.4.tres" <<EOF_SETTINGS
           [gd_resource type="EditorSettings" format=3]
           [resource]
           export/android/android_sdk_path = "$SDK_DIR"
@@ -120,7 +120,7 @@ jobs:
           test -f "$HOME/.local/share/godot/export_templates/4.4.1.stable/android_debug.apk"
           test -x "$SDK_DIR/build-tools/34.0.0/apksigner"
           adb start-server
-          cat "$HOME/.config/godot/editor_settings-4.tres"
+          cat "$HOME/.config/godot/editor_settings-4.4.tres"
 
       - name: Export Android APK
         shell: bash
