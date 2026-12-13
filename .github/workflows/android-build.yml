@@ -19,7 +19,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: eldoria-android-build
+  group: eldoria-android-build-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -134,7 +134,10 @@ jobs:
         shell: bash
         run: |
           set -euxo pipefail
-          godot --headless --path . --script res://tests/terrain_physics_test.gd
+          for attempt in 1 2 3; do
+            echo "Terrain/path regression pass $attempt/3"
+            godot --headless --path . --script res://tests/terrain_physics_test.gd
+          done
 
       - name: Verify Android export configuration
         shell: bash
