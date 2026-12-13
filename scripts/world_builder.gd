@@ -365,6 +365,52 @@ func _forest() -> void:
     _multi("IndividualWindLeaves", _leaf_mesh(), _wind_leaf_material(), leaves)
     _add_tree_trunk_collisions(trunks)
 
+
+func _leaf_mesh() -> ArrayMesh:
+    # Pointed leaf silhouette with a raised central vein.
+    var st := SurfaceTool.new()
+    st.begin(Mesh.PRIMITIVE_TRIANGLES)
+    var base := Vector3(0.0, 0.0, 0.0)
+    var left := Vector3(0.15, 0.23, 0.0)
+    var middle := Vector3(0.0, 0.43, 0.055)
+    var right := Vector3(-0.15, 0.23, 0.0)
+    var tip := Vector3(0.0, 0.76, 0.0)
+    st.add_vertex(base)
+    st.add_vertex(left)
+    st.add_vertex(middle)
+    st.add_vertex(base)
+    st.add_vertex(middle)
+    st.add_vertex(right)
+    st.add_vertex(left)
+    st.add_vertex(tip)
+    st.add_vertex(middle)
+    st.add_vertex(middle)
+    st.add_vertex(tip)
+    st.add_vertex(right)
+    st.generate_normals()
+    return st.commit()
+
+func _wind_leaf_material() -> ShaderMaterial:
+    var shader := Shader.new()
+    shader.code = """
+shader_type spatial;
+render_mode cull_disabled;
+uniform vec4 leaf_color : source_color = vec4(0.16, 0.34, 0.12, 1.0);
+void vertex() {
+    float phase = TIME * 1.25 + MODEL_MATRIX[3].x * 0.17 + MODEL_MATRIX[3].z * 0.13;
+    float height_factor = clamp(VERTEX.y / 0.76, 0.0, 1.0);
+    VERTEX.x += sin(phase + VERTEX.y * 1.7) * height_factor * 0.075;
+    VERTEX.z += cos(phase * 0.78 + VERTEX.y * 1.25) * height_factor * 0.035;
+}
+void fragment() {
+    ALBEDO = leaf_color.rgb;
+    ROUGHNESS = 0.84;
+}
+"""
+    var material := ShaderMaterial.new()
+    material.shader = shader
+    return material
+
 func _ground_cover() -> void:
     var shrub := SphereMesh.new()
     shrub.radius = 1.0
