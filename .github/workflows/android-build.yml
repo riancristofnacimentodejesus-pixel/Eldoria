@@ -3,7 +3,7 @@ name: Eldoria Android Build
 on:
   workflow_dispatch:
   push:
-    branches: [ main ]
+    branches: [ main, visual-foundation ]
     paths:
       - '**.gd'
       - '**.tscn'
@@ -11,6 +11,8 @@ on:
       - '**.godot'
       - 'project.godot'
       - 'export_presets.cfg'
+      - 'assets/models/**'
+      - 'assets/environment/**'
       - '.github/workflows/android-build.yml'
 
 permissions:
