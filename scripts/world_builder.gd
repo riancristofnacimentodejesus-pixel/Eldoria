@@ -3,7 +3,7 @@ extends RefCounted
 const SIZE := 260.0
 const HALF := SIZE * 0.5
 const CELLS := 112
-const COLLISION_COLLISION_TILE_CELLS := 14
+const COLLISION_TILE_CELLS := 14
 var rng := RandomNumberGenerator.new()
 var noise := FastNoiseLite.new()
 var detail := FastNoiseLite.new()
