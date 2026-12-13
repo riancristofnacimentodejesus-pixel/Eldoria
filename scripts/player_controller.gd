@@ -23,10 +23,11 @@ var dodge_direction := Vector3.ZERO
 var invulnerability_timer := 0.0
 var run_held := false
 var in_water := false
+var last_move_direction := Vector3.ZERO
 
 func _ready() -> void:
     collision_layer = 1
-    collision_mask = 1
+    collision_mask = 3
     var shape := CapsuleShape3D.new()
     shape.radius = 0.38
     shape.height = 1.82
@@ -58,6 +59,8 @@ func _physics_process(delta: float) -> void:
 
     if direction.length_squared() > 1.0:
         direction = direction.normalized()
+    if direction.length_squared() > 0.01:
+        last_move_direction = direction
 
     if Input.is_action_just_pressed("jump") and is_on_floor():
         velocity.y = JUMP_VELOCITY
@@ -147,7 +150,9 @@ func attack() -> void:
 func dodge() -> void:
     if dodge_timer > 0.0 or health <= 0.0:
         return
-    dodge_direction = -global_transform.basis.z
+    dodge_direction = last_move_direction
+    if dodge_direction.length_squared() < 0.01:
+        dodge_direction = -global_transform.basis.z
     dodge_direction.y = 0.0
     if dodge_direction.length_squared() < 0.01:
         dodge_direction = Vector3.FORWARD
