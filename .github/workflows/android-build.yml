@@ -111,11 +111,25 @@ jobs:
       - name: Import and validate project
         run: godot --headless --editor --path . --quit
 
-      - name: Export Android APK
+      - name: Verify Android export configuration
+        shell: bash
         run: |
+          set -euxo pipefail
+          SDK_DIR="${ANDROID_HOME:-/usr/lib/android-sdk}"
+          test -f "$HOME/.android/debug.keystore"
+          test -f "$HOME/.local/share/godot/export_templates/4.4.1.stable/android_debug.apk"
+          test -x "$SDK_DIR/build-tools/34.0.0/apksigner"
+          adb start-server
+          cat "$HOME/.config/godot/editor_settings-4.tres"
+
+      - name: Export Android APK
+        shell: bash
+        run: |
+          set -euxo pipefail
           mkdir -p build
-          godot --headless --path . --export-debug "Android" build/Eldoria-debug.apk
+          godot --headless --verbose --path . --export-debug "Android" build/Eldoria-debug.apk
           test -s build/Eldoria-debug.apk
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose build/Eldoria-debug.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
