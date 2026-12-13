@@ -16,6 +16,7 @@ var hud: TouchControls
 func _ready() -> void:
     get_viewport().content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
     if OS.has_feature("android"):
+        DisplayServer.screen_set_orientation(DisplayServer.SCREEN_LANDSCAPE)
         DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 
     _configure_input()
