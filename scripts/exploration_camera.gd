@@ -13,6 +13,7 @@ func _ready() -> void:
     camera.name = "FreeExploreCamera"
     camera.fov = 62.0
     add_child(camera)
+    camera.make_current()
     _update_camera()
 
 func _unhandled_input(event: InputEvent) -> void:
