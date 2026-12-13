@@ -122,8 +122,8 @@ func _terrain() -> void:
     # small independent tiles. This avoids one enormous concave collider and
     # makes every tile's collision bounds explicit and easier to validate.
     const TILE_CELLS := 14
-    for tile_z in range(CELLS / TILE_CELLS):
-        for tile_x in range(CELLS / TILE_CELLS):
+    for tile_z in range(int(CELLS / TILE_CELLS)):
+        for tile_x in range(int(CELLS / TILE_CELLS)):
             var faces := PackedVector3Array()
             for local_z in range(TILE_CELLS):
                 for local_x in range(TILE_CELLS):
