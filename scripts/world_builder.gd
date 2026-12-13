@@ -3,6 +3,7 @@ extends RefCounted
 const SIZE := 260.0
 const HALF := SIZE * 0.5
 const CELLS := 112
+const COLLISION_COLLISION_TILE_CELLS := 14
 var rng := RandomNumberGenerator.new()
 var noise := FastNoiseLite.new()
 var detail := FastNoiseLite.new()
@@ -121,14 +122,13 @@ func _terrain() -> void:
     # Keep the visual terrain continuous, but split its static collision into
     # small independent tiles. This avoids one enormous concave collider and
     # makes every tile's collision bounds explicit and easier to validate.
-    const TILE_CELLS := 14
-    for tile_z in range(int(CELLS / TILE_CELLS)):
-        for tile_x in range(int(CELLS / TILE_CELLS)):
+    for tile_z in range(int(CELLS / COLLISION_TILE_CELLS)):
+        for tile_x in range(int(CELLS / COLLISION_TILE_CELLS)):
             var faces := PackedVector3Array()
-            for local_z in range(TILE_CELLS):
-                for local_x in range(TILE_CELLS):
-                    var x_i := tile_x * TILE_CELLS + local_x
-                    var z_i := tile_z * TILE_CELLS + local_z
+            for local_z in range(COLLISION_TILE_CELLS):
+                for local_x in range(COLLISION_TILE_CELLS):
+                    var x_i := tile_x * COLLISION_TILE_CELLS + local_x
+                    var z_i := tile_z * COLLISION_TILE_CELLS + local_z
                     var x0 := -HALF + float(x_i) * SIZE / CELLS
                     var x1 := -HALF + float(x_i + 1) * SIZE / CELLS
                     var z0 := -HALF + float(z_i) * SIZE / CELLS
