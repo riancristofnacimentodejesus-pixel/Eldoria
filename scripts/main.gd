@@ -105,7 +105,10 @@ func _select_hero(key: String) -> void:
 func _on_model_loaded(key: String, model: Node3D) -> void:
     if key == "male" or key == "female":
         player.set_visual(model)
-        hud.set_status("Personagem 3D carregado. Explore o vale e enfrente o guardião.")
+        if player.animation_player == null:
+            hud.set_status("Modelo carregado, mas o arquivo 3D não contém animações. O personagem precisa de um rig e clipes reais.")
+        else:
+            hud.set_status("Personagem 3D e animações carregados. Explore o vale e enfrente o guardião.")
     elif key == "dragon":
         boss.set_visual(model)
         hud.set_status("O guardião do Véu despertou. Aproxime-se com cuidado.")
