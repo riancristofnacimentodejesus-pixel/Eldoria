@@ -82,7 +82,7 @@ func _run() -> void:
     road_collision.shape = road_capsule
     road_collision.position.y = 0.91
     road_player.add_child(road_collision)
-    road_player.position = Vector3(0.5, builder.get_height(0.5, 102.0) + 1.1, 102.0)
+    road_player.position = Vector3(0.75, builder.get_height(0.75, 100.5) + 1.1, 100.5)
     world.add_child(road_player)
     for frame in range(90):
         if not road_player.is_on_floor():
@@ -95,10 +95,10 @@ func _run() -> void:
         push_error("Trail collision failed at the starting path; player_y=%s" % road_player.position.y)
         quit(1)
         return
-    var road_floor_height := builder.get_height(0.5, 102.0)
+    var road_floor_height := builder.get_height(0.75, 100.5)
     var road_ray := PhysicsRayQueryParameters3D.create(
-        Vector3(0.5, road_floor_height + 5.0, 102.0),
-        Vector3(0.5, road_floor_height - 2.0, 102.0),
+        Vector3(0.75, road_floor_height + 5.0, 100.5),
+        Vector3(0.75, road_floor_height - 2.0, 100.5),
         2
     )
     road_ray.exclude = [road_player.get_rid()]
