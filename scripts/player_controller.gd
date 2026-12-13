@@ -23,6 +23,7 @@ var dodge_direction := Vector3.ZERO
 var invulnerability_timer := 0.0
 var run_held := false
 var in_water := false
+var water_volume_count := 0
 var last_move_direction := Vector3.ZERO
 
 func _ready() -> void:
@@ -171,10 +172,23 @@ func jump() -> void:
 func set_run_held(value: bool) -> void:
     run_held = value
 
-func set_in_water(value: bool) -> void:
-    in_water = value
+func enter_water_volume() -> void:
+    water_volume_count += 1
+    _refresh_water_state()
+
+func exit_water_volume() -> void:
+    water_volume_count = maxi(0, water_volume_count - 1)
+    _refresh_water_state()
+
+func _refresh_water_state() -> void:
+    in_water = water_volume_count > 0
     if in_water:
         velocity.y = maxf(velocity.y, -1.0)
+
+func set_in_water(value: bool) -> void:
+    # Compatibility for any legacy trigger that sets water state directly.
+    water_volume_count = 1 if value else 0
+    _refresh_water_state()
 
 func take_damage(amount: float) -> void:
     if invulnerability_timer > 0.0 or health <= 0.0:
