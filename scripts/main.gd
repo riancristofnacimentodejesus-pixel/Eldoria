@@ -8,10 +8,10 @@ const FollowCamera = preload("res://scripts/follow_camera.gd")
 const MagicProjectile = preload("res://scripts/magic_projectile.gd")
 const TouchControls = preload("res://scripts/touch_controls.gd")
 
-var model_loader: Node
-var player: CharacterBody3D
-var boss: CharacterBody3D
-var hud: Control
+var model_loader: ModelLoader
+var player: PlayerController
+var boss: BossController
+var hud: TouchControls
 
 func _ready() -> void:
     get_viewport().content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
