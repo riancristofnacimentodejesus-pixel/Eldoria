@@ -300,7 +300,7 @@ func _terrain_detail_material() -> ShaderMaterial:
     var shader := Shader.new()
     shader.code = """
 shader_type spatial;
-render_mode cull_back;
+render_mode cull_disabled;
 float hash21(vec2 p) {
     p = fract(p * vec2(123.34, 456.21));
     p += dot(p, p + 45.32);
@@ -750,6 +750,19 @@ func _ruins() -> void:
         column.position = Vector3(x, 0.9 + cm.height * 0.5, z)
         column.rotation.y = a
         ruins.add_child(column)
+        var column_body := StaticBody3D.new()
+        column_body.name = "RuinColumnCollision_%02d" % i
+        column_body.position = column.position
+        column_body.rotation.y = a
+        column_body.collision_layer = 1
+        column_body.collision_mask = 1
+        var column_shape := CylinderShape3D.new()
+        column_shape.radius = cm.bottom_radius
+        column_shape.height = cm.height
+        var column_collision := CollisionShape3D.new()
+        column_collision.shape = column_shape
+        column_body.add_child(column_collision)
+        ruins.add_child(column_body)
         var capital := MeshInstance3D.new()
         var cap := CylinderMesh.new()
         cap.top_radius = 0.95
@@ -760,6 +773,18 @@ func _ruins() -> void:
         capital.material_override = moss if i % 2 == 0 else stone
         capital.position = Vector3(x, 1.15 + cm.height, z)
         ruins.add_child(capital)
+        var capital_body := StaticBody3D.new()
+        capital_body.name = "RuinCapitalCollision_%02d" % i
+        capital_body.position = capital.position
+        capital_body.collision_layer = 1
+        capital_body.collision_mask = 1
+        var capital_shape := CylinderShape3D.new()
+        capital_shape.radius = cap.bottom_radius
+        capital_shape.height = cap.height
+        var capital_collision := CollisionShape3D.new()
+        capital_collision.shape = capital_shape
+        capital_body.add_child(capital_collision)
+        ruins.add_child(capital_body)
     _box(ruins, "CollapsedLintel", Vector3(-2.4, 6.0, -5.0), Vector3(8, 0.8, 1.1), stone)
     _box(ruins, "FallenLintel", Vector3(8, 1.4, 2.0), Vector3(5, 0.7, 1.2), dark, Vector3(0, 0, 0.34))
     _box(ruins, "MossCoveredWall", Vector3(0, 2.1, -7.0), Vector3(12, 2.8, 0.8), stone)
@@ -786,6 +811,17 @@ func _bridge() -> void:
         plank.material_override = stone
         plank.position = Vector3(0, 1.6 + sin(float(i) / 12.0 * PI) * 1.1, -7.2 + float(i) * 1.2)
         bridge.add_child(plank)
+        var plank_body := StaticBody3D.new()
+        plank_body.name = "BridgeDeckCollision_%02d" % i
+        plank_body.position = plank.position
+        plank_body.collision_layer = 1
+        plank_body.collision_mask = 1
+        var plank_shape := BoxShape3D.new()
+        plank_shape.size = mesh.size
+        var plank_collision := CollisionShape3D.new()
+        plank_collision.shape = plank_shape
+        plank_body.add_child(plank_collision)
+        bridge.add_child(plank_body)
     for side in [-1.0, 1.0]:
         for i in range(7):
             var post := MeshInstance3D.new()
@@ -898,54 +934,3 @@ func _particles(at: Vector3, count: int) -> void:
     pm.emission = Color(0.38, 0.72, 0.55)
     pm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
     particle_mesh.material = pm
-    particles.draw_pass_1 = particle_mesh
-    root.add_child(particles)
-
-func _multi(label: String, mesh: Mesh, material: Material, transforms: Array[Transform3D]) -> void:
-    if transforms.is_empty():
-        return
-    var mm := MultiMesh.new()
-    mm.transform_format = MultiMesh.TRANSFORM_3D
-    mm.mesh = mesh
-    mm.instance_count = transforms.size()
-    for i in range(transforms.size()):
-        mm.set_instance_transform(i, transforms[i])
-    var instance := MultiMeshInstance3D.new()
-    instance.name = label
-    instance.multimesh = mm
-    instance.material_override = material
-    instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-    root.add_child(instance)
-
-func _xform(position: Vector3, scale: Vector3, yaw: float) -> Transform3D:
-    return Transform3D(Basis(Vector3.UP, yaw).scaled(scale), position)
-
-func _mat(color: Color, roughness: float) -> StandardMaterial3D:
-    var material := StandardMaterial3D.new()
-    material.albedo_color = color
-    material.roughness = roughness
-    return material
-
-func _box(parent: Node3D, label: String, position: Vector3, size: Vector3, material: Material, rotation: Vector3 = Vector3.ZERO) -> void:
-    var node := MeshInstance3D.new()
-    node.name = label
-    var mesh := BoxMesh.new()
-    mesh.size = size
-    node.mesh = mesh
-    node.material_override = material
-    node.position = position
-    node.rotation = rotation
-    parent.add_child(node)
-
-    var body := StaticBody3D.new()
-    body.name = label + "Collision"
-    body.position = position
-    body.rotation = rotation
-    body.collision_layer = 1
-    body.collision_mask = 1
-    var shape := BoxShape3D.new()
-    shape.size = size
-    var collision := CollisionShape3D.new()
-    collision.shape = shape
-    body.add_child(collision)
-    parent.add_child(body)
