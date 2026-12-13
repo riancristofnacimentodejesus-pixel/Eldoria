@@ -37,7 +37,7 @@ func _draw() -> void:
 func _input(event: InputEvent) -> void:
     var view_size := get_viewport_rect().size
     if event is InputEventScreenTouch:
-        if event.pressed and joystick_touch == -1 and event.position.x < view_size.x * 0.34 and event.position.y > view_size.y * 0.54:
+        if event.pressed and joystick_touch == -1 and event.position.x < view_size.x * 0.38 and event.position.y > view_size.y * 0.48:
             joystick_touch = event.index
             _update_joystick(event.position)
             get_viewport().set_input_as_handled()
