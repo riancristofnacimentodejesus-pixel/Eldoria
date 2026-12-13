@@ -24,6 +24,7 @@ func build_world(target: Node3D) -> void:
     _river()
     _forest()
     _ground_cover()
+    _grass()
     _rocks()
     _ruins()
     _bridge()
@@ -244,6 +245,12 @@ func _forest() -> void:
     var branches: Array[Transform3D] = []
     var crowns: Array[Transform3D] = []
     var lit_crowns: Array[Transform3D] = []
+    var roots: Array[Transform3D] = []
+    var root_mesh := CylinderMesh.new()
+    root_mesh.top_radius = 0.045
+    root_mesh.bottom_radius = 0.18
+    root_mesh.height = 2.8
+    root_mesh.radial_segments = 10
     for i in range(72):
         var angle := rng.randf_range(0.0, TAU)
         var radius := rng.randf_range(48.0, 124.0)
@@ -257,6 +264,11 @@ func _forest() -> void:
         var s := rng.randf_range(0.78, 1.48)
         var yaw := rng.randf_range(0.0, TAU)
         trunks.append(_xform(Vector3(x, ground + 4.1 * s, z), Vector3(0.85, s, 0.85), yaw))
+        for root_index in range(4):
+            var root_angle := yaw + float(root_index) * TAU / 4.0 + rng.randf_range(-0.3, 0.3)
+            var root_position := Vector3(x + cos(root_angle) * 0.7 * s, ground + 0.2 * s, z + sin(root_angle) * 0.7 * s)
+            var root_basis := Basis(Vector3.UP, root_angle) * Basis(Vector3.RIGHT, PI / 2.3)
+            roots.append(Transform3D(root_basis.scaled(Vector3(0.65, s, 0.65)), root_position))
         for j in range(4):
             var ba := yaw + float(j) * TAU / 4.0 + rng.randf_range(-0.45, 0.45)
             var bp := Vector3(x + cos(ba) * 1.15 * s, ground + rng.randf_range(3.6, 5.4) * s, z + sin(ba) * 1.15 * s)
@@ -272,6 +284,7 @@ func _forest() -> void:
             else:
                 crowns.append(tr)
     _multi("ForestTrunks", trunk, bark, trunks)
+    _multi("ExposedTreeRoots", root_mesh, bark, roots)
     _multi("ForkedBranches", branch, branch_mat, branches)
     _multi("LayeredCanopies", crown, deep, crowns)
     _multi("SunlitCanopyClusters", crown, light, lit_crowns)
@@ -351,6 +364,46 @@ func _fern_mesh() -> ArrayMesh:
             st.add_vertex(p1 - side * w1)
     st.generate_normals()
     return st.commit()
+
+
+func _grass() -> void:
+    var st := SurfaceTool.new()
+    st.begin(Mesh.PRIMITIVE_TRIANGLES)
+    for blade in range(7):
+        var angle := float(blade) * TAU / 7.0
+        var direction := Vector3(cos(angle), 0.0, sin(angle))
+        var side := Vector3(-direction.z, 0.0, direction.x) * 0.10
+        var base := direction * 0.12
+        var tip := direction * rng.randf_range(0.30, 0.52) + Vector3.UP * rng.randf_range(0.55, 0.95)
+        st.add_vertex(base - side)
+        st.add_vertex(base + side)
+        st.add_vertex(tip)
+    st.generate_normals()
+    var grass_mesh := st.commit()
+    var grass_material := _mat(Color(0.20, 0.34, 0.13), 0.94)
+    grass_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+    var instances: Array[Transform3D] = []
+    for i in range(420):
+        var x := rng.randf_range(-122.0, 122.0)
+        var z := rng.randf_range(-122.0, 122.0)
+        if abs(x) < 18.0 and abs(z) < 104.0:
+            continue
+        var scale := rng.randf_range(0.65, 1.65)
+        instances.append(_xform(Vector3(x, _height(x, z) + 0.04, z), Vector3.ONE * scale, rng.randf_range(0.0, TAU)))
+    _multi("WildGrassClumps", grass_mesh, grass_material, instances)
+
+    var flower := SphereMesh.new()
+    flower.radius = 0.12
+    flower.height = 0.12
+    flower.radial_segments = 10
+    flower.rings = 6
+    var flowers: Array[Transform3D] = []
+    for i in range(42):
+        var x := rng.randf_range(-112.0, 112.0)
+        var z := rng.randf_range(-112.0, 112.0)
+        var scale := rng.randf_range(0.55, 1.1)
+        flowers.append(_xform(Vector3(x, _height(x, z) + 0.48 * scale, z), Vector3.ONE * scale, 0.0))
+    _multi("SmallWildflowers", flower, _mat(Color(0.84, 0.76, 0.48), 0.78), flowers)
 
 func _rocks() -> void:
     var rock := SphereMesh.new()
