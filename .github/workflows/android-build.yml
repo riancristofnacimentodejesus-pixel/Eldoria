@@ -34,7 +34,7 @@ jobs:
         run: |
           set -euxo pipefail
           apt-get update
-          apt-get install -y --no-install-recommends curl unzip ca-certificates
+          apt-get install -y --no-install-recommends curl unzip ca-certificates python3
           rm -rf /var/lib/apt/lists/*
 
       - name: Install Android SDK components for Godot 4.4
