@@ -98,7 +98,7 @@ func _attach_and_fit(key: String, model: Node3D, parent: Node3D, target_height: 
         if mesh_node == null or mesh_node.mesh == null:
             continue
         var relative_transform := model.global_transform.affine_inverse() * mesh_node.global_transform
-        var mesh_bounds := mesh_node.get_aabb().transformed(relative_transform)
+        var mesh_bounds: AABB = _transform_aabb(mesh_node.get_aabb(), relative_transform)
         if has_bounds:
             bounds = bounds.merge(mesh_bounds)
         else:
@@ -115,3 +115,19 @@ func _attach_and_fit(key: String, model: Node3D, parent: Node3D, target_height: 
         mesh_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 
     model_loaded.emit(key, model)
+
+func _transform_aabb(box: AABB, transform: Transform3D) -> AABB:
+    var minimum := Vector3(INF, INF, INF)
+    var maximum := Vector3(-INF, -INF, -INF)
+    var end_point := box.position + box.size
+    for x in [box.position.x, end_point.x]:
+        for y in [box.position.y, end_point.y]:
+            for z in [box.position.z, end_point.z]:
+                var point: Vector3 = transform * Vector3(x, y, z)
+                minimum.x = minf(minimum.x, point.x)
+                minimum.y = minf(minimum.y, point.y)
+                minimum.z = minf(minimum.z, point.z)
+                maximum.x = maxf(maximum.x, point.x)
+                maximum.y = maxf(maximum.y, point.y)
+                maximum.z = maxf(maximum.z, point.z)
+    return AABB(minimum, maximum - minimum)
