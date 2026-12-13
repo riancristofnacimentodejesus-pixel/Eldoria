@@ -113,6 +113,5 @@ func _attach_and_fit(key: String, model: Node3D, parent: Node3D, target_height: 
     for item in model.find_children("*", "MeshInstance3D", true, false):
         var mesh_node := item as MeshInstance3D
         mesh_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-        mesh_node.receive_shadow = true
 
     model_loaded.emit(key, model)
