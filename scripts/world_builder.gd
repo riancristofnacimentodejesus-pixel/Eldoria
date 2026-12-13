@@ -22,6 +22,7 @@ func build_world(target: Node3D) -> void:
     _environment()
     _terrain()
     _river()
+    _add_river_water_areas()
     _forest()
     _ground_cover()
     _grass()
@@ -111,6 +112,7 @@ func _terrain() -> void:
     terrain.mesh = st.commit()
     var material := StandardMaterial3D.new()
     material.vertex_color_use_as_albedo = true
+    material.cull_mode = BaseMaterial3D.CULL_DISABLED
     material.roughness = 0.96
     terrain.material_override = material
     root.add_child(terrain)
@@ -190,51 +192,51 @@ func _river() -> void:
     root.add_child(pool)
 
 func _add_tree_trunk_collisions(trunks: Array[Transform3D]) -> void:
-	for i in range(trunks.size()):
-		var trunk_transform: Transform3D = trunks[i]
-		var body := StaticBody3D.new()
-		body.name = "TreeTrunkCollision_%03d" % i
-		body.position = trunk_transform.origin
-		body.collision_layer = 1
-		body.collision_mask = 1
-		var scale_y: float = trunk_transform.basis.get_scale().y
-		var shape := CylinderShape3D.new()
-		shape.radius = 0.38 * scale_y
-		shape.height = 8.2 * scale_y
-		var collision := CollisionShape3D.new()
-		collision.shape = shape
-		body.add_child(collision)
-		root.add_child(body)
+    for i in range(trunks.size()):
+        var trunk_transform: Transform3D = trunks[i]
+        var body := StaticBody3D.new()
+        body.name = "TreeTrunkCollision_%03d" % i
+        body.position = trunk_transform.origin
+        body.collision_layer = 1
+        body.collision_mask = 1
+        var scale_y: float = trunk_transform.basis.get_scale().y
+        var shape := CylinderShape3D.new()
+        shape.radius = 0.38 * scale_y
+        shape.height = 8.2 * scale_y
+        var collision := CollisionShape3D.new()
+        collision.shape = shape
+        body.add_child(collision)
+        root.add_child(body)
 
 func _add_river_water_areas() -> void:
-	# Segmented trigger volumes follow the same centerline as the rendered river.
-	# They provide swimming/current behavior without making the water a solid floor.
-	for i in range(26):
-		var t := (float(i) + 0.5) / 26.0
-		var z := lerpf(-HALF, HALF, t)
-		var cx := -8.0 + sin(t * TAU * 1.35) * 12.0 + sin(t * TAU * 3.1) * 3.0
-		var surface_y := _height(cx, z) + 0.42
-		var area := Area3D.new()
-		area.name = "RiverWaterVolume_%02d" % i
-		area.position = Vector3(cx, surface_y - 0.45, z)
-		area.collision_layer = 0
-		area.collision_mask = 1
-		area.monitoring = true
-		area.monitorable = false
-		var shape := BoxShape3D.new()
-		shape.size = Vector3(17.0, 2.0, SIZE / 26.0 + 0.8)
-		var collision := CollisionShape3D.new()
-		collision.shape = shape
-		area.add_child(collision)
-		area.body_entered.connect(func(body: Node3D) -> void:
-			if body.has_method("set_in_water"):
-				body.set_in_water(true)
-		)
-		area.body_exited.connect(func(body: Node3D) -> void:
-			if body.has_method("set_in_water"):
-				body.set_in_water(false)
-		)
-		root.add_child(area)
+    # Segmented trigger volumes follow the same centerline as the rendered river.
+    # They provide swimming/current behavior without making the water a solid floor.
+    for i in range(26):
+        var t := (float(i) + 0.5) / 26.0
+        var z := lerpf(-HALF, HALF, t)
+        var cx := -8.0 + sin(t * TAU * 1.35) * 12.0 + sin(t * TAU * 3.1) * 3.0
+        var surface_y := _height(cx, z) + 0.42
+        var area := Area3D.new()
+        area.name = "RiverWaterVolume_%02d" % i
+        area.position = Vector3(cx, surface_y - 0.45, z)
+        area.collision_layer = 0
+        area.collision_mask = 1
+        area.monitoring = true
+        area.monitorable = false
+        var shape := BoxShape3D.new()
+        shape.size = Vector3(17.0, 2.0, SIZE / 26.0 + 0.8)
+        var collision := CollisionShape3D.new()
+        collision.shape = shape
+        area.add_child(collision)
+        area.body_entered.connect(func(body: Node3D) -> void:
+            if body.has_method("set_in_water"):
+                body.set_in_water(true)
+        )
+        area.body_exited.connect(func(body: Node3D) -> void:
+            if body.has_method("set_in_water"):
+                body.set_in_water(false)
+        )
+        root.add_child(area)
 
 func _water_vertex(st: SurfaceTool, p: Vector3, uv: Vector2) -> void:
     st.set_uv(uv)
