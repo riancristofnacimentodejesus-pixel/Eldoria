@@ -72,6 +72,7 @@ jobs:
           cat > "$HOME/.config/godot/editor_settings-4.4.tres" <<EOF_SETTINGS
           [gd_resource type="EditorSettings" format=3]
           [resource]
+          _editor_settings_advanced_mode = true
           export/android/android_sdk_path = "$SDK_DIR"
           export/android/java_sdk_path = "$JAVA_HOME_DIR"
           export/android/debug_keystore = "$HOME/.android/debug.keystore"
@@ -120,6 +121,17 @@ jobs:
           test -f "$HOME/.local/share/godot/export_templates/4.4.1.stable/android_debug.apk"
           test -x "$SDK_DIR/build-tools/34.0.0/apksigner"
           adb start-server
+          JAVA_HOME_DIR="${JAVA_HOME:-/usr/lib/jvm/java-17-openjdk-amd64}"
+          cat > "$HOME/.config/godot/editor_settings-4.4.tres" <<EOF_SETTINGS
+          [gd_resource type="EditorSettings" format=3]
+          [resource]
+          _editor_settings_advanced_mode = true
+          export/android/android_sdk_path = "$SDK_DIR"
+          export/android/java_sdk_path = "$JAVA_HOME_DIR"
+          export/android/debug_keystore = "$HOME/.android/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          EOF_SETTINGS
           cat "$HOME/.config/godot/editor_settings-4.4.tres"
 
       - name: Export Android APK
