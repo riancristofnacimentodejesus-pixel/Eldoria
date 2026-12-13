@@ -7,7 +7,7 @@ Projeto original de RPG de fantasia medieval 3D para Android, desenvolvido em Go
 A cena inicial constrói uma região de exploração livre chamada **Vale do Véu**, com:
 
 - terreno contínuo em malha de alta resolução, com relevo e variação de materiais por altura e inclinação;
-- floresta com troncos, ramificações e copas em camadas, além de arbustos, samambaias e cogumelos;
+- floresta com troncos, ramificações e copas em camadas, além de raízes expostas, arbustos, samambaias, gramíneas e flores silvestres;
 - rio sinuoso com material animado, queda d'água, poço de água e partículas de névoa;
 - afloramentos rochosos, pedras cobertas de musgo, trilha antiga, ponte e ruínas arcanas;
 - céu procedural, luz de fim de tarde, sombras, névoa atmosférica e pontos de luz ambiental;
