@@ -713,3 +713,16 @@ func _box(parent: Node3D, label: String, position: Vector3, size: Vector3, mater
     node.position = position
     node.rotation = rotation
     parent.add_child(node)
+
+    var body := StaticBody3D.new()
+    body.name = label + "Collision"
+    body.position = position
+    body.rotation = rotation
+    body.collision_layer = 1
+    body.collision_mask = 1
+    var shape := BoxShape3D.new()
+    shape.size = size
+    var collision := CollisionShape3D.new()
+    collision.shape = shape
+    body.add_child(collision)
+    parent.add_child(body)
