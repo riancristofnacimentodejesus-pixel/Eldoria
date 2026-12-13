@@ -114,7 +114,7 @@ func _terrain() -> void:
 
 func _terrain_vertex(st: SurfaceTool, p: Vector3) -> void:
     var n := detail.get_noise_2d(p.x, p.z)
-    var slope := abs(_height(p.x + 1.0, p.z) - _height(p.x - 1.0, p.z)) + abs(_height(p.x, p.z + 1.0) - _height(p.x, p.z - 1.0))
+    var slope: float = abs(_height(p.x + 1.0, p.z) - _height(p.x - 1.0, p.z)) + abs(_height(p.x, p.z + 1.0) - _height(p.x, p.z - 1.0))
     var color := Color(0.13 + n * 0.025, 0.22 + n * 0.045, 0.105 + n * 0.02)
     color = color.lerp(Color(0.22, 0.29, 0.13), clampf(0.28 + n * 0.22, 0.0, 0.58))
     if slope > 2.1:
@@ -347,13 +347,13 @@ func _fern_mesh() -> ArrayMesh:
         var angle := float(blade) * TAU / 9.0
         var direction := Vector3(cos(angle), 0.0, sin(angle))
         var side := Vector3(-direction.z, 0.0, direction.x)
-        var length := 1.0 - abs(float(blade) - 4.0) * 0.045
-        var tip := direction * 1.25 * length + Vector3.UP * (0.45 + length * 0.35)
+        var length: float = 1.0 - abs(float(blade) - 4.0) * 0.045
+        var tip: Vector3 = direction * 1.25 * length + Vector3.UP * (0.45 + length * 0.35)
         for segment in range(5):
             var t0 := float(segment) / 5.0
             var t1 := float(segment + 1) / 5.0
-            var p0 := tip * t0
-            var p1 := tip * t1
+            var p0: Vector3 = tip * t0
+            var p1: Vector3 = tip * t1
             var w0 := sin(t0 * PI) * 0.24
             var w1 := sin(t1 * PI) * 0.24
             st.add_vertex(p0 - side * w0)
