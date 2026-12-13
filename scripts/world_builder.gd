@@ -814,6 +814,10 @@ func _bridge() -> void:
 func _trail() -> void:
     var st := SurfaceTool.new()
     st.begin(Mesh.PRIMITIVE_TRIANGLES)
+    var road_body := StaticBody3D.new()
+    road_body.name = "WornForestTrailCollision"
+    road_body.collision_layer = 2
+    road_body.collision_mask = 1
     var points := [Vector3(0, 0, 105), Vector3(5, 0, 75), Vector3(-4, 0, 48), Vector3(-8, 0, 18), Vector3(6, 0, -2), Vector3(22, 0, -28)]
     for i in range(points.size() - 1):
         var p0: Vector3 = points[i]
@@ -843,6 +847,19 @@ func _trail() -> void:
             st.add_vertex(right1)
             st.set_uv(Vector2(left1.x, left1.z) * 0.12)
             st.add_vertex(left1)
+
+            var collision_center := (left0 + right0 + left1 + right1) * 0.25
+            var collision_points := PackedVector3Array()
+            for surface_point in [left0, right0, right1, left1]:
+                collision_points.append(surface_point - collision_center)
+            for surface_point in [left0, right0, right1, left1]:
+                collision_points.append(surface_point - collision_center - Vector3(0.0, 0.28, 0.0))
+            var road_shape := ConvexPolygonShape3D.new()
+            road_shape.points = collision_points
+            var road_collision := CollisionShape3D.new()
+            road_collision.position = collision_center
+            road_collision.shape = road_shape
+            road_body.add_child(road_collision)
     st.generate_normals()
     var path := MeshInstance3D.new()
     path.name = "WornForestTrail"
@@ -850,13 +867,6 @@ func _trail() -> void:
     path.material_override = _trail_detail_material()
     root.add_child(path)
 
-    var road_body := StaticBody3D.new()
-    road_body.name = "WornForestTrailCollision"
-    road_body.collision_layer = 2
-    road_body.collision_mask = 1
-    var road_collision := CollisionShape3D.new()
-    road_collision.shape = path.mesh.create_trimesh_shape()
-    road_body.add_child(road_collision)
     root.add_child(road_body)
 
 func _particles(at: Vector3, count: int) -> void:
