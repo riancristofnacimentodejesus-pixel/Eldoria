@@ -1,6 +1,6 @@
 extends RefCounted
 
-const SIZE := 260.0
+const SIZE := 360.0
 const HALF := SIZE * 0.5
 const CELLS := 112
 const COLLISION_TILE_CELLS := 14
@@ -112,11 +112,7 @@ func _terrain() -> void:
     var terrain := MeshInstance3D.new()
     terrain.name = "SculptedValleyTerrain"
     terrain.mesh = st.commit()
-    var material := StandardMaterial3D.new()
-    material.vertex_color_use_as_albedo = true
-    material.cull_mode = BaseMaterial3D.CULL_DISABLED
-    material.roughness = 0.96
-    terrain.material_override = material
+    terrain.material_override = _terrain_detail_material()
     root.add_child(terrain)
 
     # Keep the visual terrain continuous, but split its static collision into
@@ -300,6 +296,89 @@ func _add_river_water_areas() -> void:
         )
         root.add_child(area)
 
+func _terrain_detail_material() -> ShaderMaterial:
+    var shader := Shader.new()
+    shader.code = """
+shader_type spatial;
+render_mode cull_back;
+float hash21(vec2 p) {
+    p = fract(p * vec2(123.34, 456.21));
+    p += dot(p, p + 45.32);
+    return fract(p.x * p.y);
+}
+float noise2(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x),
+               mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+void fragment() {
+    vec2 p = UV * 150.0;
+    float broad = noise2(p * 0.035);
+    float medium = noise2(p * 0.21);
+    float fine = noise2(p * 1.8);
+    float soil = smoothstep(0.38, 0.68, noise2(p * 0.055 + 17.0));
+    vec3 deep_grass = vec3(0.075, 0.145, 0.052);
+    vec3 fresh_grass = vec3(0.19, 0.285, 0.095);
+    vec3 dry_soil = vec3(0.20, 0.155, 0.092);
+    vec3 color = mix(deep_grass, fresh_grass, broad * 0.72 + medium * 0.28);
+    color = mix(color, dry_soil, soil * 0.26);
+    color *= 0.86 + fine * 0.22;
+    ALBEDO = color;
+    ROUGHNESS = 0.96;
+}
+"""
+    var material := ShaderMaterial.new()
+    material.shader = shader
+    return material
+
+func _trail_detail_material() -> ShaderMaterial:
+    var shader := Shader.new()
+    shader.code = """
+shader_type spatial;
+render_mode cull_disabled;
+float hash21(vec2 p) {
+    p = fract(p * vec2(127.1, 311.7));
+    p += dot(p, p + 19.19);
+    return fract(p.x * p.y);
+}
+void fragment() {
+    vec2 p = UV * 220.0;
+    float grit = hash21(floor(p));
+    float variation = sin(p.x * 0.11 + sin(p.y * 0.07)) * 0.035;
+    vec3 earth = vec3(0.19, 0.125, 0.068) * (0.82 + grit * 0.34 + variation);
+    ALBEDO = earth;
+    ROUGHNESS = 1.0;
+}
+"""
+    var material := ShaderMaterial.new()
+    material.shader = shader
+    return material
+
+func _bark_material() -> ShaderMaterial:
+    var shader := Shader.new()
+    shader.code = """
+shader_type spatial;
+uniform vec4 bark_tint : source_color = vec4(0.29, 0.16, 0.085, 1.0);
+float hash21(vec2 p) {
+    p = fract(p * vec2(127.1, 311.7));
+    p += dot(p, p + 19.19);
+    return fract(p.x * p.y);
+}
+void fragment() {
+    vec2 p = UV * vec2(42.0, 9.0);
+    float grooves = sin(p.x * 2.2 + sin(p.y * 1.7) * 1.6);
+    float flecks = hash21(floor(p * 3.0));
+    float grain = 0.78 + grooves * 0.10 + flecks * 0.22;
+    ALBEDO = bark_tint.rgb * grain;
+    ROUGHNESS = 0.98;
+}
+"""
+    var material := ShaderMaterial.new()
+    material.shader = shader
+    return material
+
 func _water_vertex(st: SurfaceTool, p: Vector3, uv: Vector2) -> void:
     st.set_uv(uv)
     st.add_vertex(p)
@@ -350,7 +429,7 @@ func _forest() -> void:
     trunk.bottom_radius = 0.48
     trunk.height = 8.2
     trunk.radial_segments = 16
-    var bark := _mat(Color(0.19, 0.105, 0.055), 0.96)
+    var bark := _bark_material()
     var branch := CylinderMesh.new()
     branch.top_radius = 0.045
     branch.bottom_radius = 0.15
@@ -377,7 +456,7 @@ func _forest() -> void:
     root_mesh.radial_segments = 10
     for i in range(72):
         var angle := rng.randf_range(0.0, TAU)
-        var radius := rng.randf_range(48.0, 124.0)
+        var radius := rng.randf_range(68.0, 174.0)
         var x := cos(angle) * radius
         var z := sin(angle) * radius
         if abs(x) < 23.0 and abs(z) < 112.0:
@@ -503,7 +582,7 @@ func _ground_cover() -> void:
     var shrub_mat := _mat(Color(0.16, 0.29, 0.12), 0.96)
     var shrubs: Array[Transform3D] = []
     for i in range(180):
-        var x := rng.randf_range(-119.0, 119.0)
+        var x := rng.randf_range(-169.0, 169.0)
         var z := rng.randf_range(-119.0, 119.0)
         if abs(x) < 19.0 and abs(z) < 100.0:
             continue
@@ -515,7 +594,7 @@ func _ground_cover() -> void:
     var fern_mat := _mat(Color(0.19, 0.36, 0.16), 0.92)
     var ferns: Array[Transform3D] = []
     for i in range(95):
-        var x := rng.randf_range(-116.0, 116.0)
+        var x := rng.randf_range(-166.0, 166.0)
         var z := rng.randf_range(-116.0, 116.0)
         if abs(x) < 21.0 and abs(z) < 95.0:
             continue
@@ -536,7 +615,7 @@ func _ground_cover() -> void:
     var caps: Array[Transform3D] = []
     var stems: Array[Transform3D] = []
     for i in range(32):
-        var x := rng.randf_range(-108.0, 108.0)
+        var x := rng.randf_range(-158.0, 158.0)
         var z := rng.randf_range(-108.0, 108.0)
         var y := _height(x, z)
         var s := rng.randf_range(0.55, 1.0)
@@ -588,8 +667,8 @@ func _grass() -> void:
     var grass_material := _mat(Color(0.20, 0.34, 0.13), 0.94)
     grass_material.cull_mode = BaseMaterial3D.CULL_DISABLED
     var instances: Array[Transform3D] = []
-    for i in range(420):
-        var x := rng.randf_range(-122.0, 122.0)
+    for i in range(4200):
+        var x := rng.randf_range(-172.0, 172.0)
         var z := rng.randf_range(-122.0, 122.0)
         if abs(x) < 18.0 and abs(z) < 104.0:
             continue
@@ -604,7 +683,7 @@ func _grass() -> void:
     flower.rings = 6
     var flowers: Array[Transform3D] = []
     for i in range(42):
-        var x := rng.randf_range(-112.0, 112.0)
+        var x := rng.randf_range(-162.0, 162.0)
         var z := rng.randf_range(-112.0, 112.0)
         var scale := rng.randf_range(0.55, 1.1)
         flowers.append(_xform(Vector3(x, _height(x, z) + 0.48 * scale, z), Vector3.ONE * scale, 0.0))
@@ -619,7 +698,7 @@ func _rocks() -> void:
     var rocks: Array[Transform3D] = []
     var moss: Array[Transform3D] = []
     for i in range(115):
-        var x := rng.randf_range(-124.0, 124.0)
+        var x := rng.randf_range(-174.0, 174.0)
         var z := rng.randf_range(-124.0, 124.0)
         if abs(x) < 17.0 and abs(z) < 110.0:
             continue
@@ -629,7 +708,22 @@ func _rocks() -> void:
         if i % 2 == 0:
             moss.append(_xform(Vector3(x + 0.1, y + s * 0.9, z), Vector3(s * 0.38, s * 0.08, s * 0.34), rng.randf_range(0.0, TAU)))
     _multi("WeatheredBoulders", rock, _mat(Color(0.27, 0.30, 0.29), 0.98), rocks)
+    _add_rock_collisions(rocks)
     _multi("MossOnStone", rock, _mat(Color(0.20, 0.27, 0.14), 1.0), moss)
+
+func _add_rock_collisions(rock_transforms: Array[Transform3D]) -> void:
+    for i in range(rock_transforms.size()):
+        var body := StaticBody3D.new()
+        body.name = "RockCollision_%03d" % i
+        body.transform = rock_transforms[i]
+        body.collision_layer = 1
+        body.collision_mask = 1
+        var shape := SphereShape3D.new()
+        shape.radius = 0.82
+        var collision := CollisionShape3D.new()
+        collision.shape = shape
+        body.add_child(collision)
+        root.add_child(body)
 
 func _ruins() -> void:
     var ruins := Node3D.new()
@@ -704,6 +798,18 @@ func _bridge() -> void:
             post.material_override = stone
             post.position = Vector3(side * 6.2, 2.35, -6.4 + float(i) * 2.1)
             bridge.add_child(post)
+            var post_body := StaticBody3D.new()
+            post_body.name = "BridgePostCollision_%s_%02d" % [str(side), i]
+            post_body.position = post.position
+            post_body.collision_layer = 1
+            post_body.collision_mask = 1
+            var post_shape := CylinderShape3D.new()
+            post_shape.radius = 0.34
+            post_shape.height = 1.8
+            var post_collision := CollisionShape3D.new()
+            post_collision.shape = post_shape
+            post_body.add_child(post_collision)
+            bridge.add_child(post_body)
 
 func _trail() -> void:
     var st := SurfaceTool.new()
@@ -712,22 +818,40 @@ func _trail() -> void:
     for i in range(points.size() - 1):
         var p0: Vector3 = points[i]
         var p1: Vector3 = points[i + 1]
-        var direction := (p1 - p0).normalized()
-        var side := Vector3(-direction.z, 0, direction.x) * 2.1
-        var a := Vector3(p0.x, _height(p0.x, p0.z) + 0.16, p0.z)
-        var b := Vector3(p1.x, _height(p1.x, p1.z) + 0.16, p1.z)
-        st.add_vertex(a - side)
-        st.add_vertex(b + side)
-        st.add_vertex(a + side)
-        st.add_vertex(a - side)
-        st.add_vertex(b - side)
-        st.add_vertex(b + side)
+        var horizontal := Vector2(p1.x - p0.x, p1.z - p0.z)
+        var steps := maxi(2, int(ceil(horizontal.length() / 1.5)))
+        for step in range(steps):
+            var t0 := float(step) / float(steps)
+            var t1 := float(step + 1) / float(steps)
+            var c0 := p0.lerp(p1, t0)
+            var c1 := p0.lerp(p1, t1)
+            var direction := Vector3(c1.x - c0.x, 0.0, c1.z - c0.z).normalized()
+            var side := Vector3(-direction.z, 0.0, direction.x) * 2.35
+            var left0 := Vector3(c0.x - side.x, _height(c0.x - side.x, c0.z - side.z) + 0.10, c0.z - side.z)
+            var right0 := Vector3(c0.x + side.x, _height(c0.x + side.x, c0.z + side.z) + 0.10, c0.z + side.z)
+            var left1 := Vector3(c1.x - side.x, _height(c1.x - side.x, c1.z - side.z) + 0.10, c1.z - side.z)
+            var right1 := Vector3(c1.x + side.x, _height(c1.x + side.x, c1.z + side.z) + 0.10, c1.z + side.z)
+            st.add_vertex(left0)
+            st.add_vertex(right1)
+            st.add_vertex(right0)
+            st.add_vertex(left0)
+            st.add_vertex(left1)
+            st.add_vertex(right1)
     st.generate_normals()
     var path := MeshInstance3D.new()
     path.name = "WornForestTrail"
     path.mesh = st.commit()
-    path.material_override = _mat(Color(0.31, 0.25, 0.17), 1.0)
+    path.material_override = _trail_detail_material()
     root.add_child(path)
+
+    var road_body := StaticBody3D.new()
+    road_body.name = "WornForestTrailCollision"
+    road_body.collision_layer = 1
+    road_body.collision_mask = 1
+    var road_collision := CollisionShape3D.new()
+    road_collision.shape = path.mesh.create_trimesh_shape()
+    road_body.add_child(road_collision)
+    root.add_child(road_body)
 
 func _particles(at: Vector3, count: int) -> void:
     var particles := GPUParticles3D.new()
