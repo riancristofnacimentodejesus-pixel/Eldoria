@@ -74,7 +74,7 @@ func _run() -> void:
 
     var road_player := CharacterBody3D.new()
     road_player.collision_layer = 1
-    road_player.collision_mask = 1
+    road_player.collision_mask = 3
     var road_capsule := CapsuleShape3D.new()
     road_capsule.radius = 0.38
     road_capsule.height = 1.82
