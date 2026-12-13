@@ -22,6 +22,7 @@ var dodge_timer := 0.0
 var dodge_direction := Vector3.ZERO
 var invulnerability_timer := 0.0
 var run_held := false
+var in_water := false
 
 func _ready() -> void:
     collision_layer = 1
