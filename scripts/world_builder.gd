@@ -1,0 +1,540 @@
+extends RefCounted
+
+const SIZE := 260.0
+const HALF := SIZE * 0.5
+const CELLS := 112
+var rng := RandomNumberGenerator.new()
+var noise := FastNoiseLite.new()
+var detail := FastNoiseLite.new()
+var root: Node3D
+
+func build_world(target: Node3D) -> void:
+    root = target
+    rng.seed = 7132026
+    noise.seed = 4117
+    noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
+    noise.frequency = 0.018
+    noise.fractal_octaves = 4
+    detail.seed = 991
+    detail.noise_type = FastNoiseLite.TYPE_SIMPLEX
+    detail.frequency = 0.065
+    detail.fractal_octaves = 3
+    _environment()
+    _terrain()
+    _river()
+    _forest()
+    _ground_cover()
+    _rocks()
+    _ruins()
+    _bridge()
+    _trail()
+    _particles(Vector3(-10.0, _height(-10.0, -70.0) + 3.0, -69.0), 180)
+    _particles(Vector3(0.0, 7.0, 0.0), 220)
+
+func _height(x: float, z: float) -> float:
+    var broad := noise.get_noise_2d(x, z) * 8.0
+    var fine := detail.get_noise_2d(x, z) * 1.7
+    var ridge := pow(abs(x) / HALF, 1.55) * 23.0
+    var basin := -7.0 * exp(-pow((x + 8.0) / 34.0, 2.0))
+    var distant_hill := 7.0 * exp(-pow((z + 75.0) / 42.0, 2.0))
+    return broad + fine + ridge + basin + distant_hill - 2.5
+
+func _environment() -> void:
+    var env := Environment.new()
+    env.background_mode = Environment.BG_SKY
+    var sky := Sky.new()
+    var sky_material := ProceduralSkyMaterial.new()
+    sky_material.sky_top_color = Color(0.055, 0.13, 0.23)
+    sky_material.sky_horizon_color = Color(0.55, 0.66, 0.68)
+    sky_material.ground_bottom_color = Color(0.035, 0.055, 0.045)
+    sky_material.ground_horizon_color = Color(0.30, 0.39, 0.34)
+    sky.sky_material = sky_material
+    env.sky = sky
+    env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+    env.ambient_light_energy = 0.72
+    env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+    env.tonemap_exposure = 1.05
+    env.fog_enabled = true
+    env.fog_light_color = Color(0.48, 0.60, 0.61)
+    env.fog_density = 0.006
+    env.fog_sun_scatter = 0.22
+    env.adjustment_enabled = true
+    env.adjustment_contrast = 1.08
+    env.adjustment_saturation = 1.12
+    var world_env := WorldEnvironment.new()
+    world_env.name = "ValeAtmosphere"
+    world_env.environment = env
+    root.add_child(world_env)
+
+    var sun := DirectionalLight3D.new()
+    sun.name = "LateAfternoonSun"
+    sun.rotation_degrees = Vector3(-38.0, -32.0, 0.0)
+    sun.light_color = Color(1.0, 0.84, 0.66)
+    sun.light_energy = 1.35
+    sun.shadow_enabled = true
+    sun.directional_shadow_max_distance = 105.0
+    sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+    root.add_child(sun)
+    var bounce := OmniLight3D.new()
+    bounce.position = Vector3(18.0, 8.0, -28.0)
+    bounce.light_color = Color(0.34, 0.55, 0.72)
+    bounce.light_energy = 0.8
+    bounce.omni_range = 30.0
+    root.add_child(bounce)
+
+func _terrain() -> void:
+    var st := SurfaceTool.new()
+    st.begin(Mesh.PRIMITIVE_TRIANGLES)
+    for z_i in range(CELLS):
+        for x_i in range(CELLS):
+            var x0 := -HALF + float(x_i) * SIZE / CELLS
+            var x1 := -HALF + float(x_i + 1) * SIZE / CELLS
+            var z0 := -HALF + float(z_i) * SIZE / CELLS
+            var z1 := -HALF + float(z_i + 1) * SIZE / CELLS
+            var a := Vector3(x0, _height(x0, z0), z0)
+            var b := Vector3(x1, _height(x1, z0), z0)
+            var c := Vector3(x1, _height(x1, z1), z1)
+            var d := Vector3(x0, _height(x0, z1), z1)
+            _terrain_vertex(st, a)
+            _terrain_vertex(st, c)
+            _terrain_vertex(st, b)
+            _terrain_vertex(st, a)
+            _terrain_vertex(st, d)
+            _terrain_vertex(st, c)
+    st.generate_normals()
+    var terrain := MeshInstance3D.new()
+    terrain.name = "SculptedValleyTerrain"
+    terrain.mesh = st.commit()
+    var material := StandardMaterial3D.new()
+    material.vertex_color_use_as_albedo = true
+    material.roughness = 0.96
+    terrain.material_override = material
+    root.add_child(terrain)
+
+func _terrain_vertex(st: SurfaceTool, p: Vector3) -> void:
+    var n := detail.get_noise_2d(p.x, p.z)
+    var slope := abs(_height(p.x + 1.0, p.z) - _height(p.x - 1.0, p.z)) + abs(_height(p.x, p.z + 1.0) - _height(p.x, p.z - 1.0))
+    var color := Color(0.13 + n * 0.025, 0.22 + n * 0.045, 0.105 + n * 0.02)
+    color = color.lerp(Color(0.22, 0.29, 0.13), clampf(0.28 + n * 0.22, 0.0, 0.58))
+    if slope > 2.1:
+        color = color.lerp(Color(0.30, 0.32, 0.30), clampf((slope - 2.1) * 0.22, 0.0, 0.78))
+    if p.y > 17.0:
+        color = color.lerp(Color(0.40, 0.43, 0.42), clampf((p.y - 17.0) / 28.0, 0.0, 0.65))
+    st.set_color(color)
+    st.set_uv(Vector2(p.x * 0.045, p.z * 0.045))
+    st.add_vertex(p)
+
+func _river() -> void:
+    var st := SurfaceTool.new()
+    st.begin(Mesh.PRIMITIVE_TRIANGLES)
+    for i in range(100):
+        var t0 := float(i) / 100.0
+        var t1 := float(i + 1) / 100.0
+        var z0 := lerpf(-HALF, HALF, t0)
+        var z1 := lerpf(-HALF, HALF, t1)
+        var cx0 := -8.0 + sin(t0 * TAU * 1.35) * 12.0 + sin(t0 * TAU * 3.1) * 3.0
+        var cx1 := -8.0 + sin(t1 * TAU * 1.35) * 12.0 + sin(t1 * TAU * 3.1) * 3.0
+        var w0 := 5.8 + sin(t0 * PI) * 2.4
+        var w1 := 5.8 + sin(t1 * PI) * 2.4
+        var l0 := Vector3(cx0 - w0, _height(cx0, z0) + 0.42, z0)
+        var r0 := Vector3(cx0 + w0, _height(cx0, z0) + 0.42, z0)
+        var l1 := Vector3(cx1 - w1, _height(cx1, z1) + 0.42, z1)
+        var r1 := Vector3(cx1 + w1, _height(cx1, z1) + 0.42, z1)
+        _water_vertex(st, l0, Vector2(0.0, t0 * 14.0))
+        _water_vertex(st, r1, Vector2(1.0, t1 * 14.0))
+        _water_vertex(st, r0, Vector2(1.0, t0 * 14.0))
+        _water_vertex(st, l0, Vector2(0.0, t0 * 14.0))
+        _water_vertex(st, l1, Vector2(0.0, t1 * 14.0))
+        _water_vertex(st, r1, Vector2(1.0, t1 * 14.0))
+    st.generate_normals()
+    var river := MeshInstance3D.new()
+    river.name = "WindingClearRiver"
+    river.mesh = st.commit()
+    river.material_override = _water_material()
+    river.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    root.add_child(river)
+
+    var fall := MeshInstance3D.new()
+    fall.name = "VeilwaterCascade"
+    var fall_mesh := PlaneMesh.new()
+    fall_mesh.size = Vector2(13.0, 13.5)
+    fall.mesh = fall_mesh
+    fall.position = Vector3(-10.0, _height(-10.0, -72.0) + 6.6, -72.0)
+    fall.rotation_degrees.x = 90.0
+    fall.material_override = _waterfall_material()
+    root.add_child(fall)
+
+    var pool := MeshInstance3D.new()
+    var pool_mesh := SphereMesh.new()
+    pool_mesh.radius = 1.0
+    pool_mesh.height = 0.7
+    pool_mesh.radial_segments = 32
+    pool_mesh.rings = 12
+    pool.mesh = pool_mesh
+    pool.position = Vector3(-10.0, _height(-10.0, -65.0) + 0.35, -65.0)
+    pool.scale = Vector3(9.0, 0.3, 7.0)
+    pool.material_override = _water_material()
+    root.add_child(pool)
+
+func _water_vertex(st: SurfaceTool, p: Vector3, uv: Vector2) -> void:
+    st.set_uv(uv)
+    st.add_vertex(p)
+
+func _water_material() -> ShaderMaterial:
+    var shader := Shader.new()
+    shader.code = """
+shader_type spatial;
+render_mode blend_mix, depth_draw_opaque, cull_disabled;
+uniform vec4 water_tint : source_color = vec4(0.08, 0.36, 0.43, 0.94);
+void fragment() {
+    float a = sin(UV.y * 28.0 - TIME * 1.7 + sin(UV.x * 19.0) * 0.7);
+    float b = sin(UV.y * 53.0 - TIME * 2.4 + UV.x * 8.0);
+    float ripple = a * 0.035 + b * 0.018;
+    ALBEDO = water_tint.rgb + vec3(ripple * 0.6, ripple, ripple * 1.1);
+    METALLIC = 0.16;
+    ROUGHNESS = 0.14;
+    ALPHA = water_tint.a;
+    EMISSION = vec3(0.015, 0.075, 0.09);
+}
+"""
+    var mat := ShaderMaterial.new()
+    mat.shader = shader
+    return mat
+
+func _waterfall_material() -> ShaderMaterial:
+    var shader := Shader.new()
+    shader.code = """
+shader_type spatial;
+render_mode blend_mix, depth_draw_never, cull_disabled, unshaded;
+uniform vec4 fall_color : source_color = vec4(0.58, 0.83, 0.88, 0.62);
+void fragment() {
+    float flow = sin(UV.y * 42.0 - TIME * 3.2 + sin(UV.x * 18.0) * 1.8);
+    float streaks = smoothstep(0.05, 0.95, flow * 0.5 + 0.5);
+    float edge = smoothstep(0.0, 0.18, UV.x) * smoothstep(1.0, 0.82, UV.x);
+    ALBEDO = fall_color.rgb * (0.82 + streaks * 0.22);
+    ALPHA = fall_color.a * edge;
+    EMISSION = fall_color.rgb * 0.12;
+}
+"""
+    var mat := ShaderMaterial.new()
+    mat.shader = shader
+    return mat
+
+func _forest() -> void:
+    var trunk := CylinderMesh.new()
+    trunk.top_radius = 0.17
+    trunk.bottom_radius = 0.48
+    trunk.height = 8.2
+    trunk.radial_segments = 16
+    var bark := _mat(Color(0.19, 0.105, 0.055), 0.96)
+    var branch := CylinderMesh.new()
+    branch.top_radius = 0.045
+    branch.bottom_radius = 0.15
+    branch.height = 2.8
+    branch.radial_segments = 10
+    var branch_mat := _mat(Color(0.23, 0.13, 0.07), 0.98)
+    var crown := SphereMesh.new()
+    crown.radius = 1.0
+    crown.height = 2.0
+    crown.radial_segments = 20
+    crown.rings = 12
+    var deep := _mat(Color(0.10, 0.25, 0.105), 0.92)
+    var light := _mat(Color(0.16, 0.32, 0.13), 0.9)
+    var trunks: Array[Transform3D] = []
+    var branches: Array[Transform3D] = []
+    var crowns: Array[Transform3D] = []
+    var lit_crowns: Array[Transform3D] = []
+    for i in range(72):
+        var angle := rng.randf_range(0.0, TAU)
+        var radius := rng.randf_range(48.0, 124.0)
+        var x := cos(angle) * radius
+        var z := sin(angle) * radius
+        if abs(x) < 23.0 and abs(z) < 112.0:
+            x += signf(x if x != 0.0 else 1.0) * 25.0
+        if abs(x) < 22.0 and z > -88.0 and z < 88.0:
+            continue
+        var ground := _height(x, z)
+        var s := rng.randf_range(0.78, 1.48)
+        var yaw := rng.randf_range(0.0, TAU)
+        trunks.append(_xform(Vector3(x, ground + 4.1 * s, z), Vector3(0.85, s, 0.85), yaw))
+        for j in range(4):
+            var ba := yaw + float(j) * TAU / 4.0 + rng.randf_range(-0.45, 0.45)
+            var bp := Vector3(x + cos(ba) * 1.15 * s, ground + rng.randf_range(3.6, 5.4) * s, z + sin(ba) * 1.15 * s)
+            var bb := Basis(Vector3.UP, ba) * Basis(Vector3.RIGHT, -0.78)
+            branches.append(Transform3D(bb.scaled(Vector3(0.85, 1.0, 0.85)), bp))
+        for j in range(8):
+            var ca := rng.randf_range(0.0, TAU)
+            var cp := Vector3(x + cos(ca) * rng.randf_range(0.5, 2.7) * s, ground + rng.randf_range(6.0, 9.0) * s, z + sin(ca) * rng.randf_range(0.5, 2.7) * s)
+            var cs := Vector3(rng.randf_range(1.4, 2.4), rng.randf_range(1.5, 2.5), rng.randf_range(1.4, 2.4)) * s
+            var tr := _xform(cp, cs, rng.randf_range(0.0, TAU))
+            if j % 3 == 0:
+                lit_crowns.append(tr)
+            else:
+                crowns.append(tr)
+    _multi("ForestTrunks", trunk, bark, trunks)
+    _multi("ForkedBranches", branch, branch_mat, branches)
+    _multi("LayeredCanopies", crown, deep, crowns)
+    _multi("SunlitCanopyClusters", crown, light, lit_crowns)
+
+func _ground_cover() -> void:
+    var shrub := SphereMesh.new()
+    shrub.radius = 1.0
+    shrub.height = 1.2
+    shrub.radial_segments = 16
+    shrub.rings = 8
+    var shrub_mat := _mat(Color(0.16, 0.29, 0.12), 0.96)
+    var shrubs: Array[Transform3D] = []
+    for i in range(180):
+        var x := rng.randf_range(-119.0, 119.0)
+        var z := rng.randf_range(-119.0, 119.0)
+        if abs(x) < 19.0 and abs(z) < 100.0:
+            continue
+        var s := rng.randf_range(0.55, 1.4)
+        shrubs.append(_xform(Vector3(x, _height(x, z) + 0.45 * s, z), Vector3(s * 1.6, s, s * 1.5), rng.randf_range(0.0, TAU)))
+    _multi("ForestUnderbrush", shrub, shrub_mat, shrubs)
+
+    var fern := _fern_mesh()
+    var fern_mat := _mat(Color(0.19, 0.36, 0.16), 0.92)
+    var ferns: Array[Transform3D] = []
+    for i in range(95):
+        var x := rng.randf_range(-116.0, 116.0)
+        var z := rng.randf_range(-116.0, 116.0)
+        if abs(x) < 21.0 and abs(z) < 95.0:
+            continue
+        var s := rng.randf_range(0.55, 1.25)
+        ferns.append(_xform(Vector3(x, _height(x, z) + 0.05, z), Vector3.ONE * s, rng.randf_range(0.0, TAU)))
+    _multi("FernPatches", fern, fern_mat, ferns)
+
+    var cap := SphereMesh.new()
+    cap.radius = 0.34
+    cap.height = 0.25
+    cap.radial_segments = 16
+    cap.rings = 8
+    var stem := CylinderMesh.new()
+    stem.top_radius = 0.07
+    stem.bottom_radius = 0.10
+    stem.height = 0.55
+    stem.radial_segments = 10
+    var caps: Array[Transform3D] = []
+    var stems: Array[Transform3D] = []
+    for i in range(32):
+        var x := rng.randf_range(-108.0, 108.0)
+        var z := rng.randf_range(-108.0, 108.0)
+        var y := _height(x, z)
+        var s := rng.randf_range(0.55, 1.0)
+        stems.append(_xform(Vector3(x, y + 0.28 * s, z), Vector3.ONE * s, 0.0))
+        caps.append(_xform(Vector3(x, y + 0.58 * s, z), Vector3(s, s * 0.8, s), 0.0))
+    _multi("MushroomStems", stem, _mat(Color(0.77, 0.70, 0.52), 0.72), stems)
+    _multi("MushroomCaps", cap, _mat(Color(0.58, 0.20, 0.12), 0.72), caps)
+
+func _fern_mesh() -> ArrayMesh:
+    var st := SurfaceTool.new()
+    st.begin(Mesh.PRIMITIVE_TRIANGLES)
+    for blade in range(9):
+        var angle := float(blade) * TAU / 9.0
+        var direction := Vector3(cos(angle), 0.0, sin(angle))
+        var side := Vector3(-direction.z, 0.0, direction.x)
+        var length := 1.0 - abs(float(blade) - 4.0) * 0.045
+        var tip := direction * 1.25 * length + Vector3.UP * (0.45 + length * 0.35)
+        for segment in range(5):
+            var t0 := float(segment) / 5.0
+            var t1 := float(segment + 1) / 5.0
+            var p0 := tip * t0
+            var p1 := tip * t1
+            var w0 := sin(t0 * PI) * 0.24
+            var w1 := sin(t1 * PI) * 0.24
+            st.add_vertex(p0 - side * w0)
+            st.add_vertex(p0 + side * w0)
+            st.add_vertex(p1 + side * w1)
+            st.add_vertex(p0 - side * w0)
+            st.add_vertex(p1 + side * w1)
+            st.add_vertex(p1 - side * w1)
+    st.generate_normals()
+    return st.commit()
+
+func _rocks() -> void:
+    var rock := SphereMesh.new()
+    rock.radius = 1.0
+    rock.height = 2.0
+    rock.radial_segments = 20
+    rock.rings = 12
+    var rocks: Array[Transform3D] = []
+    var moss: Array[Transform3D] = []
+    for i in range(115):
+        var x := rng.randf_range(-124.0, 124.0)
+        var z := rng.randf_range(-124.0, 124.0)
+        if abs(x) < 17.0 and abs(z) < 110.0:
+            continue
+        var y := _height(x, z)
+        var s := rng.randf_range(0.35, 2.2)
+        rocks.append(_xform(Vector3(x, y + s * 0.45, z), Vector3(s * rng.randf_range(0.8, 1.5), s * 0.75, s), rng.randf_range(0.0, TAU)))
+        if i % 2 == 0:
+            moss.append(_xform(Vector3(x + 0.1, y + s * 0.9, z), Vector3(s * 0.38, s * 0.08, s * 0.34), rng.randf_range(0.0, TAU)))
+    _multi("WeatheredBoulders", rock, _mat(Color(0.27, 0.30, 0.29), 0.98), rocks)
+    _multi("MossOnStone", rock, _mat(Color(0.20, 0.27, 0.14), 1.0), moss)
+
+func _ruins() -> void:
+    var ruins := Node3D.new()
+    ruins.name = "VeilwatchAncientRuins"
+    ruins.position = Vector3(22.0, _height(22.0, -28.0), -28.0)
+    root.add_child(ruins)
+    var stone := _mat(Color(0.38, 0.40, 0.37), 0.94)
+    var dark := _mat(Color(0.25, 0.29, 0.28), 0.98)
+    var moss := _mat(Color(0.17, 0.27, 0.13), 1.0)
+    _box(ruins, "BrokenFoundation", Vector3(0, 0.35, 0), Vector3(18, 0.7, 15), dark)
+    _box(ruins, "RaisedInnerFloor", Vector3(0, 0.82, 0), Vector3(12, 0.35, 9), stone)
+    for i in range(6):
+        var a := float(i) * TAU / 6.0
+        var x := cos(a) * 7.0
+        var z := sin(a) * 5.5
+        var column := MeshInstance3D.new()
+        var cm := CylinderMesh.new()
+        cm.top_radius = 0.58
+        cm.bottom_radius = 0.76
+        cm.height = rng.randf_range(4.5, 6.0)
+        cm.radial_segments = 18
+        column.mesh = cm
+        column.material_override = stone
+        column.position = Vector3(x, 0.9 + cm.height * 0.5, z)
+        column.rotation.y = a
+        ruins.add_child(column)
+        var capital := MeshInstance3D.new()
+        var cap := CylinderMesh.new()
+        cap.top_radius = 0.95
+        cap.bottom_radius = 0.66
+        cap.height = 0.5
+        cap.radial_segments = 18
+        capital.mesh = cap
+        capital.material_override = moss if i % 2 == 0 else stone
+        capital.position = Vector3(x, 1.15 + cm.height, z)
+        ruins.add_child(capital)
+    _box(ruins, "CollapsedLintel", Vector3(-2.4, 6.0, -5.0), Vector3(8, 0.8, 1.1), stone)
+    _box(ruins, "FallenLintel", Vector3(8, 1.4, 2.0), Vector3(5, 0.7, 1.2), dark, Vector3(0, 0, 0.34))
+    _box(ruins, "MossCoveredWall", Vector3(0, 2.1, -7.0), Vector3(12, 2.8, 0.8), stone)
+    _box(ruins, "WallMossBand", Vector3(0, 3.4, -7.48), Vector3(10, 0.22, 0.08), moss)
+    _box(ruins, "AncientAltar", Vector3(0, 1.65, -0.5), Vector3(2.8, 1.2, 2.0), dark)
+    var rune := OmniLight3D.new()
+    rune.position = Vector3(0, 3.0, -0.5)
+    rune.light_color = Color(0.22, 0.72, 0.92)
+    rune.light_energy = 1.8
+    rune.omni_range = 13.0
+    ruins.add_child(rune)
+
+func _bridge() -> void:
+    var bridge := Node3D.new()
+    bridge.name = "OldStoneBridge"
+    bridge.position = Vector3(-8.0, _height(-8.0, 18.0), 18.0)
+    root.add_child(bridge)
+    var stone := _mat(Color(0.39, 0.41, 0.38), 0.95)
+    for i in range(13):
+        var plank := MeshInstance3D.new()
+        var mesh := BoxMesh.new()
+        mesh.size = Vector3(13.5, 0.42, 1.18)
+        plank.mesh = mesh
+        plank.material_override = stone
+        plank.position = Vector3(0, 1.6 + sin(float(i) / 12.0 * PI) * 1.1, -7.2 + float(i) * 1.2)
+        bridge.add_child(plank)
+    for side in [-1.0, 1.0]:
+        for i in range(7):
+            var post := MeshInstance3D.new()
+            var mesh := CylinderMesh.new()
+            mesh.top_radius = 0.24
+            mesh.bottom_radius = 0.34
+            mesh.height = 1.8
+            mesh.radial_segments = 12
+            post.mesh = mesh
+            post.material_override = stone
+            post.position = Vector3(side * 6.2, 2.35, -6.4 + float(i) * 2.1)
+            bridge.add_child(post)
+
+func _trail() -> void:
+    var st := SurfaceTool.new()
+    st.begin(Mesh.PRIMITIVE_TRIANGLES)
+    var points := [Vector3(0, 0, 105), Vector3(5, 0, 75), Vector3(-4, 0, 48), Vector3(-8, 0, 18), Vector3(6, 0, -2), Vector3(22, 0, -28)]
+    for i in range(points.size() - 1):
+        var p0: Vector3 = points[i]
+        var p1: Vector3 = points[i + 1]
+        var direction := (p1 - p0).normalized()
+        var side := Vector3(-direction.z, 0, direction.x) * 2.1
+        var a := Vector3(p0.x, _height(p0.x, p0.z) + 0.16, p0.z)
+        var b := Vector3(p1.x, _height(p1.x, p1.z) + 0.16, p1.z)
+        st.add_vertex(a - side)
+        st.add_vertex(b + side)
+        st.add_vertex(a + side)
+        st.add_vertex(a - side)
+        st.add_vertex(b - side)
+        st.add_vertex(b + side)
+    st.generate_normals()
+    var path := MeshInstance3D.new()
+    path.name = "WornForestTrail"
+    path.mesh = st.commit()
+    path.material_override = _mat(Color(0.31, 0.25, 0.17), 1.0)
+    root.add_child(path)
+
+func _particles(at: Vector3, count: int) -> void:
+    var particles := GPUParticles3D.new()
+    particles.position = at
+    particles.amount = count
+    particles.lifetime = 5.5
+    particles.emitting = true
+    particles.visibility_aabb = AABB(Vector3(-18, -8, -18), Vector3(36, 24, 36))
+    var process := ParticleProcessMaterial.new()
+    process.direction = Vector3.UP
+    process.spread = 48.0
+    process.initial_velocity_min = 0.08
+    process.initial_velocity_max = 0.65
+    process.gravity = Vector3(0, 0.12, 0)
+    process.scale_min = 0.025
+    process.scale_max = 0.075
+    process.color = Color(0.76, 0.90, 0.78, 0.72)
+    particles.process_material = process
+    var particle_mesh := SphereMesh.new()
+    particle_mesh.radius = 0.08
+    particle_mesh.height = 0.16
+    particle_mesh.radial_segments = 6
+    particle_mesh.rings = 4
+    var pm := StandardMaterial3D.new()
+    pm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+    pm.albedo_color = Color(0.75, 0.92, 0.82, 0.7)
+    pm.emission_enabled = true
+    pm.emission = Color(0.38, 0.72, 0.55)
+    pm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+    particle_mesh.material = pm
+    particles.draw_pass_1 = particle_mesh
+    root.add_child(particles)
+
+func _multi(label: String, mesh: Mesh, material: Material, transforms: Array[Transform3D]) -> void:
+    if transforms.is_empty():
+        return
+    var mm := MultiMesh.new()
+    mm.transform_format = MultiMesh.TRANSFORM_3D
+    mm.mesh = mesh
+    mm.instance_count = transforms.size()
+    for i in range(transforms.size()):
+        mm.set_instance_transform(i, transforms[i])
+    var instance := MultiMeshInstance3D.new()
+    instance.name = label
+    instance.multimesh = mm
+    instance.material_override = material
+    instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+    root.add_child(instance)
+
+func _xform(position: Vector3, scale: Vector3, yaw: float) -> Transform3D:
+    return Transform3D(Basis(Vector3.UP, yaw).scaled(scale), position)
+
+func _mat(color: Color, roughness: float) -> StandardMaterial3D:
+    var material := StandardMaterial3D.new()
+    material.albedo_color = color
+    material.roughness = roughness
+    return material
+
+func _box(parent: Node3D, label: String, position: Vector3, size: Vector3, material: Material, rotation: Vector3 = Vector3.ZERO) -> void:
+    var node := MeshInstance3D.new()
+    node.name = label
+    var mesh := BoxMesh.new()
+    mesh.size = size
+    node.mesh = mesh
+    node.material_override = material
+    node.position = position
+    node.rotation = rotation
+    parent.add_child(node)
