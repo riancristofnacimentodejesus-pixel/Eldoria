@@ -62,7 +62,11 @@ func _physics_process(delta: float) -> void:
     if Input.is_action_just_pressed("jump") and is_on_floor():
         velocity.y = JUMP_VELOCITY
 
-    if not is_on_floor():
+    if in_water:
+        velocity.y = move_toward(velocity.y, 0.8, 5.0 * delta)
+        if Input.is_action_just_pressed("jump"):
+            velocity.y = 4.2
+    elif not is_on_floor():
         velocity.y -= GRAVITY * delta
     else:
         velocity.y = minf(velocity.y, 0.0)
@@ -77,7 +81,9 @@ func _physics_process(delta: float) -> void:
         velocity.x = direction.x * DODGE_SPEED
         velocity.z = direction.z * DODGE_SPEED
     else:
-        var speed := RUN_SPEED if run_held or Input.is_action_pressed("run") else WALK_SPEED
+        var speed := 2.8 if in_water else WALK_SPEED
+        if not in_water and (run_held or Input.is_action_pressed("run")):
+            speed = RUN_SPEED
         velocity.x = direction.x * speed
         velocity.z = direction.z * speed
 
@@ -155,6 +161,11 @@ func jump() -> void:
 
 func set_run_held(value: bool) -> void:
     run_held = value
+
+func set_in_water(value: bool) -> void:
+    in_water = value
+    if in_water:
+        velocity.y = maxf(velocity.y, -1.0)
 
 func take_damage(amount: float) -> void:
     if invulnerability_timer > 0.0 or health <= 0.0:
