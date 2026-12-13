@@ -28,6 +28,10 @@ var last_move_direction := Vector3.ZERO
 func _ready() -> void:
     collision_layer = 1
     collision_mask = 3
+    floor_snap_length = 0.45
+    floor_max_angle = deg_to_rad(55.0)
+    floor_block_on_wall = true
+    safe_margin = 0.05
     var shape := CapsuleShape3D.new()
     shape.radius = 0.38
     shape.height = 1.82
