@@ -107,5 +107,46 @@ func _run() -> void:
         push_error("Raycast did not hit the trail collider; hit=%s" % (road_hit.collider.name if not road_hit.is_empty() else "nothing"))
         quit(1)
         return
-    print("PASS: terrain and raised trail collision held at all test points.")
+    var terrain_mesh := world.get_node_or_null("SculptedValleyTerrain") as MeshInstance3D
+    if terrain_mesh == null or terrain_mesh.mesh == null or terrain_mesh.mesh.get_surface_count() == 0:
+        push_error("Terrain visual mesh is missing or has no surfaces.")
+        quit(1)
+        return
+    if terrain_mesh.mesh.get_aabb().size.x < 359.0 or terrain_mesh.mesh.get_aabb().size.z < 359.0:
+        push_error("Terrain visual mesh does not cover the expected world bounds.")
+        quit(1)
+        return
+    var terrain_material := terrain_mesh.material_override as ShaderMaterial
+    if terrain_material == null or terrain_material.shader == null or not terrain_material.shader.code.contains("cull_disabled"):
+        push_error("Terrain shader must render both face orientations to avoid missing ground surfaces.")
+        quit(1)
+        return
+
+    var bridge_y: float = builder.get_height(-8.0, 18.0)
+    var bridge_ray := PhysicsRayQueryParameters3D.create(
+        Vector3(-8.0, bridge_y + 10.0, 18.0),
+        Vector3(-8.0, bridge_y - 1.0, 18.0),
+        1
+    )
+    bridge_ray.exclude = [road_player.get_rid()]
+    var bridge_hit := world.get_world_3d().direct_space_state.intersect_ray(bridge_ray)
+    if bridge_hit.is_empty() or bridge_hit.collider.name != "BridgeDeckCollision_06":
+        push_error("Bridge deck collision is missing; hit=%s" % (bridge_hit.collider.name if not bridge_hit.is_empty() else "nothing"))
+        quit(1)
+        return
+
+    var ruin_base_y: float = builder.get_height(22.0, -28.0)
+    var column_ray := PhysicsRayQueryParameters3D.create(
+        Vector3(29.0, ruin_base_y + 12.0, -28.0),
+        Vector3(29.0, ruin_base_y - 1.0, -28.0),
+        1
+    )
+    column_ray.exclude = [road_player.get_rid()]
+    var column_hit := world.get_world_3d().direct_space_state.intersect_ray(column_ray)
+    if column_hit.is_empty() or column_hit.collider.name != "RuinColumnCollision_00":
+        push_error("Ancient ruin column collision is missing; hit=%s" % (column_hit.collider.name if not column_hit.is_empty() else "nothing"))
+        quit(1)
+        return
+
+    print("PASS: terrain mesh, ground collision, raised trail, bridge deck and ruin columns validated.")
     quit(0)
