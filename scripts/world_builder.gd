@@ -347,6 +347,7 @@ func _forest() -> void:
     _multi("ForkedBranches", branch, branch_mat, branches)
     _multi("LayeredCanopies", crown, deep, crowns)
     _multi("SunlitCanopyClusters", crown, light, lit_crowns)
+    _add_tree_trunk_collisions(trunks)
 
 func _ground_cover() -> void:
     var shrub := SphereMesh.new()
