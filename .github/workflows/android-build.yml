@@ -112,7 +112,15 @@ jobs:
           PY
 
       - name: Import and validate project
-        run: godot --headless --editor --path . --quit
+        run: |
+          set -euxo pipefail
+          godot --headless --editor --path . --quit
+
+      - name: Headless runtime smoke test
+        shell: bash
+        run: |
+          set -euxo pipefail
+          timeout 45s godot --headless --path . --quit-after 5
 
       - name: Verify Android export configuration
         shell: bash
