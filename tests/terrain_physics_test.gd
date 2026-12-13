@@ -99,7 +99,7 @@ func _run() -> void:
     var road_ray := PhysicsRayQueryParameters3D.create(
         Vector3(0.0, road_floor_height + 5.0, 105.0),
         Vector3(0.0, road_floor_height - 2.0, 105.0),
-        1
+        2
     )
     road_ray.exclude = [road_player.get_rid()]
     var road_hit := world.get_world_3d().direct_space_state.intersect_ray(road_ray)
