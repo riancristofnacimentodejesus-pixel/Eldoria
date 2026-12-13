@@ -1,0 +1,7 @@
+asset_id,role,source,source_url,license,credit,file_path,modifications,status
+terrain_vale,terrain,original procedural generation,,Original project content,,scripts/world_builder.gd,Generated at runtime,created_not_engine_verified
+forest_trees,vegetation,original procedural generation,,Original project content,,scripts/world_builder.gd,Generated at runtime using shared meshes and MultiMesh,created_not_engine_verified
+understory,vegetation,original procedural generation,,Original project content,,scripts/world_builder.gd,Generated at runtime,created_not_engine_verified
+river_waterfall,water_fx,original procedural generation,,Original project content,,scripts/world_builder.gd,Animated shader and particle effects,created_not_engine_verified
+ruins_bridge,architecture,original procedural generation,,Original project content,,scripts/world_builder.gd,Generated at runtime,created_not_engine_verified
+atmosphere,lighting_fx,original procedural generation,,Original project content,,scripts/world_builder.gd,Procedural sky lighting fog and particles,created_not_engine_verified
