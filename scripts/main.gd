@@ -31,7 +31,7 @@ func _ready() -> void:
 
     player = PlayerController.new()
     player.name = "Player"
-    player.position = Vector3(0.0, builder.get_height(0.0, 102.0) + 0.16, 102.0)
+    player.position = Vector3(0.0, builder.get_height(0.0, 102.0) + 0.025, 102.0)
     add_child(player)
     player.attack_requested.connect(_spawn_magic)
     player.health_changed.connect(_on_player_health_changed)
