@@ -36,6 +36,8 @@ func _ready() -> void:
     health_changed.emit(health, maximum_health)
 
 func _physics_process(delta: float) -> void:
+    if health <= 0.0:
+        return
     attack_cooldown = maxf(0.0, attack_cooldown - delta)
     dodge_timer = maxf(0.0, dodge_timer - delta)
     invulnerability_timer = maxf(0.0, invulnerability_timer - delta)
@@ -81,7 +83,7 @@ func _physics_process(delta: float) -> void:
     move_and_slide()
 
     if direction.length_squared() > 0.01:
-        var target_yaw := atan2(direction.x, direction.z)
+        var target_yaw := atan2(-direction.x, -direction.z)
         rotation.y = lerp_angle(rotation.y, target_yaw, 1.0 - exp(-12.0 * delta))
         _play_movement_animation("run" if run_held or Input.is_action_pressed("run") else "walk")
     else:
