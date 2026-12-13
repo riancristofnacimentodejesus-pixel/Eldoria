@@ -97,8 +97,8 @@ func _run() -> void:
         return
     var road_floor_height := builder.get_height(0.75, 100.5)
     var road_ray := PhysicsRayQueryParameters3D.create(
-        Vector3(0.75, road_floor_height + 5.0, 100.5),
-        Vector3(0.75, road_floor_height - 2.0, 100.5),
+        Vector3(0.75, road_floor_height + 30.0, 100.5),
+        Vector3(0.75, road_floor_height - 30.0, 100.5),
         2
     )
     road_ray.exclude = [road_player.get_rid()]
