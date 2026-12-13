@@ -21,6 +21,7 @@ func build_world(target: Node3D) -> void:
     detail.fractal_octaves = 3
     _environment()
     _terrain()
+    _world_boundaries()
     _river()
     _add_river_water_areas()
     _forest()
@@ -117,14 +118,71 @@ func _terrain() -> void:
     terrain.material_override = material
     root.add_child(terrain)
 
-    var terrain_body := StaticBody3D.new()
-    terrain_body.name = "ValleyTerrainCollision"
-    var terrain_collision := CollisionShape3D.new()
-    var terrain_shape := ConcavePolygonShape3D.new()
-    terrain_shape.set_faces(terrain.mesh.get_faces())
-    terrain_collision.shape = terrain_shape
-    terrain_body.add_child(terrain_collision)
-    root.add_child(terrain_body)
+    # Keep the visual terrain continuous, but split its static collision into
+    # small independent tiles. This avoids one enormous concave collider and
+    # makes every tile's collision bounds explicit and easier to validate.
+    const TILE_CELLS := 14
+    for tile_z in range(CELLS / TILE_CELLS):
+        for tile_x in range(CELLS / TILE_CELLS):
+            var faces := PackedVector3Array()
+            for local_z in range(TILE_CELLS):
+                for local_x in range(TILE_CELLS):
+                    var x_i := tile_x * TILE_CELLS + local_x
+                    var z_i := tile_z * TILE_CELLS + local_z
+                    var x0 := -HALF + float(x_i) * SIZE / CELLS
+                    var x1 := -HALF + float(x_i + 1) * SIZE / CELLS
+                    var z0 := -HALF + float(z_i) * SIZE / CELLS
+                    var z1 := -HALF + float(z_i + 1) * SIZE / CELLS
+                    var a := Vector3(x0, _height(x0, z0), z0)
+                    var b := Vector3(x1, _height(x1, z0), z0)
+                    var c := Vector3(x1, _height(x1, z1), z1)
+                    var d := Vector3(x0, _height(x0, z1), z1)
+                    faces.append_array(PackedVector3Array([a, c, b, a, d, c]))
+            var terrain_body := StaticBody3D.new()
+            terrain_body.name = "TerrainCollision_%02d_%02d" % [tile_x, tile_z]
+            terrain_body.collision_layer = 1
+            terrain_body.collision_mask = 1
+            var terrain_shape := ConcavePolygonShape3D.new()
+            terrain_shape.backface_collision = true
+            terrain_shape.set_faces(faces)
+            var terrain_collision := CollisionShape3D.new()
+            terrain_collision.shape = terrain_shape
+            terrain_body.add_child(terrain_collision)
+            root.add_child(terrain_body)
+
+func _world_boundaries() -> void:
+    # Invisible physical perimeter prevents the player leaving the playable map.
+    var wall_specs := [
+        [Vector3(-HALF, 0.0, 0.0), Vector3(3.0, 90.0, SIZE + 6.0)],
+        [Vector3(HALF, 0.0, 0.0), Vector3(3.0, 90.0, SIZE + 6.0)],
+        [Vector3(0.0, 0.0, -HALF), Vector3(SIZE + 6.0, 90.0, 3.0)],
+        [Vector3(0.0, 0.0, HALF), Vector3(SIZE + 6.0, 90.0, 3.0)]
+    ]
+    for i in range(wall_specs.size()):
+        var body := StaticBody3D.new()
+        body.name = "WorldBoundary_%d" % i
+        body.collision_layer = 1
+        body.collision_mask = 1
+        body.position = wall_specs[i][0]
+        var shape := BoxShape3D.new()
+        shape.size = wall_specs[i][1]
+        var collision := CollisionShape3D.new()
+        collision.shape = shape
+        body.add_child(collision)
+        root.add_child(body)
+
+    # Emergency catch floor: a last-resort safety net beneath the valley.
+    var catch_body := StaticBody3D.new()
+    catch_body.name = "WorldSafetyFloor"
+    catch_body.position.y = -48.0
+    catch_body.collision_layer = 1
+    catch_body.collision_mask = 1
+    var catch_shape := BoxShape3D.new()
+    catch_shape.size = Vector3(SIZE + 80.0, 2.0, SIZE + 80.0)
+    var catch_collision := CollisionShape3D.new()
+    catch_collision.shape = catch_shape
+    catch_body.add_child(catch_collision)
+    root.add_child(catch_body)
 
 func _terrain_vertex(st: SurfaceTool, p: Vector3) -> void:
     var n := detail.get_noise_2d(p.x, p.z)
