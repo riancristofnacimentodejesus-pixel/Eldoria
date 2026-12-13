@@ -117,6 +117,13 @@ jobs:
           set -euxo pipefail
           godot --headless --editor --path . --quit
 
+      - name: Verify landscape orientation setting
+        shell: bash
+        run: |
+          set -euxo pipefail
+          grep -q 'window/handheld/orientation=0' project.godot
+          grep -q 'DisplayServer.SCREEN_LANDSCAPE' scripts/main.gd
+
       - name: Headless runtime smoke test
         shell: bash
         run: |
