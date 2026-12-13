@@ -667,7 +667,7 @@ func _grass() -> void:
     var grass_material := _mat(Color(0.20, 0.34, 0.13), 0.94)
     grass_material.cull_mode = BaseMaterial3D.CULL_DISABLED
     var instances: Array[Transform3D] = []
-    for i in range(4200):
+    for i in range(15000):
         var x := rng.randf_range(-172.0, 172.0)
         var z := rng.randf_range(-122.0, 122.0)
         if abs(x) < 18.0 and abs(z) < 104.0:
@@ -831,11 +831,17 @@ func _trail() -> void:
             var right0 := Vector3(c0.x + side.x, _height(c0.x + side.x, c0.z + side.z) + 0.10, c0.z + side.z)
             var left1 := Vector3(c1.x - side.x, _height(c1.x - side.x, c1.z - side.z) + 0.10, c1.z - side.z)
             var right1 := Vector3(c1.x + side.x, _height(c1.x + side.x, c1.z + side.z) + 0.10, c1.z + side.z)
+            st.set_uv(Vector2(left0.x, left0.z) * 0.12)
             st.add_vertex(left0)
+            st.set_uv(Vector2(right1.x, right1.z) * 0.12)
             st.add_vertex(right1)
+            st.set_uv(Vector2(right0.x, right0.z) * 0.12)
             st.add_vertex(right0)
+            st.set_uv(Vector2(left0.x, left0.z) * 0.12)
             st.add_vertex(left0)
+            st.set_uv(Vector2(left1.x, left1.z) * 0.12)
             st.add_vertex(left1)
+            st.set_uv(Vector2(right1.x, right1.z) * 0.12)
             st.add_vertex(right1)
     st.generate_normals()
     var path := MeshInstance3D.new()
