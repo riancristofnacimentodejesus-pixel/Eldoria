@@ -964,7 +964,6 @@ void fragment() {
         pond_mesh.size = Vector2(15.0 + float(i % 2) * 5.0, 20.0 + float(i % 3) * 4.0)
         pond.mesh = pond_mesh
         pond.position = Vector3(pond_specs[i].x, _height(pond_specs[i].x, pond_specs[i].z) + 0.12, pond_specs[i].z)
-        pond.rotation_degrees.x = -90.0
         pond.material_override = _water_material()
         pond.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
         root.add_child(pond)
@@ -1157,6 +1156,36 @@ func _bridge() -> void:
             post_collision.shape = post_shape
             post_body.add_child(post_collision)
             bridge.add_child(post_body)
+
+
+    # Walkable stone approach ramps join both banks to the elevated deck.
+    for side_sign in [-1.0, 1.0]:
+        var ramp_length := 5.2
+        var deck_top := 1.81
+        var outer_z := 18.0 + side_sign * 13.0
+        var outer_ground := _height(-8.0, outer_z) - bridge.position.y + 0.12
+        var ramp_angle := atan2(deck_top - outer_ground, ramp_length)
+        var ramp := MeshInstance3D.new()
+        ramp.name = "BridgeApproachRamp_%s" % ("North" if side_sign < 0.0 else "South")
+        var ramp_mesh := BoxMesh.new()
+        ramp_mesh.size = Vector3(13.5, 0.42, ramp_length)
+        ramp.mesh = ramp_mesh
+        ramp.material_override = stone
+        ramp.position = Vector3(0.0, (deck_top + outer_ground) * 0.5 - 0.21, side_sign * 10.4)
+        ramp.rotation.x = ramp_angle * side_sign
+        bridge.add_child(ramp)
+        var ramp_body := StaticBody3D.new()
+        ramp_body.name = ramp.name + "Collision"
+        ramp_body.position = ramp.position
+        ramp_body.rotation = ramp.rotation
+        ramp_body.collision_layer = 1
+        ramp_body.collision_mask = 1
+        var ramp_shape := BoxShape3D.new()
+        ramp_shape.size = ramp_mesh.size
+        var ramp_collision := CollisionShape3D.new()
+        ramp_collision.shape = ramp_shape
+        ramp_body.add_child(ramp_collision)
+        bridge.add_child(ramp_body)
 
 func _trail() -> void:
     var st := SurfaceTool.new()
