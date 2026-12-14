@@ -1,7 +1,7 @@
 import { chromium } from "playwright";
 
 const browser = await chromium.launch({ headless: true });
-const page = await browser.newPage({ acceptDownloads: true });
+const page = await browser.newPage({ acceptDownloads: true, viewport: { width: 640, height: 480 }, deviceScaleFactor: 1 });
 const consoleErrors = [];
 page.on("pageerror", error => consoleErrors.push(error.message));
 page.on("console", message => {
@@ -43,6 +43,8 @@ try {
       await modelInput.setInputFiles("/tmp/eldoria-models/male.glb");
       await page.waitForTimeout(8000);
       await inspect("AFTER_MALE_UPLOAD");
+      const modelPreview = await page.screenshot({ type: "jpeg", quality: 22 });
+      console.log("MODEL_PREVIEW_JPEG_BASE64=" + modelPreview.toString("base64"));
       const analyzeButton = page.getByRole("button", { name: "Analyze Import", exact: true });
       if (await analyzeButton.count() && await analyzeButton.isEnabled()) {
         await analyzeButton.click();
