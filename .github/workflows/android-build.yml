@@ -21,7 +21,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: eldoria-android-build-${{ github.ref }}-${{ github.sha }}
+  group: eldoria-android-build-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
