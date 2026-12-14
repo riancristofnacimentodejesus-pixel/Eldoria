@@ -2,11 +2,12 @@ extends RefCounted
 
 const SIZE := 480.0
 const HALF := SIZE * 0.5
-const CELLS := 208
+const CELLS := 256
 const COLLISION_TILE_CELLS := 16
 var rng := RandomNumberGenerator.new()
 var noise := FastNoiseLite.new()
 var detail := FastNoiseLite.new()
+var ground_relief := FastNoiseLite.new()
 var root: Node3D
 
 func build_world(target: Node3D) -> void:
@@ -20,6 +21,12 @@ func build_world(target: Node3D) -> void:
     detail.noise_type = FastNoiseLite.TYPE_SIMPLEX
     detail.frequency = 0.065
     detail.fractal_octaves = 3
+    ground_relief.seed = 20261214
+    ground_relief.noise_type = FastNoiseLite.TYPE_SIMPLEX
+    ground_relief.frequency = 0.14
+    ground_relief.fractal_octaves = 3
+    ground_relief.fractal_lacunarity = 2.1
+    ground_relief.fractal_gain = 0.48
     _environment()
     _terrain()
     _world_boundaries()
@@ -49,7 +56,12 @@ func _base_height(x: float, z: float) -> float:
     # A localized rocky shelf creates a real elevation break across the river,
     # so the cascade has an upstream lip and a lower downstream pool.
     var waterfall_shelf := 7.0 * (1.0 - smoothstep(-2.5, 2.5, z + 164.0)) * exp(-pow((x - _river_center_x(z)) / 13.0, 2.0))
-    return broad + fine + ridge + basin + distant_hill + waterfall_shelf - 2.5
+    # Low-frequency terrain displacement creates walkable earth mounds and
+    # shallow depressions. This is real mesh height, not a normal-map illusion;
+    # every collision sample uses the same _height() function.
+    var rolling_mounds := ground_relief.get_noise_2d(x, z) * 0.34
+    var fine_lumps := ground_relief.get_noise_2d(x * 1.9 + 31.0, z * 1.9 - 17.0) * 0.105
+    return broad + fine + ridge + basin + distant_hill + waterfall_shelf + rolling_mounds + fine_lumps - 2.5
 
 func _river_center_x(z: float) -> float:
     var t := clampf((z + HALF) / SIZE, 0.0, 1.0)
