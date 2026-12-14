@@ -776,7 +776,8 @@ func _ruins() -> void:
         cm.radial_segments = 18
         column.mesh = cm
         column.material_override = stone
-        column.position = Vector3(x, 0.9 + cm.height * 0.5, z)
+        var column_base_y := 0.70
+        column.position = Vector3(x, column_base_y + cm.height * 0.5, z)
         column.rotation.y = a
         ruins.add_child(column)
         var column_body := StaticBody3D.new()
@@ -800,7 +801,7 @@ func _ruins() -> void:
         cap.radial_segments = 18
         capital.mesh = cap
         capital.material_override = moss if i % 2 == 0 else stone
-        capital.position = Vector3(x, 1.15 + cm.height, z)
+        capital.position = Vector3(x, column_base_y + cm.height + 0.25, z)
         ruins.add_child(capital)
         var capital_body := StaticBody3D.new()
         capital_body.name = "RuinCapitalCollision_%02d" % i
