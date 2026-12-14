@@ -25,12 +25,10 @@ func _ready() -> void:
     _create_buttons()
     queue_redraw()
 
-func _process(_delta: float) -> void:
-    queue_redraw()
-
 func _update_joystick_center() -> void:
     var view_size := get_viewport_rect().size
     joystick_center = Vector2(104.0, view_size.y - 108.0)
+    queue_redraw()
 
 func _draw() -> void:
     draw_circle(joystick_center, joystick_radius, Color(0.025, 0.055, 0.06, 0.54))
@@ -49,6 +47,7 @@ func _input(event: InputEvent) -> void:
             joystick_touch = -1
             joystick_vector = Vector2.ZERO
             _apply_joystick_actions()
+            queue_redraw()
             get_viewport().set_input_as_handled()
     elif event is InputEventScreenDrag and event.index == joystick_touch:
         _update_joystick(event.position)
@@ -60,6 +59,7 @@ func _update_joystick(position: Vector2) -> void:
         delta = delta.normalized() * joystick_radius
     joystick_vector = delta / joystick_radius
     _apply_joystick_actions()
+    queue_redraw()
 
 func _apply_joystick_actions() -> void:
     _set_action("move_left", maxf(0.0, -joystick_vector.x))
