@@ -64,6 +64,8 @@ func _ready() -> void:
     quests.name = "QuestSystem"
     add_child(quests)
     quests.quest_completed.connect(_on_quest_completed)
+    quests.quest_progress_changed.connect(_on_quest_progress_changed)
+    quests.quest_started.connect(_on_quest_started)
     quests.start_quest("first_gathering")
     quests.start_quest("guardian_hunt")
 
@@ -102,6 +104,7 @@ func _ready() -> void:
     hud.hero_selected.connect(_select_hero)
     hud.inventory_action_requested.connect(_on_inventory_action)
     _refresh_inventory()
+    _refresh_quest_hud()
     _spawn_starting_pickups(builder)
     hud.set_status("Carregando modelos 3D do personagem e do guardião...")
 
@@ -298,6 +301,26 @@ func _on_level_up(new_level: int) -> void:
     if hud != null:
         hud.set_status("Nível %d alcançado. Você recebeu 1 ponto de habilidade." % new_level)
 
+func _refresh_quest_hud() -> void:
+    if quests == null or hud == null:
+        return
+    var lines := PackedStringArray()
+    for quest_id in quests.active.keys():
+        var entry: Dictionary = quests.active[quest_id]
+        var quest_data: Dictionary = entry.get("data", {})
+        var progress: Dictionary = entry.get("progress", {})
+        for objective in quest_data.get("objectives", []):
+            var current := int(progress.get(objective.get("id", ""), 0))
+            var target := int(objective.get("target", 0))
+            lines.append("%s: %d/%d" % [str(quest_data.get("title", quest_id)), current, target])
+    hud.set_quest_status("\n".join(lines) if not lines.is_empty() else "Nenhuma missão ativa.")
+
+func _on_quest_started(_quest_id: String) -> void:
+    _refresh_quest_hud()
+
+func _on_quest_progress_changed(_quest_id: String, _objective_id: String, _current: int, _target: int) -> void:
+    _refresh_quest_hud()
+
 func _on_quest_completed(quest_id: String) -> void:
     var quest: Dictionary = QuestSystem.QUESTS.get(quest_id, {})
     var rewards: Dictionary = quest.get("rewards", {})
@@ -314,5 +337,6 @@ func _on_quest_completed(quest_id: String) -> void:
         inventory.save_inventory()
     if quests != null:
         quests.save_quests()
+    _refresh_quest_hud()
     if hud != null:
         hud.set_status("Missão concluída: %s" % str(quest.get("title", quest_id)))
