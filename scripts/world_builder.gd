@@ -725,7 +725,7 @@ func _add_rock_collisions(rock_transforms: Array[Transform3D]) -> void:
         body.add_child(collision)
         root.add_child(body)
 
-func _ruin_platform_height(center_x: float, center_z: float) -> float:
+func get_ruin_platform_height(center_x: float, center_z: float) -> float:
     # Sample the entire foundation footprint and lift it above the highest terrain
     # point so the floor and column bases cannot be buried by the hillside.
     var highest_ground := -INF
@@ -739,7 +739,7 @@ func _ruin_platform_height(center_x: float, center_z: float) -> float:
 func _ruins() -> void:
     var ruins := Node3D.new()
     ruins.name = "VeilwatchAncientRuins"
-    ruins.position = Vector3(22.0, _ruin_platform_height(22.0, -28.0), -28.0)
+    ruins.position = Vector3(22.0, get_ruin_platform_height(22.0, -28.0), -28.0)
     root.add_child(ruins)
     var stone := _mat(Color(0.38, 0.40, 0.37), 0.94)
     var dark := _mat(Color(0.25, 0.29, 0.28), 0.98)
