@@ -226,6 +226,8 @@ func _on_boss_defeated() -> void:
         quests.report_progress("defeat", "veil_dragon", 1)
     if inventory != null:
         inventory.save_inventory()
+    if quests != null:
+        quests.save_quests()
     if hud != null:
         hud.show_victory()
 
@@ -252,6 +254,7 @@ func _on_resource_collected(item_id: String, amount: int) -> void:
     var accepted := amount - remainder
     if accepted > 0:
         quests.report_progress("collect", item_id, accepted)
+        quests.save_quests()
         inventory.save_inventory()
         if hud != null:
             hud.set_status("%s x%d coletado." % [ItemDatabase.get_item(item_id).get("name", item_id), accepted])
@@ -290,6 +293,8 @@ func _on_level_up(new_level: int) -> void:
         player.maximum_health = progression.get_max_health()
         player.health = minf(player.maximum_health, player.health + 20.0)
         player.health_changed.emit(player.health, player.maximum_health)
+    progression.save_progression()
+    skills.save_skills()
     if hud != null:
         hud.set_status("Nível %d alcançado. Você recebeu 1 ponto de habilidade." % new_level)
 
@@ -298,10 +303,16 @@ func _on_quest_completed(quest_id: String) -> void:
     var rewards: Dictionary = quest.get("rewards", {})
     if progression != null:
         progression.add_experience(int(rewards.get("experience", 0)))
+    if progression != null:
+        progression.save_progression()
+    if skills != null:
+        skills.save_skills()
     if inventory != null:
         var reward_items: Dictionary = rewards.get("items", {})
         for item_id in reward_items:
             inventory.add_item(str(item_id), int(reward_items[item_id]))
         inventory.save_inventory()
+    if quests != null:
+        quests.save_quests()
     if hud != null:
         hud.set_status("Missão concluída: %s" % str(quest.get("title", quest_id)))
