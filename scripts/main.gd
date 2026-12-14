@@ -23,6 +23,7 @@ func _ready() -> void:
     _configure_input()
     var builder = WorldBuilder.new()
     builder.build_world(self)
+    _tune_cinematic_lighting()
 
     model_loader = ModelLoader.new()
     model_loader.name = "RuntimeModelLoader"
@@ -67,6 +68,33 @@ func _ready() -> void:
 
     model_loader.load_model("male", player, 1.85)
     model_loader.load_model("dragon", boss, 3.35)
+
+func _tune_cinematic_lighting() -> void:
+    # Keep the warm late-afternoon sun, but reduce the flat ambient fill so
+    # foliage, rocks and characters retain readable natural shadow depth.
+    var world_env := get_node_or_null("ValeAtmosphere") as WorldEnvironment
+    if world_env != null and world_env.environment != null:
+        var env := world_env.environment
+        env.ambient_light_energy = 0.46
+        env.tonemap_exposure = 0.96
+        env.adjustment_contrast = 1.15
+        env.adjustment_saturation = 1.06
+        env.fog_density = 0.0048
+        env.fog_sun_scatter = 0.16
+
+    var sun := get_node_or_null("LateAfternoonSun") as DirectionalLight3D
+    if sun != null:
+        sun.light_energy = 1.12
+        sun.shadow_enabled = true
+        sun.directional_shadow_max_distance = 88.0
+        sun.angular_distance = 0.45
+        sun.shadow_bias = 0.035
+        sun.shadow_normal_bias = 1.0
+
+    var bounce := get_node_or_null("OmniLight3D") as OmniLight3D
+    if bounce != null:
+        bounce.light_energy = 0.32
+        bounce.omni_range = 24.0
 
 func _configure_input() -> void:
     _ensure_action("move_left")
