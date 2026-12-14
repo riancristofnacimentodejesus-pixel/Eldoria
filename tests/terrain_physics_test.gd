@@ -168,6 +168,15 @@ func _run() -> void:
         quit(1)
         return
 
+    if world.get_node_or_null("OldStoneBridge/BridgeApproachRamp_NorthCollision") == null or world.get_node_or_null("OldStoneBridge/BridgeApproachRamp_SouthCollision") == null:
+        push_error("Bridge approach ramps or their collision are missing.")
+        quit(1)
+        return
+    if world.get_node_or_null("MurkfenSwampGround") == null or world.get_node_or_null("MurkfenCypressTrunks") == null or world.get_node_or_null("MurkfenReedsAndRushes") == null:
+        push_error("The expanded swamp biome is missing one or more core environment layers.")
+        quit(1)
+        return
+
     var ruins_node := world.get_node_or_null("VeilwatchAncientRuins") as Node3D
     if ruins_node == null:
         push_error("Raised ancient ruins platform is missing.")
