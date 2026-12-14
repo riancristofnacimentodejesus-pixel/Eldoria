@@ -39,7 +39,8 @@ func _ready() -> void:
 
     boss = BossController.new()
     boss.name = "VeilDragon"
-    boss.position = Vector3(22.0, builder.get_height(22.0, -28.0) + 0.12, -28.0)
+    # Spawn the guardian on the raised ruins floor, clear of the central altar.
+    boss.position = Vector3(22.0, builder.get_ruin_platform_height(22.0, -28.0) + 0.995, -33.5)
     boss.target = player
     add_child(boss)
     boss.health_changed.connect(_on_boss_health_changed)
