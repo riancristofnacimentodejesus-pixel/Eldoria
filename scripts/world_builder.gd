@@ -335,7 +335,7 @@ func _ground_pbr_material(asset_id: String, uv_scale: float) -> ShaderMaterial:
     var shader := Shader.new()
     shader.code = """
 shader_type spatial;
-render_mode cull_back, diffuse_burley, specular_schlick_ggx;
+render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 uniform sampler2D ground_color : source_color, repeat_enable, filter_linear_mipmap;
 uniform sampler2D ground_normal : hint_normal, repeat_enable, filter_linear_mipmap;
 uniform sampler2D ground_roughness : repeat_enable, filter_linear_mipmap;
