@@ -135,10 +135,41 @@ func _run() -> void:
         quit(1)
         return
 
-    var ruin_base_y: float = builder.get_height(22.0, -28.0)
+    var ruins_node := world.get_node_or_null("VeilwatchAncientRuins") as Node3D
+    if ruins_node == null:
+        push_error("Raised ancient ruins platform is missing.")
+        quit(1)
+        return
+    var platform_y: float = ruins_node.global_position.y
+    var highest_ground := -INF
+    for x_step in range(25):
+        for z_step in range(21):
+            highest_ground = maxf(
+                highest_ground,
+                builder.get_height(22.0 - 9.0 + float(x_step) * 0.75, -28.0 - 7.5 + float(z_step) * 0.75)
+            )
+    if platform_y < highest_ground + 0.20:
+        push_error("Ancient ruins platform is not sufficiently above the surrounding terrain.")
+        quit(1)
+        return
+
+    var floor_ray := PhysicsRayQueryParameters3D.create(
+        Vector3(27.0, platform_y + 3.0, -28.0),
+        Vector3(27.0, platform_y + 0.1, -28.0),
+        1
+    )
+    floor_ray.exclude = [road_player.get_rid()]
+    var floor_hit := world.get_world_3d().direct_space_state.intersect_ray(floor_ray)
+    if floor_hit.is_empty() or floor_hit.collider.name != "RaisedInnerFloorCollision":
+        push_error("Raised ruins floor collision is missing; hit=%s" % (floor_hit.collider.name if not floor_hit.is_empty() else "nothing"))
+        quit(1)
+        return
+
+    # This segment stays inside the column shaft and below its capital, avoiding
+    # a false failure caused by the wider decorative capital.
     var column_ray := PhysicsRayQueryParameters3D.create(
-        Vector3(29.68, ruin_base_y + 12.0, -28.0),
-        Vector3(29.68, ruin_base_y - 1.0, -28.0),
+        Vector3(29.0, platform_y + 4.0, -28.0),
+        Vector3(29.0, platform_y + 1.2, -28.0),
         1
     )
     column_ray.exclude = [road_player.get_rid()]
