@@ -75,7 +75,7 @@ func _height(x: float, z: float) -> float:
     var natural_height := _base_height(x, z)
     var center_x := _river_center_x(z)
     var distance := abs(x - center_x)
-    var bank_blend := smoothstep(_river_half_width(z) * 0.72, _river_half_width(z) + 1.8, distance)
+    var bank_blend: float = smoothstep(_river_half_width(z) * 0.72, _river_half_width(z) + 1.8, distance)
     var channel_cut := 2.15 * (1.0 - bank_blend)
     return natural_height - channel_cut
 
@@ -1242,7 +1242,7 @@ func _bridge() -> void:
     for side_sign in [-1.0, 1.0]:
         var ramp_length := 5.2
         var deck_top := 1.81
-        var outer_z := 18.0 + side_sign * 13.0
+        var outer_z: float = 18.0 + side_sign * 13.0
         var outer_ground := _height(-8.0, outer_z) - bridge.position.y + 0.12
         var ramp_angle := atan2(deck_top - outer_ground, ramp_length)
         var ramp := MeshInstance3D.new()
