@@ -214,10 +214,7 @@ func _on_player_defeated() -> void:
 func _on_boss_defeated() -> void:
     if quests != null:
         quests.report_progress("defeat", "veil_dragon", 1)
-    if progression != null:
-        progression.add_experience(180)
     if inventory != null:
-        inventory.add_item("veil_shard", 2)
         inventory.save_inventory()
     if hud != null:
         hud.show_victory()
