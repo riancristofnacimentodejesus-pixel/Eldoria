@@ -5,6 +5,10 @@ signal dodge_pressed
 signal jump_pressed
 signal hero_selected(key: String)
 signal run_changed(pressed: bool)
+signal inventory_action_requested(slot_index: int)
+var inventory_slots: Array[Button] = []
+var selected_inventory_slot := -1
+var inventory_action_button: Button
 
 var inventory_panel: PanelContainer
 var inventory_open := false
@@ -220,19 +224,33 @@ func _create_inventory_panel() -> void:
     slots.add_theme_constant_override("h_separation", 8)
     slots.add_theme_constant_override("v_separation", 8)
     layout.add_child(slots)
-    for slot_index in range(20):
+    for slot_index in range(30):
         var slot := Button.new()
-        slot.custom_minimum_size = Vector2(72.0, 54.0)
-        slot.text = "%02d\nVazio" % (slot_index + 1)
-        slot.disabled = true
+        slot.custom_minimum_size = Vector2(76.0, 42.0)
+        slot.text = "%02d\\nVazio" % (slot_index + 1)
         slot.add_theme_font_size_override("font_size", 10)
+        slot.focus_mode = Control.FOCUS_NONE
+        slot.pressed.connect(_select_inventory_slot.bind(slot_index))
         var slot_style := StyleBoxFlat.new()
         slot_style.bg_color = Color(0.08, 0.105, 0.095, 0.96)
         slot_style.border_color = Color(0.36, 0.39, 0.31, 0.9)
         slot_style.set_border_width_all(1)
         slot_style.set_corner_radius_all(6)
-        slot.add_theme_stylebox_override("disabled", slot_style)
+        slot.add_theme_stylebox_override("normal", slot_style)
+        slot.add_theme_stylebox_override("hover", slot_style)
+        slot.add_theme_stylebox_override("pressed", slot_style)
         slots.add_child(slot)
+        inventory_slots.append(slot)
+
+    inventory_action_button = Button.new()
+    inventory_action_button.text = "USAR / EQUIPAR ITEM SELECIONADO"
+    inventory_action_button.custom_minimum_size.y = 34.0
+    inventory_action_button.disabled = true
+    inventory_action_button.pressed.connect(func():
+        if selected_inventory_slot >= 0:
+            inventory_action_requested.emit(selected_inventory_slot)
+    )
+    layout.add_child(inventory_action_button)
 
 func _toggle_inventory() -> void:
     inventory_open = not inventory_open
@@ -292,3 +310,27 @@ func show_victory() -> void:
 
 func show_defeat() -> void:
     set_status("DERROTA — você foi vencido. Reinicie a expedição.")
+ 
+func _select_inventory_slot(index: int) -> void:
+    selected_inventory_slot = index
+    if inventory_action_button != null:
+        inventory_action_button.disabled = false
+
+func refresh_inventory(slot_data: Array, item_database: Dictionary, total_weight: float) -> void:
+    for index in range(inventory_slots.size()):
+        var button := inventory_slots[index]
+        if index >= slot_data.size():
+            button.text = "%02d\\nVazio" % (index + 1)
+            continue
+        var entry: Dictionary = slot_data[index]
+        var item_id := str(entry.get("item_id", ""))
+        var amount := int(entry.get("amount", 0))
+        if item_id.is_empty() or amount <= 0:
+            button.text = "%02d\\nVazio" % (index + 1)
+        else:
+            var definition: Dictionary = item_database.get(item_id, {})
+            button.text = "%s\\nx%d" % [str(definition.get("name", item_id)), amount]
+    var subtitle := inventory_panel.get_child(0).get_child(1) as Label
+    if subtitle != null:
+        subtitle.text = "Peso carregado: %.1f kg | Toque em um item e use/equipe" % total_weight
+    inventory_action_button.disabled = selected_inventory_slot < 0 or selected_inventory_slot >= slot_data.size()
