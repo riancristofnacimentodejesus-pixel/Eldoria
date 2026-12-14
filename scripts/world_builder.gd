@@ -223,7 +223,6 @@ func _terrain_vertex(st: SurfaceTool, p: Vector3) -> void:
     if p.y > 17.0:
         color = color.lerp(Color(0.40, 0.43, 0.42), clampf((p.y - 17.0) / 28.0, 0.0, 0.65))
     st.set_color(color)
-    st.set_color(Color.WHITE)
     st.set_uv(Vector2(p.x * 0.476, p.z * 0.476))
     st.add_vertex(p)
 
