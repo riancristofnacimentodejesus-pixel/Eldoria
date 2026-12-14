@@ -27,6 +27,7 @@ var water_volume_count := 0
 var last_move_direction := Vector3.ZERO
 
 func _ready() -> void:
+    add_to_group("player")
     collision_layer = 1
     collision_mask = 3
     floor_snap_length = 1.35
@@ -253,3 +254,9 @@ func take_damage(amount: float) -> void:
     health_changed.emit(health, maximum_health)
     if health <= 0.0:
         defeated.emit()
+
+func restore_health(amount: float) -> void:
+    if amount <= 0.0 or health <= 0.0:
+        return
+    health = minf(maximum_health, health + amount)
+    health_changed.emit(health, maximum_health)
