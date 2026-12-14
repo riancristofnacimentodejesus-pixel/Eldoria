@@ -112,6 +112,15 @@ jobs:
               print(f"Verified {path}: {len(data)} bytes, {len(document.get('meshes', []))} meshes, {len(document.get('animations', []))} animation clips")
           PY
 
+
+      - name: Download scanned CC0 forest assets from Poly Haven
+        shell: bash
+        run: |
+          set -euxo pipefail
+          python3 tools/download_polyhaven_assets.py \
+            --assets tree_stump_02 dead_tree_trunk_02 single_root root_cluster_02 \
+            --resolution 2k
+
       - name: Download CC0 humanoid animation library and inspect rig compatibility
         shell: bash
         run: |
