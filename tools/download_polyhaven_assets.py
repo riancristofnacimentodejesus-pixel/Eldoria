@@ -64,7 +64,11 @@ def main():
         destination_root = ROOT / slug
         total_bytes = 0
         main_name = pathlib.Path(urllib.parse.urlparse(info["url"]).path).name
-        total_bytes += download(info["url"], destination_root / main_name, info.get("md5", ""))
+        # Normalize the entrypoint name for the Godot scene loader. The glTF's
+        # external .bin and texture URIs keep their original names and remain
+        # in the same directory, so all dependencies still resolve.
+        godot_entrypoint = destination_root / f"{slug}.gltf"
+        total_bytes += download(info["url"], godot_entrypoint, info.get("md5", ""))
         for relative, dependency in (info.get("include") or {}).items():
             if not dependency.get("url"):
                 raise RuntimeError(f"Missing dependency URL: {slug}/{relative}")
@@ -80,7 +84,7 @@ def main():
             "license": "CC0 1.0",
             "format": "glTF 2.0",
             "resolution": resolution,
-            "downloaded_bytes": total_bytes,
+            "downloaded_bytes": total_bytes,\n            "source_main_filename": main_name,\n            "godot_entrypoint": f"{slug}.gltf",
         }
         (destination_root / "asset_source.json").write_text(
             json.dumps(metadata, indent=2) + "\n", encoding="utf-8"
