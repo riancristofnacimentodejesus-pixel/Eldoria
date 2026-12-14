@@ -39,13 +39,29 @@ func build_world(target: Node3D) -> void:
 func get_height(x: float, z: float) -> float:
     return _height(x, z)
 
-func _height(x: float, z: float) -> float:
+func _base_height(x: float, z: float) -> float:
     var broad := noise.get_noise_2d(x, z) * 8.0
     var fine := detail.get_noise_2d(x, z) * 1.7
     var ridge := pow(abs(x) / HALF, 1.55) * 23.0
     var basin := -7.0 * exp(-pow((x + 8.0) / 34.0, 2.0))
     var distant_hill := 7.0 * exp(-pow((z + 75.0) / 42.0, 2.0))
     return broad + fine + ridge + basin + distant_hill - 2.5
+
+func _river_center_x(z: float) -> float:
+    var t := clampf((z + HALF) / SIZE, 0.0, 1.0)
+    return -8.0 + sin(t * TAU * 1.35) * 12.0 + sin(t * TAU * 3.1) * 3.0
+
+func _river_half_width(z: float) -> float:
+    var t := clampf((z + HALF) / SIZE, 0.0, 1.0)
+    return 10.5 + sin(t * PI) * 2.8
+
+func _height(x: float, z: float) -> float:
+    var natural_height := _base_height(x, z)
+    var center_x := _river_center_x(z)
+    var distance := abs(x - center_x)
+    var bank_blend := smoothstep(_river_half_width(z) * 0.72, _river_half_width(z) + 1.8, distance)
+    var channel_cut := 2.15 * (1.0 - bank_blend)
+    return natural_height - channel_cut
 
 func _environment() -> void:
     var env := Environment.new()
@@ -197,52 +213,64 @@ func _terrain_vertex(st: SurfaceTool, p: Vector3) -> void:
 func _river() -> void:
     var st := SurfaceTool.new()
     st.begin(Mesh.PRIMITIVE_TRIANGLES)
-    for i in range(100):
-        var t0 := float(i) / 100.0
-        var t1 := float(i + 1) / 100.0
+    for i in range(140):
+        var t0 := float(i) / 140.0
+        var t1 := float(i + 1) / 140.0
         var z0 := lerpf(-HALF, HALF, t0)
         var z1 := lerpf(-HALF, HALF, t1)
-        var cx0 := -8.0 + sin(t0 * TAU * 1.35) * 12.0 + sin(t0 * TAU * 3.1) * 3.0
-        var cx1 := -8.0 + sin(t1 * TAU * 1.35) * 12.0 + sin(t1 * TAU * 3.1) * 3.0
-        var w0 := 5.8 + sin(t0 * PI) * 2.4
-        var w1 := 5.8 + sin(t1 * PI) * 2.4
-        var l0 := Vector3(cx0 - w0, _height(cx0, z0) + 0.42, z0)
-        var r0 := Vector3(cx0 + w0, _height(cx0, z0) + 0.42, z0)
-        var l1 := Vector3(cx1 - w1, _height(cx1, z1) + 0.42, z1)
-        var r1 := Vector3(cx1 + w1, _height(cx1, z1) + 0.42, z1)
-        _water_vertex(st, l0, Vector2(0.0, t0 * 14.0))
-        _water_vertex(st, r1, Vector2(1.0, t1 * 14.0))
-        _water_vertex(st, r0, Vector2(1.0, t0 * 14.0))
-        _water_vertex(st, l0, Vector2(0.0, t0 * 14.0))
-        _water_vertex(st, l1, Vector2(0.0, t1 * 14.0))
-        _water_vertex(st, r1, Vector2(1.0, t1 * 14.0))
+        var cx0 := _river_center_x(z0)
+        var cx1 := _river_center_x(z1)
+        var w0 := _river_half_width(z0)
+        var w1 := _river_half_width(z1)
+        # Water follows a level slightly below the natural banks while the
+        # terrain mesh itself is carved down to form a real recessed channel.
+        var y0 := _base_height(cx0, z0) - 0.24
+        var y1 := _base_height(cx1, z1) - 0.24
+        var l0 := Vector3(cx0 - w0, y0, z0)
+        var r0 := Vector3(cx0 + w0, y0, z0)
+        var l1 := Vector3(cx1 - w1, y1, z1)
+        var r1 := Vector3(cx1 + w1, y1, z1)
+        _water_vertex(st, l0, Vector2(0.0, t0 * 18.0))
+        _water_vertex(st, r1, Vector2(1.0, t1 * 18.0))
+        _water_vertex(st, r0, Vector2(1.0, t0 * 18.0))
+        _water_vertex(st, l0, Vector2(0.0, t0 * 18.0))
+        _water_vertex(st, l1, Vector2(0.0, t1 * 18.0))
+        _water_vertex(st, r1, Vector2(1.0, t1 * 18.0))
     st.generate_normals()
-    var river := MeshInstance3D.new()
-    river.name = "WindingClearRiver"
-    river.mesh = st.commit()
-    river.material_override = _water_material()
-    river.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-    root.add_child(river)
+    var river_mesh := MeshInstance3D.new()
+    river_mesh.name = "WindingClearRiver"
+    river_mesh.mesh = st.commit()
+    river_mesh.material_override = _water_material()
+    river_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    root.add_child(river_mesh)
 
+    # A connected cascade is placed directly across the river channel at its
+    # upper bend, with its top edge aligned to the water surface.
+    var fall_z := -164.0
+    var fall_x := _river_center_x(fall_z)
+    var fall_top := _base_height(fall_x, fall_z) - 0.24
     var fall := MeshInstance3D.new()
     fall.name = "VeilwaterCascade"
     var fall_mesh := PlaneMesh.new()
-    fall_mesh.size = Vector2(13.0, 13.5)
+    fall_mesh.size = Vector2(_river_half_width(fall_z) * 2.0, 9.0)
     fall.mesh = fall_mesh
-    fall.position = Vector3(-10.0, _height(-10.0, -72.0) + 6.6, -72.0)
+    fall.position = Vector3(fall_x, fall_top - 4.5, fall_z)
     fall.rotation_degrees.x = 90.0
     fall.material_override = _waterfall_material()
     root.add_child(fall)
 
     var pool := MeshInstance3D.new()
+    pool.name = "CascadePlungePool"
     var pool_mesh := SphereMesh.new()
     pool_mesh.radius = 1.0
     pool_mesh.height = 0.7
     pool_mesh.radial_segments = 32
     pool_mesh.rings = 12
     pool.mesh = pool_mesh
-    pool.position = Vector3(-10.0, _height(-10.0, -65.0) + 0.35, -65.0)
-    pool.scale = Vector3(9.0, 0.3, 7.0)
+    var pool_z := fall_z + 7.0
+    var pool_x := _river_center_x(pool_z)
+    pool.position = Vector3(pool_x, _base_height(pool_x, pool_z) - 0.35, pool_z)
+    pool.scale = Vector3(_river_half_width(pool_z) * 0.88, 0.34, 5.0)
     pool.material_override = _water_material()
     root.add_child(pool)
 
@@ -264,24 +292,20 @@ func _add_tree_trunk_collisions(trunks: Array[Transform3D]) -> void:
         root.add_child(body)
 
 func _add_river_water_areas() -> void:
-    # Segmented trigger volumes follow the same centerline as the rendered river.
-    # They provide swimming/current behavior without making the water a solid floor.
-    for i in range(26):
-        var t := (float(i) + 0.5) / 26.0
-        var z := lerpf(-HALF, HALF, t)
-        var cx := -8.0 + sin(t * TAU * 1.35) * 12.0 + sin(t * TAU * 3.1) * 3.0
-        var surface_y := _height(cx, z) + 0.42
-        var river_half_width := 5.8 + sin(t * PI) * 2.4
+    # Trigger segments follow the carved channel and sit below the water surface.
+    for i in range(32):
+        var z := lerpf(-HALF, HALF, (float(i) + 0.5) / 32.0)
+        var cx := _river_center_x(z)
+        var surface_y := _base_height(cx, z) - 0.24
         var area := Area3D.new()
         area.name = "RiverWaterVolume_%02d" % i
-        # Keep the trigger inside the rendered river banks and below the water surface.
-        area.position = Vector3(cx, surface_y - 1.05, z)
+        area.position = Vector3(cx, surface_y - 1.0, z)
         area.collision_layer = 0
         area.collision_mask = 1
         area.monitoring = true
         area.monitorable = false
         var shape := BoxShape3D.new()
-        shape.size = Vector3(river_half_width * 2.0 + 0.6, 2.0, SIZE / 26.0 + 0.8)
+        shape.size = Vector3(_river_half_width(z) * 1.75, 2.0, SIZE / 32.0 + 0.6)
         var collision := CollisionShape3D.new()
         collision.shape = shape
         area.add_child(collision)
@@ -472,8 +496,8 @@ func _forest() -> void:
         trunks.append(_xform(Vector3(x, ground + 4.1 * s, z), Vector3(0.85, s, 0.85), yaw))
         for root_index in range(4):
             var root_angle := yaw + float(root_index) * TAU / 4.0 + rng.randf_range(-0.3, 0.3)
-            var root_position := Vector3(x + cos(root_angle) * 0.7 * s, ground + 0.2 * s, z + sin(root_angle) * 0.7 * s)
-            var root_basis := Basis(Vector3.UP, root_angle) * Basis(Vector3.RIGHT, PI / 2.3)
+            var root_position := Vector3(x + cos(root_angle) * 0.7 * s, ground + 0.025 * s, z + sin(root_angle) * 0.7 * s)
+            var root_basis := Basis(Vector3.UP, root_angle) * Basis(Vector3.RIGHT, PI / 2.55)
             roots.append(Transform3D(root_basis.scaled(Vector3(0.65, s, 0.65)), root_position))
         for j in range(4):
             var ba := yaw + float(j) * TAU / 4.0 + rng.randf_range(-0.45, 0.45)
