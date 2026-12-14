@@ -180,3 +180,4 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 # CI rechecks the raised ruins platform, gameplay spawn, camera collision and mobile controls.
+# Re-run after projectile obstacle-collision correction.
