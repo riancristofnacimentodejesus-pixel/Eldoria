@@ -1,12 +1,13 @@
 extends RefCounted
 
-const SIZE := 360.0
+const SIZE := 480.0
 const HALF := SIZE * 0.5
-const CELLS := 160
+const CELLS := 256
 const COLLISION_TILE_CELLS := 16
 var rng := RandomNumberGenerator.new()
 var noise := FastNoiseLite.new()
 var detail := FastNoiseLite.new()
+var ground_relief := FastNoiseLite.new()
 var root: Node3D
 
 func build_world(target: Node3D) -> void:
@@ -20,6 +21,12 @@ func build_world(target: Node3D) -> void:
     detail.noise_type = FastNoiseLite.TYPE_SIMPLEX
     detail.frequency = 0.065
     detail.fractal_octaves = 3
+    ground_relief.seed = 20261214
+    ground_relief.noise_type = FastNoiseLite.TYPE_SIMPLEX
+    ground_relief.frequency = 0.14
+    ground_relief.fractal_octaves = 3
+    ground_relief.fractal_lacunarity = 2.1
+    ground_relief.fractal_gain = 0.48
     _environment()
     _terrain()
     _world_boundaries()
@@ -30,6 +37,7 @@ func build_world(target: Node3D) -> void:
     _ground_cover()
     _grass()
     _rocks()
+    _swamp_biome()
     _ruins()
     _bridge()
     _trail()
@@ -39,13 +47,37 @@ func build_world(target: Node3D) -> void:
 func get_height(x: float, z: float) -> float:
     return _height(x, z)
 
-func _height(x: float, z: float) -> float:
+func _base_height(x: float, z: float) -> float:
     var broad := noise.get_noise_2d(x, z) * 8.0
     var fine := detail.get_noise_2d(x, z) * 1.7
     var ridge := pow(abs(x) / HALF, 1.55) * 23.0
     var basin := -7.0 * exp(-pow((x + 8.0) / 34.0, 2.0))
     var distant_hill := 7.0 * exp(-pow((z + 75.0) / 42.0, 2.0))
-    return broad + fine + ridge + basin + distant_hill - 2.5
+    # A localized rocky shelf creates a real elevation break across the river,
+    # so the cascade has an upstream lip and a lower downstream pool.
+    var waterfall_shelf := 7.0 * (1.0 - smoothstep(-2.5, 2.5, z + 164.0)) * exp(-pow((x - _river_center_x(z)) / 13.0, 2.0))
+    # Low-frequency terrain displacement creates walkable earth mounds and
+    # shallow depressions. This is real mesh height, not a normal-map illusion;
+    # every collision sample uses the same _height() function.
+    var rolling_mounds := ground_relief.get_noise_2d(x, z) * 0.34
+    var fine_lumps := ground_relief.get_noise_2d(x * 1.9 + 31.0, z * 1.9 - 17.0) * 0.105
+    return broad + fine + ridge + basin + distant_hill + waterfall_shelf + rolling_mounds + fine_lumps - 2.5
+
+func _river_center_x(z: float) -> float:
+    var t := clampf((z + HALF) / SIZE, 0.0, 1.0)
+    return -8.0 + sin(t * TAU * 1.35) * 12.0 + sin(t * TAU * 3.1) * 3.0
+
+func _river_half_width(z: float) -> float:
+    var t := clampf((z + HALF) / SIZE, 0.0, 1.0)
+    return 10.5 + sin(t * PI) * 2.8
+
+func _height(x: float, z: float) -> float:
+    var natural_height := _base_height(x, z)
+    var center_x := _river_center_x(z)
+    var distance := abs(x - center_x)
+    var bank_blend := smoothstep(_river_half_width(z) * 0.72, _river_half_width(z) + 1.8, distance)
+    var channel_cut := 2.15 * (1.0 - bank_blend)
+    return natural_height - channel_cut
 
 func _environment() -> void:
     var env := Environment.new()
@@ -113,7 +145,7 @@ func _terrain() -> void:
     var terrain := MeshInstance3D.new()
     terrain.name = "SculptedValleyTerrain"
     terrain.mesh = st.commit()
-    terrain.material_override = _terrain_detail_material()
+    terrain.material_override = _ground_pbr_material("Ground037", 0.476)
     root.add_child(terrain)
 
     # Keep the visual terrain continuous, but split its static collision into
@@ -191,58 +223,73 @@ func _terrain_vertex(st: SurfaceTool, p: Vector3) -> void:
     if p.y > 17.0:
         color = color.lerp(Color(0.40, 0.43, 0.42), clampf((p.y - 17.0) / 28.0, 0.0, 0.65))
     st.set_color(color)
-    st.set_uv(Vector2(p.x * 0.045, p.z * 0.045))
+    st.set_color(Color.WHITE)
+    st.set_uv(Vector2(p.x * 0.476, p.z * 0.476))
     st.add_vertex(p)
 
 func _river() -> void:
     var st := SurfaceTool.new()
     st.begin(Mesh.PRIMITIVE_TRIANGLES)
-    for i in range(100):
-        var t0 := float(i) / 100.0
-        var t1 := float(i + 1) / 100.0
+    for i in range(140):
+        var t0 := float(i) / 140.0
+        var t1 := float(i + 1) / 140.0
         var z0 := lerpf(-HALF, HALF, t0)
         var z1 := lerpf(-HALF, HALF, t1)
-        var cx0 := -8.0 + sin(t0 * TAU * 1.35) * 12.0 + sin(t0 * TAU * 3.1) * 3.0
-        var cx1 := -8.0 + sin(t1 * TAU * 1.35) * 12.0 + sin(t1 * TAU * 3.1) * 3.0
-        var w0 := 5.8 + sin(t0 * PI) * 2.4
-        var w1 := 5.8 + sin(t1 * PI) * 2.4
-        var l0 := Vector3(cx0 - w0, _height(cx0, z0) + 0.42, z0)
-        var r0 := Vector3(cx0 + w0, _height(cx0, z0) + 0.42, z0)
-        var l1 := Vector3(cx1 - w1, _height(cx1, z1) + 0.42, z1)
-        var r1 := Vector3(cx1 + w1, _height(cx1, z1) + 0.42, z1)
-        _water_vertex(st, l0, Vector2(0.0, t0 * 14.0))
-        _water_vertex(st, r1, Vector2(1.0, t1 * 14.0))
-        _water_vertex(st, r0, Vector2(1.0, t0 * 14.0))
-        _water_vertex(st, l0, Vector2(0.0, t0 * 14.0))
-        _water_vertex(st, l1, Vector2(0.0, t1 * 14.0))
-        _water_vertex(st, r1, Vector2(1.0, t1 * 14.0))
+        var cx0 := _river_center_x(z0)
+        var cx1 := _river_center_x(z1)
+        var w0 := _river_half_width(z0)
+        var w1 := _river_half_width(z1)
+        # Water follows a level slightly below the natural banks while the
+        # terrain mesh itself is carved down to form a real recessed channel.
+        var y0 := _base_height(cx0, z0) - 0.24
+        var y1 := _base_height(cx1, z1) - 0.24
+        var l0 := Vector3(cx0 - w0, y0, z0)
+        var r0 := Vector3(cx0 + w0, y0, z0)
+        var l1 := Vector3(cx1 - w1, y1, z1)
+        var r1 := Vector3(cx1 + w1, y1, z1)
+        _water_vertex(st, l0, Vector2(0.0, t0 * 18.0))
+        _water_vertex(st, r1, Vector2(1.0, t1 * 18.0))
+        _water_vertex(st, r0, Vector2(1.0, t0 * 18.0))
+        _water_vertex(st, l0, Vector2(0.0, t0 * 18.0))
+        _water_vertex(st, l1, Vector2(0.0, t1 * 18.0))
+        _water_vertex(st, r1, Vector2(1.0, t1 * 18.0))
     st.generate_normals()
-    var river := MeshInstance3D.new()
-    river.name = "WindingClearRiver"
-    river.mesh = st.commit()
-    river.material_override = _water_material()
-    river.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-    root.add_child(river)
+    var river_mesh := MeshInstance3D.new()
+    river_mesh.name = "WindingClearRiver"
+    river_mesh.mesh = st.commit()
+    river_mesh.material_override = _water_material()
+    river_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    root.add_child(river_mesh)
 
+    # A connected cascade is placed directly across the river channel at its
+    # upper bend, with its top edge aligned to the water surface.
+    var fall_z := -164.0
+    var fall_x := _river_center_x(fall_z)
+    var fall_top := _base_height(fall_x, fall_z - 3.0) - 0.24
+    var fall_bottom := _base_height(fall_x, fall_z + 3.0) - 0.24
+    var fall_height := maxf(4.0, fall_top - fall_bottom)
     var fall := MeshInstance3D.new()
     fall.name = "VeilwaterCascade"
     var fall_mesh := PlaneMesh.new()
-    fall_mesh.size = Vector2(13.0, 13.5)
+    fall_mesh.size = Vector2(_river_half_width(fall_z) * 2.0, fall_height)
     fall.mesh = fall_mesh
-    fall.position = Vector3(-10.0, _height(-10.0, -72.0) + 6.6, -72.0)
+    fall.position = Vector3(fall_x, (fall_top + fall_bottom) * 0.5, fall_z)
     fall.rotation_degrees.x = 90.0
     fall.material_override = _waterfall_material()
     root.add_child(fall)
 
     var pool := MeshInstance3D.new()
+    pool.name = "CascadePlungePool"
     var pool_mesh := SphereMesh.new()
     pool_mesh.radius = 1.0
     pool_mesh.height = 0.7
     pool_mesh.radial_segments = 32
     pool_mesh.rings = 12
     pool.mesh = pool_mesh
-    pool.position = Vector3(-10.0, _height(-10.0, -65.0) + 0.35, -65.0)
-    pool.scale = Vector3(9.0, 0.3, 7.0)
+    var pool_z := fall_z + 7.0
+    var pool_x := _river_center_x(pool_z)
+    pool.position = Vector3(pool_x, _base_height(pool_x, pool_z) - 0.35, pool_z)
+    pool.scale = Vector3(_river_half_width(pool_z) * 0.88, 0.34, 5.0)
     pool.material_override = _water_material()
     root.add_child(pool)
 
@@ -264,24 +311,20 @@ func _add_tree_trunk_collisions(trunks: Array[Transform3D]) -> void:
         root.add_child(body)
 
 func _add_river_water_areas() -> void:
-    # Segmented trigger volumes follow the same centerline as the rendered river.
-    # They provide swimming/current behavior without making the water a solid floor.
-    for i in range(26):
-        var t := (float(i) + 0.5) / 26.0
-        var z := lerpf(-HALF, HALF, t)
-        var cx := -8.0 + sin(t * TAU * 1.35) * 12.0 + sin(t * TAU * 3.1) * 3.0
-        var surface_y := _height(cx, z) + 0.42
-        var river_half_width := 5.8 + sin(t * PI) * 2.4
+    # Trigger segments follow the carved channel and sit below the water surface.
+    for i in range(32):
+        var z := lerpf(-HALF, HALF, (float(i) + 0.5) / 32.0)
+        var cx := _river_center_x(z)
+        var surface_y := _base_height(cx, z) - 0.24
         var area := Area3D.new()
         area.name = "RiverWaterVolume_%02d" % i
-        # Keep the trigger inside the rendered river banks and below the water surface.
-        area.position = Vector3(cx, surface_y - 1.05, z)
+        area.position = Vector3(cx, surface_y - 1.0, z)
         area.collision_layer = 0
         area.collision_mask = 1
         area.monitoring = true
         area.monitorable = false
         var shape := BoxShape3D.new()
-        shape.size = Vector3(river_half_width * 2.0 + 0.6, 2.0, SIZE / 26.0 + 0.8)
+        shape.size = Vector3(_river_half_width(z) * 1.75, 2.0, SIZE / 32.0 + 0.6)
         var collision := CollisionShape3D.new()
         collision.shape = shape
         area.add_child(collision)
@@ -298,6 +341,59 @@ func _add_river_water_areas() -> void:
                 body.set_in_water(false)
         )
         root.add_child(area)
+
+func _ground_pbr_material(asset_id: String, uv_scale: float) -> ShaderMaterial:
+    var material := ShaderMaterial.new()
+    var shader := Shader.new()
+    shader.code = """
+shader_type spatial;
+render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
+uniform sampler2D ground_color : source_color, repeat_enable, filter_linear_mipmap;
+uniform sampler2D ground_normal : hint_normal, repeat_enable, filter_linear_mipmap;
+uniform sampler2D ground_roughness : repeat_enable, filter_linear_mipmap;
+uniform sampler2D ground_ao : repeat_enable, filter_linear_mipmap;
+uniform float normal_strength = 0.72;
+uniform float ao_strength = 0.72;
+void fragment() {
+    vec2 tiled_uv = UV;
+    vec3 base_color = texture(ground_color, tiled_uv).rgb;
+    vec3 normal_sample = texture(ground_normal, tiled_uv).rgb;
+    NORMAL_MAP = normal_sample;
+    NORMAL_MAP_DEPTH = normal_strength;
+    ALBEDO = base_color;
+    ROUGHNESS = texture(ground_roughness, tiled_uv).r;
+    AO = mix(1.0, texture(ground_ao, tiled_uv).r, ao_strength);
+}
+"""
+    material.shader = shader
+    var base_path := "res://assets/textures/ground/%s" % asset_id
+    var color_tex := load(base_path + "_Color.jpg") as Texture2D
+    var normal_tex := load(base_path + "_NormalGL.jpg") as Texture2D
+    var rough_tex := load(base_path + "_Roughness.jpg") as Texture2D
+    var ao_tex := load(base_path + "_AmbientOcclusion.jpg") as Texture2D
+    if color_tex != null and normal_tex != null and rough_tex != null and ao_tex != null:
+        material.set_shader_parameter("ground_color", color_tex)
+        material.set_shader_parameter("ground_normal", normal_tex)
+        material.set_shader_parameter("ground_roughness", rough_tex)
+        material.set_shader_parameter("ground_ao", ao_tex)
+    else:
+        push_warning("PBR ground maps missing for %s; using procedural fallback." % asset_id)
+        material = _terrain_detail_material() if asset_id == "Ground037" else _swamp_fallback_material()
+    return material
+
+func _swamp_fallback_material() -> ShaderMaterial:
+    var shader := Shader.new()
+    shader.code = """
+shader_type spatial;
+render_mode cull_disabled;
+void fragment() {
+    ALBEDO = vec3(0.105, 0.15, 0.085);
+    ROUGHNESS = 0.98;
+}
+"""
+    var material := ShaderMaterial.new()
+    material.shader = shader
+    return material
 
 func _terrain_detail_material() -> ShaderMaterial:
     var shader := Shader.new()
@@ -472,8 +568,8 @@ func _forest() -> void:
         trunks.append(_xform(Vector3(x, ground + 4.1 * s, z), Vector3(0.85, s, 0.85), yaw))
         for root_index in range(4):
             var root_angle := yaw + float(root_index) * TAU / 4.0 + rng.randf_range(-0.3, 0.3)
-            var root_position := Vector3(x + cos(root_angle) * 0.7 * s, ground + 0.2 * s, z + sin(root_angle) * 0.7 * s)
-            var root_basis := Basis(Vector3.UP, root_angle) * Basis(Vector3.RIGHT, PI / 2.3)
+            var root_position := Vector3(x + cos(root_angle) * 0.7 * s, ground + 0.025 * s, z + sin(root_angle) * 0.7 * s)
+            var root_basis := Basis(Vector3.UP, root_angle) * Basis(Vector3.RIGHT, PI / 2.55)
             roots.append(Transform3D(root_basis.scaled(Vector3(0.65, s, 0.65)), root_position))
         for j in range(4):
             var ba := yaw + float(j) * TAU / 4.0 + rng.randf_range(-0.45, 0.45)
@@ -776,6 +872,18 @@ func _grass() -> void:
         instances.append(_xform(Vector3(x, _height(x, z) + 0.04, z), Vector3.ONE * scale, rng.randf_range(0.0, TAU)))
     _multi("WildGrassClumps", grass_mesh, grass_material, instances)
 
+    # Fill the open valley floor with shorter natural grass while keeping the
+    # actual river channel clear. This removes the broad, bare green patches.
+    var valley_grass: Array[Transform3D] = []
+    for i in range(6200):
+        var x := rng.randf_range(-34.0, 34.0)
+        var z := rng.randf_range(-112.0, 112.0)
+        if abs(x - _river_center_x(z)) < _river_half_width(z) + 2.0:
+            continue
+        var scale := rng.randf_range(0.45, 1.12)
+        valley_grass.append(_xform(Vector3(x, _height(x, z) + 0.035, z), Vector3.ONE * scale, rng.randf_range(0.0, TAU)))
+    _multi("OpenValleyGrass", grass_mesh, grass_material, valley_grass)
+
     var flower := SphereMesh.new()
     flower.radius = 0.12
     flower.height = 0.12
@@ -788,6 +896,161 @@ func _grass() -> void:
         var scale := rng.randf_range(0.55, 1.1)
         flowers.append(_xform(Vector3(x, _height(x, z) + 0.48 * scale, z), Vector3.ONE * scale, 0.0))
     _multi("SmallWildflowers", flower, _mat(Color(0.84, 0.76, 0.48), 0.78), flowers)
+
+func _swamp_biome() -> void:
+    # A distinct eastern wetland region, built on the same sampled terrain so
+    # its surface and collision remain continuous with the expanded world.
+    var st := SurfaceTool.new()
+    st.begin(Mesh.PRIMITIVE_TRIANGLES)
+    var x_steps := 34
+    var z_steps := 112
+    for zi in range(z_steps):
+        var z0 := -205.0 + float(zi) * 410.0 / z_steps
+        var z1 := -205.0 + float(zi + 1) * 410.0 / z_steps
+        var left0 := 164.0 + sin(z0 * 0.027) * 8.0
+        var left1 := 164.0 + sin(z1 * 0.027) * 8.0
+        var right0 := 237.0 + sin(z0 * 0.019 + 1.2) * 10.0
+        var right1 := 237.0 + sin(z1 * 0.019 + 1.2) * 10.0
+        for xi in range(x_steps):
+            var u0 := float(xi) / x_steps
+            var u1 := float(xi + 1) / x_steps
+            var a := Vector3(lerpf(left0, right0, u0), 0.0, z0)
+            var b := Vector3(lerpf(left0, right0, u1), 0.0, z0)
+            var c := Vector3(lerpf(left1, right1, u1), 0.0, z1)
+            var d := Vector3(lerpf(left1, right1, u0), 0.0, z1)
+            a.y = _height(a.x, a.z) + 0.045
+            b.y = _height(b.x, b.z) + 0.045
+            c.y = _height(c.x, c.z) + 0.045
+            d.y = _height(d.x, d.z) + 0.045
+            st.set_uv(Vector2(a.x, a.z) * 0.4)
+            st.add_vertex(a)
+            st.set_uv(Vector2(c.x, c.z) * 0.4)
+            st.add_vertex(c)
+            st.set_uv(Vector2(b.x, b.z) * 0.4)
+            st.add_vertex(b)
+            st.set_uv(Vector2(a.x, a.z) * 0.055)
+            st.add_vertex(a)
+            st.set_uv(Vector2(d.x, d.z) * 0.4)
+            st.add_vertex(d)
+            st.set_uv(Vector2(c.x, c.z) * 0.055)
+            st.add_vertex(c)
+    st.generate_normals()
+    var wetland := MeshInstance3D.new()
+    wetland.name = "MurkfenSwampGround"
+    wetland.mesh = st.commit()
+    var swamp_shader := Shader.new()
+    swamp_shader.code = """
+shader_type spatial;
+render_mode cull_disabled;
+float hash21(vec2 p) {
+    p = fract(p * vec2(123.34, 456.21));
+    p += dot(p, p + 45.32);
+    return fract(p.x * p.y);
+}
+float noise2(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x),
+               mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+void fragment() {
+    vec2 p = UV * 115.0;
+    float mud = noise2(p * 0.08);
+    float moss = noise2(p * 0.42);
+    float grit = noise2(p * 2.8);
+    vec3 peat = vec3(0.105, 0.105, 0.067);
+    vec3 moss_green = vec3(0.105, 0.19, 0.095);
+    vec3 wet_silt = vec3(0.19, 0.16, 0.105);
+    vec3 color = mix(peat, moss_green, moss * 0.68);
+    color = mix(color, wet_silt, smoothstep(0.48, 0.76, mud) * 0.48);
+    ALBEDO = color * (0.91 + grit * 0.15);
+    ROUGHNESS = 0.94;
+}
+"""
+    var swamp_mat := ShaderMaterial.new()
+    swamp_mat.shader = swamp_shader
+    wetland.material_override = _ground_pbr_material("Ground106", 0.4)
+    wetland.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    root.add_child(wetland)
+
+    var cypress_trunk := CylinderMesh.new()
+    cypress_trunk.top_radius = 0.12
+    cypress_trunk.bottom_radius = 0.42
+    cypress_trunk.height = 9.0
+    cypress_trunk.radial_segments = 14
+    var cypress_bark := _bark_material()
+    var trunks: Array[Transform3D] = []
+    var crowns: Array[Transform3D] = []
+    var root_mesh := CylinderMesh.new()
+    root_mesh.top_radius = 0.035
+    root_mesh.bottom_radius = 0.20
+    root_mesh.height = 3.2
+    var roots: Array[Transform3D] = []
+    var crown_mesh := SphereMesh.new()
+    crown_mesh.radius = 1.0
+    crown_mesh.height = 2.0
+    crown_mesh.radial_segments = 18
+    crown_mesh.rings = 10
+    var crown_mat := _mat(Color(0.075, 0.17, 0.105), 0.96)
+    for i in range(34):
+        var x := rng.randf_range(174.0, 228.0)
+        var z := rng.randf_range(-190.0, 190.0)
+        var ground := _height(x, z)
+        var scale_y := rng.randf_range(0.82, 1.42)
+        var yaw := rng.randf_range(0.0, TAU)
+        trunks.append(_xform(Vector3(x, ground + 4.5 * scale_y, z), Vector3(0.9, scale_y, 0.9), yaw))
+        crowns.append(_xform(Vector3(x, ground + 8.2 * scale_y, z), Vector3(1.8, 2.7 * scale_y, 1.8), yaw))
+        for root_i in range(5):
+            var angle := yaw + float(root_i) * TAU / 5.0
+            roots.append(_xform(Vector3(x + cos(angle) * 1.15, ground + 0.06, z + sin(angle) * 1.15), Vector3(0.34, 0.22, 1.8), angle))
+    _multi("MurkfenCypressTrunks", cypress_trunk, cypress_bark, trunks)
+    for i in range(trunks.size()):
+        var trunk_transform: Transform3D = trunks[i]
+        var trunk_body := StaticBody3D.new()
+        trunk_body.name = "MurkfenCypressCollision_%03d" % i
+        trunk_body.position = trunk_transform.origin
+        trunk_body.collision_layer = 1
+        trunk_body.collision_mask = 1
+        var trunk_scale: float = trunk_transform.basis.get_scale().y
+        var trunk_shape := CylinderShape3D.new()
+        trunk_shape.radius = 0.38 * trunk_scale
+        trunk_shape.height = 9.0 * trunk_scale
+        var trunk_collision := CollisionShape3D.new()
+        trunk_collision.shape = trunk_shape
+        trunk_body.add_child(trunk_collision)
+        root.add_child(trunk_body)
+    _multi("MurkfenCypressCrowns", crown_mesh, crown_mat, crowns)
+    _multi("MurkfenExposedRoots", root_mesh, _mat(Color(0.20, 0.15, 0.095), 1.0), roots)
+
+    var reeds := _fern_mesh()
+    var reed_transforms: Array[Transform3D] = []
+    for i in range(1450):
+        var x := rng.randf_range(166.0, 235.0)
+        var z := rng.randf_range(-198.0, 198.0)
+        var scale := rng.randf_range(0.55, 1.35)
+        reed_transforms.append(_xform(Vector3(x, _height(x, z) + 0.04, z), Vector3(scale * 0.8, scale * 1.5, scale * 0.8), rng.randf_range(0.0, TAU)))
+    _multi("MurkfenReedsAndRushes", reeds, _mat(Color(0.25, 0.31, 0.13), 0.98), reed_transforms)
+
+    var pond_specs := [
+        Vector3(190.0, 0.0, -118.0),
+        Vector3(214.0, 0.0, -34.0),
+        Vector3(184.0, 0.0, 72.0),
+        Vector3(218.0, 0.0, 146.0)
+    ]
+    for i in range(pond_specs.size()):
+        var pond := MeshInstance3D.new()
+        pond.name = "MurkfenPond_%02d" % i
+        var pond_mesh := PlaneMesh.new()
+        pond_mesh.size = Vector2(15.0 + float(i % 2) * 5.0, 20.0 + float(i % 3) * 4.0)
+        pond.mesh = pond_mesh
+        pond.position = Vector3(pond_specs[i].x, _height(pond_specs[i].x, pond_specs[i].z) + 0.12, pond_specs[i].z)
+        pond.material_override = _water_material()
+        pond.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        root.add_child(pond)
+
+    _particles(Vector3(198.0, 4.0, -25.0), 260)
+    _particles(Vector3(215.0, 3.0, 125.0), 220)
 
 func _rocks() -> void:
     var rock := SphereMesh.new()
@@ -974,6 +1237,36 @@ func _bridge() -> void:
             post_collision.shape = post_shape
             post_body.add_child(post_collision)
             bridge.add_child(post_body)
+
+
+    # Walkable stone approach ramps join both banks to the elevated deck.
+    for side_sign in [-1.0, 1.0]:
+        var ramp_length := 5.2
+        var deck_top := 1.81
+        var outer_z := 18.0 + side_sign * 13.0
+        var outer_ground := _height(-8.0, outer_z) - bridge.position.y + 0.12
+        var ramp_angle := atan2(deck_top - outer_ground, ramp_length)
+        var ramp := MeshInstance3D.new()
+        ramp.name = "BridgeApproachRamp_%s" % ("North" if side_sign < 0.0 else "South")
+        var ramp_mesh := BoxMesh.new()
+        ramp_mesh.size = Vector3(13.5, 0.42, ramp_length)
+        ramp.mesh = ramp_mesh
+        ramp.material_override = stone
+        ramp.position = Vector3(0.0, (deck_top + outer_ground) * 0.5 - 0.21, side_sign * 10.4)
+        ramp.rotation.x = ramp_angle * side_sign
+        bridge.add_child(ramp)
+        var ramp_body := StaticBody3D.new()
+        ramp_body.name = ramp.name + "Collision"
+        ramp_body.position = ramp.position
+        ramp_body.rotation = ramp.rotation
+        ramp_body.collision_layer = 1
+        ramp_body.collision_mask = 1
+        var ramp_shape := BoxShape3D.new()
+        ramp_shape.size = ramp_mesh.size
+        var ramp_collision := CollisionShape3D.new()
+        ramp_collision.shape = ramp_shape
+        ramp_body.add_child(ramp_collision)
+        bridge.add_child(ramp_body)
 
 func _trail() -> void:
     var st := SurfaceTool.new()

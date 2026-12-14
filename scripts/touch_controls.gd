@@ -6,6 +6,9 @@ signal jump_pressed
 signal hero_selected(key: String)
 signal run_changed(pressed: bool)
 
+var inventory_panel: PanelContainer
+var inventory_open := false
+
 var joystick_touch := -1
 var joystick_vector := Vector2.ZERO
 var joystick_center := Vector2.ZERO
@@ -153,9 +156,90 @@ func _create_buttons() -> void:
     run_button.button_down.connect(func(): run_changed.emit(true))
     run_button.button_up.connect(func(): run_changed.emit(false))
 
+    var inventory_button := _make_button("INVENTÁRIO", -142.0, 58.0, 120.0, 42.0)
+    inventory_button.name = "InventoryButton"
+    inventory_button.tooltip_text = "Abrir ou fechar inventário"
+    inventory_button.pressed.connect(_toggle_inventory)
+    _create_inventory_panel()
+
+func _create_inventory_panel() -> void:
+    inventory_panel = PanelContainer.new()
+    inventory_panel.name = "InventoryPanel"
+    inventory_panel.anchor_left = 0.5
+    inventory_panel.anchor_right = 0.5
+    inventory_panel.anchor_top = 0.5
+    inventory_panel.anchor_bottom = 0.5
+    inventory_panel.offset_left = -230.0
+    inventory_panel.offset_right = 230.0
+    inventory_panel.offset_top = -165.0
+    inventory_panel.offset_bottom = 165.0
+    inventory_panel.visible = false
+    inventory_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+    inventory_panel.z_index = 20
+    var panel_style := StyleBoxFlat.new()
+    panel_style.bg_color = Color(0.025, 0.045, 0.047, 0.97)
+    panel_style.border_color = Color(0.76, 0.63, 0.38, 0.95)
+    panel_style.set_border_width_all(2)
+    panel_style.set_corner_radius_all(14)
+    panel_style.content_margin_left = 18.0
+    panel_style.content_margin_right = 18.0
+    panel_style.content_margin_top = 14.0
+    panel_style.content_margin_bottom = 14.0
+    inventory_panel.add_theme_stylebox_override("panel", panel_style)
+    add_child(inventory_panel)
+
+    var layout := VBoxContainer.new()
+    layout.add_theme_constant_override("separation", 12)
+    inventory_panel.add_child(layout)
+    var header := HBoxContainer.new()
+    layout.add_child(header)
+    var title := Label.new()
+    title.text = "INVENTÁRIO"
+    title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    title.add_theme_font_size_override("font_size", 19)
+    title.add_theme_color_override("font_color", Color(0.94, 0.85, 0.65))
+    header.add_child(title)
+    var close_button := Button.new()
+    close_button.text = "FECHAR"
+    close_button.pressed.connect(_toggle_inventory)
+    header.add_child(close_button)
+
+    var subtitle := Label.new()
+    subtitle.text = "Equipamentos e itens carregados"
+    subtitle.add_theme_font_size_override("font_size", 12)
+    subtitle.add_theme_color_override("font_color", Color(0.76, 0.81, 0.76))
+    layout.add_child(subtitle)
+
+    var slots := GridContainer.new()
+    slots.columns = 5
+    slots.size_flags_vertical = Control.SIZE_EXPAND_FILL
+    slots.add_theme_constant_override("h_separation", 8)
+    slots.add_theme_constant_override("v_separation", 8)
+    layout.add_child(slots)
+    for slot_index in range(20):
+        var slot := Button.new()
+        slot.custom_minimum_size = Vector2(72.0, 54.0)
+        slot.text = "%02d\nVazio" % (slot_index + 1)
+        slot.disabled = true
+        slot.add_theme_font_size_override("font_size", 10)
+        var slot_style := StyleBoxFlat.new()
+        slot_style.bg_color = Color(0.08, 0.105, 0.095, 0.96)
+        slot_style.border_color = Color(0.36, 0.39, 0.31, 0.9)
+        slot_style.set_border_width_all(1)
+        slot_style.set_corner_radius_all(6)
+        slot.add_theme_stylebox_override("disabled", slot_style)
+        slots.add_child(slot)
+
+func _toggle_inventory() -> void:
+    inventory_open = not inventory_open
+    if inventory_panel != null:
+        inventory_panel.visible = inventory_open
+
 func _make_button(text_value: String, left: float, top: float, width: float, height: float) -> Button:
     var button := Button.new()
     button.text = text_value
+    button.mouse_filter = Control.MOUSE_FILTER_STOP
+    button.focus_mode = Control.FOCUS_NONE
     button.anchor_left = 1.0
     button.anchor_right = 1.0
     button.anchor_top = 1.0
