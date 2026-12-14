@@ -179,8 +179,8 @@ func _create_inventory_panel() -> void:
     inventory_panel.anchor_bottom = 0.5
     inventory_panel.offset_left = -230.0
     inventory_panel.offset_right = 230.0
-    inventory_panel.offset_top = -165.0
-    inventory_panel.offset_bottom = 165.0
+    inventory_panel.offset_top = -220.0
+    inventory_panel.offset_bottom = 220.0
     inventory_panel.visible = false
     inventory_panel.mouse_filter = Control.MOUSE_FILTER_STOP
     inventory_panel.z_index = 20
