@@ -23,6 +23,35 @@ const QUESTS := {
 var active: Dictionary = {}
 var completed: Dictionary = {}
 
+func _ready() -> void:
+    load_quests()
+
+func save_quests() -> void:
+    var file := ConfigFile.new()
+    file.set_value("quests", "active", active)
+    file.set_value("quests", "completed", completed)
+    file.save("user://eldoria_quests.cfg")
+
+func load_quests() -> void:
+    var file := ConfigFile.new()
+    if file.load("user://eldoria_quests.cfg") != OK:
+        return
+    var saved_active: Dictionary = file.get_value("quests", "active", {})
+    active.clear()
+    for quest_id in saved_active.keys():
+        if QUESTS.has(quest_id) and saved_active[quest_id] is Dictionary:
+            var entry: Dictionary = saved_active[quest_id]
+            var progress: Dictionary = entry.get("progress", {})
+            var valid_progress := {}
+            for objective in QUESTS[quest_id].objectives:
+                valid_progress[objective.id] = clampi(int(progress.get(objective.id, 0)), 0, int(objective.target))
+            active[quest_id] = {"data": QUESTS[quest_id].duplicate(true), "progress": valid_progress}
+    var saved_completed: Dictionary = file.get_value("quests", "completed", {})
+    completed.clear()
+    for quest_id in saved_completed.keys():
+        if QUESTS.has(quest_id) and bool(saved_completed[quest_id]):
+            completed[quest_id] = true
+
 func start_quest(quest_id: String) -> bool:
     if not QUESTS.has(quest_id) or active.has(quest_id) or completed.has(quest_id):
         return false
@@ -32,6 +61,7 @@ func start_quest(quest_id: String) -> bool:
         progress[objective.id] = 0
     active[quest_id] = {"data":quest,"progress":progress}
     quest_started.emit(quest_id)
+    save_quests()
     return true
 
 func report_progress(event_type: String, target_id: String, amount: int = 1) -> void:
@@ -51,6 +81,7 @@ func report_progress(event_type: String, target_id: String, amount: int = 1) -> 
             completed[quest_id] = true
             active.erase(quest_id)
             quest_completed.emit(quest_id)
+    save_quests()
 
 func _is_complete(entry: Dictionary) -> bool:
     for objective in entry.data.objectives:
