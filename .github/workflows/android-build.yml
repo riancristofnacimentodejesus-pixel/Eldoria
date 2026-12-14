@@ -169,6 +169,12 @@ jobs:
           set -euxo pipefail
           timeout 45s godot --headless --path . --quit-after 5
 
+      - name: RPG systems regression test
+        shell: bash
+        run: |
+          set -euxo pipefail
+          godot --headless --path . --script res://tests/rpg_systems_test.gd
+
       - name: Terrain collision and movement regression test
         shell: bash
         run: |
