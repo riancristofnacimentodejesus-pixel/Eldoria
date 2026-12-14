@@ -1,0 +1,38 @@
+name: Eldoria Character Rigging Probe
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect-rigging-webapp:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout visual-foundation
+        uses: actions/checkout@v4
+        with:
+          ref: visual-foundation
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Download original character models
+        shell: bash
+        run: |
+          set -euxo pipefail
+          mkdir -p /tmp/eldoria-models
+          curl -fL --retry 3 "https://cdn.mint.gg/owned-artifacts/69ee0af9b2a54f2d908997a6ea8147e5448b18d485596e30084f0660f6f75158" -o /tmp/eldoria-models/male.glb
+          curl -fL --retry 3 "https://cdn.mint.gg/owned-artifacts/6135f6ac1b74d76cf3b802d55043dabc5c53d0f8c1a765247b5cb88a692661e8" -o /tmp/eldoria-models/female.glb
+          file /tmp/eldoria-models/*.glb
+
+      - name: Install browser automation
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+
+      - name: Inspect Mesh2Motion browser interface
+        run: node tools/probe_mesh2motion.mjs
