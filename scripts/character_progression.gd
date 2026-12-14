@@ -11,6 +11,29 @@ var attributes := {"strength": 5, "agility": 5, "intelligence": 5, "vitality": 5
 var base_health := 100.0
 var base_mana := 100.0
 
+func _ready() -> void:
+    load_progression()
+
+func save_progression() -> void:
+    var file := ConfigFile.new()
+    file.set_value("character", "level", level)
+    file.set_value("character", "experience", experience)
+    file.set_value("character", "unspent_attribute_points", unspent_attribute_points)
+    file.set_value("character", "attributes", attributes)
+    file.save("user://eldoria_progression.cfg")
+
+func load_progression() -> void:
+    var file := ConfigFile.new()
+    if file.load("user://eldoria_progression.cfg") != OK:
+        return
+    level = maxi(1, int(file.get_value("character", "level", 1)))
+    experience = maxi(0, int(file.get_value("character", "experience", 0)))
+    unspent_attribute_points = maxi(0, int(file.get_value("character", "unspent_attribute_points", 0)))
+    var saved_attributes: Dictionary = file.get_value("character", "attributes", {})
+    for attribute in attributes.keys():
+        attributes[attribute] = maxi(1, int(saved_attributes.get(attribute, attributes[attribute])))
+    stats_changed.emit()
+
 func experience_to_next_level() -> int:
     return 100 + (level - 1) * 65 + int(pow(maxi(0, level - 1), 1.35) * 18.0)
 
