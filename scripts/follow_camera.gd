@@ -31,11 +31,9 @@ func _process(delta: float) -> void:
         query.exclude = [target.get_rid()]
     var hit := get_world_3d().direct_space_state.intersect_ray(query)
     if not hit.is_empty():
-        var safe_position: Vector3 = hit.position + hit.normal * 0.28
-        var to_camera := desired - focus
-        if safe_position.distance_to(focus) < 1.5:
-            safe_position = focus + to_camera.normalized() * 1.5
-        desired = safe_position
+        # Stay on the player side of the obstacle; never push the camera back
+        # through a nearby wall just to enforce a minimum camera distance.
+        desired = hit.position + hit.normal * 0.28
 
     if not camera_snapped:
         camera.global_position = desired
