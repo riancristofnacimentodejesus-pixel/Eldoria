@@ -149,6 +149,25 @@ func _run() -> void:
         push_error("Terrain visual mesh does not cover the expected world bounds.")
         quit(1)
         return
+    for texture_path in [
+        "res://assets/textures/ground/Ground037_Color.jpg",
+        "res://assets/textures/ground/Ground037_NormalGL.jpg",
+        "res://assets/textures/ground/Ground037_Roughness.jpg",
+        "res://assets/textures/ground/Ground037_AmbientOcclusion.jpg",
+        "res://assets/textures/ground/Ground106_Color.jpg",
+        "res://assets/textures/ground/Ground106_NormalGL.jpg",
+        "res://assets/textures/ground/Ground106_Roughness.jpg",
+        "res://assets/textures/ground/Ground106_AmbientOcclusion.jpg"
+    ]:
+        if not ResourceLoader.exists(texture_path):
+            push_error("Required ambientCG PBR ground map is missing: %s" % texture_path)
+            quit(1)
+            return
+    var swamp_mesh := world.get_node_or_null("MurkfenSwampGround") as MeshInstance3D
+    if swamp_mesh == null or not (swamp_mesh.material_override is ShaderMaterial):
+        push_error("Swamp PBR ground material is missing.")
+        quit(1)
+        return
     var terrain_material := terrain_mesh.material_override as ShaderMaterial
     if terrain_material == null or terrain_material.shader == null or not terrain_material.shader.code.contains("cull_disabled"):
         push_error("Terrain shader must render both face orientations to avoid missing ground surfaces.")
