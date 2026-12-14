@@ -725,15 +725,41 @@ func _add_rock_collisions(rock_transforms: Array[Transform3D]) -> void:
         body.add_child(collision)
         root.add_child(body)
 
+func _ruin_platform_height(center_x: float, center_z: float) -> float:
+    # Sample the entire foundation footprint and lift it above the highest terrain
+    # point so the floor and column bases cannot be buried by the hillside.
+    var highest_ground := -INF
+    for x_step in range(25):
+        for z_step in range(21):
+            var sample_x := center_x - 9.0 + float(x_step) * 0.75
+            var sample_z := center_z - 7.5 + float(z_step) * 0.75
+            highest_ground = maxf(highest_ground, _height(sample_x, sample_z))
+    return highest_ground + 0.25
+
 func _ruins() -> void:
     var ruins := Node3D.new()
     ruins.name = "VeilwatchAncientRuins"
-    ruins.position = Vector3(22.0, _height(22.0, -28.0), -28.0)
+    ruins.position = Vector3(22.0, _ruin_platform_height(22.0, -28.0), -28.0)
     root.add_child(ruins)
     var stone := _mat(Color(0.38, 0.40, 0.37), 0.94)
     var dark := _mat(Color(0.25, 0.29, 0.28), 0.98)
     var moss := _mat(Color(0.17, 0.27, 0.13), 1.0)
     _box(ruins, "BrokenFoundation", Vector3(0, 0.35, 0), Vector3(18, 0.7, 15), dark)
+    # Four masonry piers connect the raised, level foundation to the uneven hillside.
+    for i in range(4):
+        var side_x := -1.0 if i % 2 == 0 else 1.0
+        var side_z := -1.0 if i < 2 else 1.0
+        var pier_x := side_x * 7.5
+        var pier_z := side_z * 6.0
+        var ground_y := _height(22.0 + pier_x, -28.0 + pier_z)
+        var pier_height := maxf(0.35, ruins.position.y - ground_y)
+        _box(
+            ruins,
+            "FoundationPier_%02d" % i,
+            Vector3(pier_x, -pier_height * 0.5, pier_z),
+            Vector3(1.3, pier_height, 1.3),
+            dark
+        )
     _box(ruins, "RaisedInnerFloor", Vector3(0, 0.82, 0), Vector3(12, 0.35, 9), stone)
     for i in range(6):
         var a := float(i) * TAU / 6.0
