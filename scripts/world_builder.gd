@@ -255,7 +255,7 @@ func _add_tree_trunk_collisions(trunks: Array[Transform3D]) -> void:
         body.collision_mask = 1
         var scale_y: float = trunk_transform.basis.get_scale().y
         var shape := CylinderShape3D.new()
-        shape.radius = 0.38 * scale_y
+        shape.radius = 0.41 * scale_y
         shape.height = 8.2 * scale_y
         var collision := CollisionShape3D.new()
         collision.shape = shape
