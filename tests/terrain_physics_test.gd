@@ -13,6 +13,26 @@ func _run() -> void:
     var builder = WorldBuilder.new()
     builder.build_world(world)
 
+    var river_z := 0.0
+    var river_x: float = builder._river_center_x(river_z)
+    var river_depth: float = builder._base_height(river_x, river_z) - builder.get_height(river_x, river_z)
+    if river_depth < 2.0:
+        push_error("River channel is not recessed into the terrain; depth=%s" % river_depth)
+        quit(1)
+        return
+    if world.get_node_or_null("WindingClearRiver") == null:
+        push_error("River water mesh is missing.")
+        quit(1)
+        return
+    if world.get_node_or_null("VeilwaterCascade") == null or world.get_node_or_null("CascadePlungePool") == null:
+        push_error("Waterfall or connected plunge pool is missing.")
+        quit(1)
+        return
+    if world.get_node_or_null("OpenValleyGrass") == null:
+        push_error("Open valley grass cover is missing.")
+        quit(1)
+        return
+
     var scanned_visual_count := 0
     var scanned_collision_count := 0
     for child in world.get_children():
