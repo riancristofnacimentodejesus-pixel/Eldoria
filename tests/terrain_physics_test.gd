@@ -12,6 +12,19 @@ func _run() -> void:
 
     var builder = WorldBuilder.new()
     builder.build_world(world)
+
+    var scanned_visual_count := 0
+    var scanned_collision_count := 0
+    for child in world.get_children():
+        if child.name.begins_with("PolyHaven_"):
+            scanned_visual_count += 1
+        elif child.name.begins_with("PolyHavenCollision_"):
+            scanned_collision_count += 1
+    if ResourceLoader.exists("res://assets/polyhaven/tree_stump_02/tree_stump_02.gltf"):
+        if scanned_visual_count < 10 or scanned_collision_count < 10:
+            push_error("Scanned forest assets were imported but not placed with collision; visuals=%s colliders=%s" % [scanned_visual_count, scanned_collision_count])
+            quit(1)
+            return
     await physics_frame
     await physics_frame
 
