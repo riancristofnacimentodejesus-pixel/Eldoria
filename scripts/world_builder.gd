@@ -45,7 +45,10 @@ func _base_height(x: float, z: float) -> float:
     var ridge := pow(abs(x) / HALF, 1.55) * 23.0
     var basin := -7.0 * exp(-pow((x + 8.0) / 34.0, 2.0))
     var distant_hill := 7.0 * exp(-pow((z + 75.0) / 42.0, 2.0))
-    return broad + fine + ridge + basin + distant_hill - 2.5
+    # A localized rocky shelf creates a real elevation break across the river,
+    # so the cascade has an upstream lip and a lower downstream pool.
+    var waterfall_shelf := 7.0 * (1.0 - smoothstep(-2.5, 2.5, z + 164.0)) * exp(-pow((x - _river_center_x(z)) / 13.0, 2.0))
+    return broad + fine + ridge + basin + distant_hill + waterfall_shelf - 2.5
 
 func _river_center_x(z: float) -> float:
     var t := clampf((z + HALF) / SIZE, 0.0, 1.0)
@@ -248,13 +251,15 @@ func _river() -> void:
     # upper bend, with its top edge aligned to the water surface.
     var fall_z := -164.0
     var fall_x := _river_center_x(fall_z)
-    var fall_top := _base_height(fall_x, fall_z) - 0.24
+    var fall_top := _base_height(fall_x, fall_z - 3.0) - 0.24
+    var fall_bottom := _base_height(fall_x, fall_z + 3.0) - 0.24
+    var fall_height := maxf(4.0, fall_top - fall_bottom)
     var fall := MeshInstance3D.new()
     fall.name = "VeilwaterCascade"
     var fall_mesh := PlaneMesh.new()
-    fall_mesh.size = Vector2(_river_half_width(fall_z) * 2.0, 9.0)
+    fall_mesh.size = Vector2(_river_half_width(fall_z) * 2.0, fall_height)
     fall.mesh = fall_mesh
-    fall.position = Vector3(fall_x, fall_top - 4.5, fall_z)
+    fall.position = Vector3(fall_x, (fall_top + fall_bottom) * 0.5, fall_z)
     fall.rotation_degrees.x = 90.0
     fall.material_override = _waterfall_material()
     root.add_child(fall)
