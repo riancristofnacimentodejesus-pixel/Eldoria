@@ -270,15 +270,17 @@ func _add_river_water_areas() -> void:
         var z := lerpf(-HALF, HALF, t)
         var cx := -8.0 + sin(t * TAU * 1.35) * 12.0 + sin(t * TAU * 3.1) * 3.0
         var surface_y := _height(cx, z) + 0.42
+        var river_half_width := 5.8 + sin(t * PI) * 2.4
         var area := Area3D.new()
         area.name = "RiverWaterVolume_%02d" % i
-        area.position = Vector3(cx, surface_y - 0.45, z)
+        # Keep the trigger inside the rendered river banks and below the water surface.
+        area.position = Vector3(cx, surface_y - 1.05, z)
         area.collision_layer = 0
         area.collision_mask = 1
         area.monitoring = true
         area.monitorable = false
         var shape := BoxShape3D.new()
-        shape.size = Vector3(17.0, 2.0, SIZE / 26.0 + 0.8)
+        shape.size = Vector3(river_half_width * 2.0 + 0.6, 2.0, SIZE / 26.0 + 0.8)
         var collision := CollisionShape3D.new()
         collision.shape = shape
         area.add_child(collision)
@@ -719,7 +721,8 @@ func _add_rock_collisions(rock_transforms: Array[Transform3D]) -> void:
         body.collision_layer = 1
         body.collision_mask = 1
         var shape := SphereShape3D.new()
-        shape.radius = 0.82
+        # Match the visual sphere mesh instead of leaving an undersized collision shell.
+        shape.radius = 0.96
         var collision := CollisionShape3D.new()
         collision.shape = shape
         body.add_child(collision)
