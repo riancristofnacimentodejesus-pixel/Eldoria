@@ -23,6 +23,20 @@ func _process(delta: float) -> void:
     var horizontal := cos(pitch)
     var offset := Vector3(sin(yaw) * horizontal, sin(pitch), cos(yaw) * horizontal) * distance
     var desired := focus + offset
+
+    # Keep the follow camera outside solid world geometry instead of clipping
+    # through tree trunks, ruin walls, bridge parts or the terrain.
+    var query := PhysicsRayQueryParameters3D.create(focus, desired, 1)
+    if target is CollisionObject3D:
+        query.exclude = [target.get_rid()]
+    var hit := get_world_3d().direct_space_state.intersect_ray(query)
+    if not hit.is_empty():
+        var safe_position: Vector3 = hit.position + hit.normal * 0.28
+        var to_camera := desired - focus
+        if safe_position.distance_to(focus) < 1.5:
+            safe_position = focus + to_camera.normalized() * 1.5
+        desired = safe_position
+
     if not camera_snapped:
         camera.global_position = desired
         camera_snapped = true
