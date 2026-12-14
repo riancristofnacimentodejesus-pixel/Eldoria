@@ -26,6 +26,7 @@ func build_world(target: Node3D) -> void:
     _river()
     _add_river_water_areas()
     _forest()
+    _polyhaven_forest_debris()
     _ground_cover()
     _grass()
     _rocks()
@@ -574,6 +575,103 @@ void fragment() {
     var material := ShaderMaterial.new()
     material.shader = shader
     return material
+
+
+func _polyhaven_forest_debris() -> void:
+    # Scanned CC0 assets add real bark, exposed roots and decayed wood to the
+    # procedural forest. Source meshes remain untouched; placement is deterministic.
+    var specs := [
+        {"slug": "tree_stump_02", "count": 5},
+        {"slug": "dead_tree_trunk_02", "count": 4},
+        {"slug": "single_root", "count": 5},
+        {"slug": "root_cluster_02", "count": 4}
+    ]
+    var placed := 0
+    for spec in specs:
+        var slug: String = spec["slug"]
+        var asset_path := "res://assets/polyhaven/%s/%s.gltf" % [slug, slug]
+        if not ResourceLoader.exists(asset_path):
+            push_warning("Asset Poly Haven ausente: %s" % asset_path)
+            continue
+        var packed := load(asset_path) as PackedScene
+        if packed == null:
+            push_warning("Não foi possível importar o asset Poly Haven: %s" % asset_path)
+            continue
+        var probe := packed.instantiate() as Node3D
+        if probe == null:
+            continue
+        var bounds_list: Array[AABB] = []
+        _collect_model_bounds(probe, Transform3D.IDENTITY, bounds_list)
+        probe.free()
+        if bounds_list.is_empty():
+            push_warning("Asset sem malha renderizável: %s" % slug)
+            continue
+        var bounds := bounds_list[0]
+        for bounds_index in range(1, bounds_list.size()):
+            bounds = bounds.merge(bounds_list[bounds_index])
+        if bounds.size.length() < 0.05:
+            continue
+
+        for instance_index in range(int(spec["count"])):
+            var x := rng.randf_range(-160.0, 160.0)
+            var z := rng.randf_range(-112.0, 112.0)
+            var river_t := clampf((z + HALF) / SIZE, 0.0, 1.0)
+            var river_x := -8.0 + sin(river_t * TAU * 1.35) * 12.0 + sin(river_t * TAU * 3.1) * 3.0
+            if abs(x) < 20.0 and abs(z) < 105.0:
+                continue
+            if abs(x - river_x) < 13.0:
+                continue
+            if Vector2(x - 22.0, z + 28.0).length() < 18.0:
+                continue
+            if Vector2(x + 8.0, z - 18.0).length() < 15.0:
+                continue
+
+            var scale_factor := rng.randf_range(0.78, 1.22)
+            if slug == "dead_tree_trunk_02":
+                scale_factor = rng.randf_range(0.82, 1.12)
+            var yaw := rng.randf_range(0.0, TAU)
+            var ground := _height(x, z)
+            var model := packed.instantiate() as Node3D
+            if model == null:
+                continue
+            model.name = "PolyHaven_%s_%02d" % [slug, placed]
+            model.scale = Vector3.ONE * scale_factor
+            model.rotation.y = yaw
+            model.position = Vector3(x, ground - bounds.position.y * scale_factor, z)
+            root.add_child(model)
+
+            # A fitted static box follows the scanned mesh bounds. It is a
+            # physical obstacle, not a simulated rigid body, preserving mobile performance.
+            var body := StaticBody3D.new()
+            body.name = "PolyHavenCollision_%s_%02d" % [slug, placed]
+            var center_local := bounds.position + bounds.size * 0.5
+            var yaw_basis := Basis(Vector3.UP, yaw)
+            body.position = model.position + yaw_basis * (center_local * scale_factor)
+            body.rotation.y = yaw
+            body.collision_layer = 1
+            body.collision_mask = 1
+            var shape := BoxShape3D.new()
+            shape.size = bounds.size * scale_factor
+            shape.size = Vector3(maxf(shape.size.x, 0.2), maxf(shape.size.y, 0.18), maxf(shape.size.z, 0.2))
+            var collision := CollisionShape3D.new()
+            collision.shape = shape
+            body.add_child(collision)
+            root.add_child(body)
+            placed += 1
+    print("Poly Haven scanned forest assets placed: ", placed)
+
+
+func _collect_model_bounds(node: Node, parent_transform: Transform3D, output: Array[AABB]) -> void:
+    var current_transform := parent_transform
+    if node is Node3D:
+        current_transform = parent_transform * (node as Node3D).transform
+    if node is MeshInstance3D:
+        var mesh_instance := node as MeshInstance3D
+        if mesh_instance.mesh != null:
+            output.append(current_transform * mesh_instance.get_aabb())
+    for child in node.get_children():
+        _collect_model_bounds(child, current_transform, output)
+
 
 func _ground_cover() -> void:
     var shrub := SphereMesh.new()
