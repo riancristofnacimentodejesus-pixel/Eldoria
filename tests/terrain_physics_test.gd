@@ -145,6 +145,12 @@ func _run() -> void:
         push_error("Terrain visual mesh is missing or has no surfaces.")
         quit(1)
         return
+    var terrain_arrays := terrain_mesh.mesh.surface_get_arrays(0)
+    var terrain_vertices: PackedVector3Array = terrain_arrays[Mesh.ARRAY_VERTEX]
+    if terrain_vertices.size() < 390000:
+        push_error("Terrain mesh resolution is too low to represent the new rolling ground relief; vertices=%s" % terrain_vertices.size())
+        quit(1)
+        return
     if terrain_mesh.mesh.get_aabb().size.x < 479.0 or terrain_mesh.mesh.get_aabb().size.z < 479.0:
         push_error("Terrain visual mesh does not cover the expected world bounds.")
         quit(1)
