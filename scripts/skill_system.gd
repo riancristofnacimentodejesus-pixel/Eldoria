@@ -5,7 +5,7 @@ signal skills_changed
 signal skill_unlocked(skill_id: String)
 
 const SKILLS := {
-    "arcane_bolt": {"name":"Projétil Arcano","description":"Dispara energia concentrada.","tree":"arcane","cost":0,"mana":8,"cooldown":0.8,"damage":18,"requires":[]},
+    "arcane_bolt": {"name":"Projétil Arcano","description":"Dispara energia concentrada.","tree":"arcane","cost":0,"mana":8,"cooldown":0.48,"damage":18,"requires":[]},
     "veil_burst": {"name":"Explosão do Véu","description":"Libera uma onda de energia ao redor.","tree":"arcane","cost":1,"mana":24,"cooldown":6.0,"damage":42,"requires":["arcane_bolt"]},
     "ember_edge": {"name":"Lâmina Ígnea","description":"Reveste a arma com energia flamejante.","tree":"weapon","cost":1,"mana":16,"cooldown":8.0,"damage":28,"requires":[]},
     "wind_step": {"name":"Passo do Vento","description":"Amplia a distância da esquiva.","tree":"mobility","cost":1,"mana":12,"cooldown":5.0,"damage":0,"requires":[]}
