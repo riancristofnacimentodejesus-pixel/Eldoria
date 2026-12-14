@@ -12,6 +12,7 @@ var model_loader: ModelLoader
 var player: PlayerController
 var boss: BossController
 var hud: TouchControls
+var selected_hero_key := "male"
 
 func _ready() -> void:
     get_viewport().content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
@@ -99,12 +100,18 @@ func _bind_key(action: String, key_code: Key) -> void:
     InputMap.action_add_event(action, event)
 
 func _select_hero(key: String) -> void:
-    if model_loader != null and player != null:
+    if model_loader != null and player != null and (key == "male" or key == "female"):
+        selected_hero_key = key
         hud.set_status("Trocando para %s..." % ("guerreiro" if key == "male" else "guerreira"))
         model_loader.load_model(key, player, 1.85)
 
 func _on_model_loaded(key: String, model: Node3D) -> void:
     if key == "male" or key == "female":
+        # A slower previous download must not replace the character the player
+        # selected most recently.
+        if key != selected_hero_key:
+            model.queue_free()
+            return
         player.set_visual(model)
         if player.animation_player == null:
             hud.set_status("Modelo carregado, mas o arquivo 3D não contém animações. O personagem precisa de um rig e clipes reais.")
