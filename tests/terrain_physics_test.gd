@@ -165,11 +165,11 @@ func _run() -> void:
         quit(1)
         return
 
-    # This segment stays inside the column shaft and below its capital, avoiding
-    # a false failure caused by the wider decorative capital.
+    # Offset just beyond the capital collider radius but inside the wider
+    # column shaft, so the ray crosses the shaft instead of starting inside it.
     var column_ray := PhysicsRayQueryParameters3D.create(
-        Vector3(29.0, platform_y + 4.0, -28.0),
-        Vector3(29.0, platform_y + 1.2, -28.0),
+        Vector3(29.72, platform_y + 12.0, -28.0),
+        Vector3(29.72, platform_y - 1.0, -28.0),
         1
     )
     column_ray.exclude = [road_player.get_rid()]
