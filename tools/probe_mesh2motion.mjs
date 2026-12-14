@@ -43,23 +43,27 @@ try {
       await modelInput.setInputFiles("/tmp/eldoria-models/male.glb");
       await page.waitForTimeout(8000);
       await inspect("AFTER_MALE_UPLOAD");
-      const loadButton = page.getByRole("button", { name: "Load", exact: true });
-      if (await loadButton.count() && await loadButton.isEnabled()) {
-        await loadButton.click();
-        await page.waitForTimeout(7000);
-        await inspect("AFTER_LOAD_SKELETON");
-      }
       const analyzeButton = page.getByRole("button", { name: "Analyze Import", exact: true });
       if (await analyzeButton.count() && await analyzeButton.isEnabled()) {
         await analyzeButton.click();
-        await page.waitForTimeout(7000);
+        await page.waitForTimeout(4000);
         await inspect("AFTER_ANALYZE_IMPORT");
+        const closeAnalysis = page.getByText("Close", { exact: true }).last();
+        if (await closeAnalysis.count()) await closeAnalysis.click();
       }
-      const editButton = page.getByRole("button", { name: /Edit Skeleton/ });
+      const skeletonSelect = page.locator("#skeleton-selection");
+      if (await skeletonSelect.count()) {
+        await skeletonSelect.selectOption("human");
+        await page.waitForTimeout(2000);
+        await inspect("HUMAN_SKELETON_SELECTED");
+      }
+      const editButton = page.locator("#load-skeleton-button");
       if (await editButton.count() && await editButton.isEnabled()) {
         await editButton.click();
-        await page.waitForTimeout(7000);
+        await page.waitForTimeout(9000);
         await inspect("EDIT_SKELETON_SCREEN");
+      } else {
+        console.log("EDIT_SKELETON_BUTTON_DISABLED");
       }
     } else {
       console.log("UPLOAD_INPUT_NOT_FOUND");
