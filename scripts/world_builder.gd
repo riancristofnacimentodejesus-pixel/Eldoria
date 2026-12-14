@@ -805,6 +805,18 @@ func _grass() -> void:
         instances.append(_xform(Vector3(x, _height(x, z) + 0.04, z), Vector3.ONE * scale, rng.randf_range(0.0, TAU)))
     _multi("WildGrassClumps", grass_mesh, grass_material, instances)
 
+    # Fill the open valley floor with shorter natural grass while keeping the
+    # actual river channel clear. This removes the broad, bare green patches.
+    var valley_grass: Array[Transform3D] = []
+    for i in range(6200):
+        var x := rng.randf_range(-34.0, 34.0)
+        var z := rng.randf_range(-112.0, 112.0)
+        if abs(x - _river_center_x(z)) < _river_half_width(z) + 2.0:
+            continue
+        var scale := rng.randf_range(0.45, 1.12)
+        valley_grass.append(_xform(Vector3(x, _height(x, z) + 0.035, z), Vector3.ONE * scale, rng.randf_range(0.0, TAU)))
+    _multi("OpenValleyGrass", grass_mesh, grass_material, valley_grass)
+
     var flower := SphereMesh.new()
     flower.radius = 0.12
     flower.height = 0.12
