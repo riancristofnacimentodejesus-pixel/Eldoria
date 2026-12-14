@@ -7,11 +7,21 @@ const BossController = preload("res://scripts/boss_controller.gd")
 const FollowCamera = preload("res://scripts/follow_camera.gd")
 const MagicProjectile = preload("res://scripts/magic_projectile.gd")
 const TouchControls = preload("res://scripts/touch_controls.gd")
+const InventorySystem = preload("res://scripts/inventory_system.gd")
+const CharacterProgression = preload("res://scripts/character_progression.gd")
+const SkillSystem = preload("res://scripts/skill_system.gd")
+const QuestSystem = preload("res://scripts/quest_system.gd")
+const ResourcePickup = preload("res://scripts/resource_pickup.gd")
+const ItemDatabase = preload("res://scripts/item_database.gd")
 
 var model_loader: ModelLoader
 var player: PlayerController
 var boss: BossController
 var hud: TouchControls
+var inventory: InventorySystem
+var progression: CharacterProgression
+var skills: SkillSystem
+var quests: QuestSystem
 var selected_hero_key := "male"
 
 func _ready() -> void:
@@ -30,6 +40,32 @@ func _ready() -> void:
     add_child(model_loader)
     model_loader.model_loaded.connect(_on_model_loaded)
     model_loader.model_failed.connect(_on_model_failed)
+
+    inventory = InventorySystem.new()
+    inventory.name = "InventorySystem"
+    add_child(inventory)
+    inventory.load_inventory()
+    if inventory.count_item("iron_sword") == 0:
+        inventory.add_item("iron_sword", 1)
+    if inventory.count_item("minor_potion") == 0:
+        inventory.add_item("minor_potion", 3)
+    inventory.inventory_changed.connect(_refresh_inventory)
+
+    progression = CharacterProgression.new()
+    progression.name = "CharacterProgression"
+    add_child(progression)
+    progression.level_up.connect(_on_level_up)
+
+    skills = SkillSystem.new()
+    skills.name = "SkillSystem"
+    add_child(skills)
+
+    quests = QuestSystem.new()
+    quests.name = "QuestSystem"
+    add_child(quests)
+    quests.quest_completed.connect(_on_quest_completed)
+    quests.start_quest("first_gathering")
+    quests.start_quest("guardian_hunt")
 
     player = PlayerController.new()
     player.name = "Player"
@@ -64,6 +100,9 @@ func _ready() -> void:
     hud.jump_pressed.connect(player.jump)
     hud.run_changed.connect(player.set_run_held)
     hud.hero_selected.connect(_select_hero)
+    hud.inventory_action_requested.connect(_on_inventory_action)
+    _refresh_inventory()
+    _spawn_starting_pickups(builder)
     hud.set_status("Carregando modelos 3D do personagem e do guardião...")
 
     model_loader.load_model("male", player, 1.85)
@@ -173,5 +212,89 @@ func _on_player_defeated() -> void:
         hud.show_defeat()
 
 func _on_boss_defeated() -> void:
+    if quests != null:
+        quests.report_progress("defeat", "veil_dragon", 1)
+    if progression != null:
+        progression.add_experience(180)
+    if inventory != null:
+        inventory.add_item("veil_shard", 2)
+        inventory.save_inventory()
     if hud != null:
         hud.show_victory()
+
+func _spawn_starting_pickups(builder: WorldBuilder) -> void:
+    var pickup_specs := [
+        ["veil_herb", Vector3(-5.0, 0.0, 96.0)],
+        ["veil_herb", Vector3(4.0, 0.0, 91.0)],
+        ["veil_herb", Vector3(-8.0, 0.0, 86.0)],
+        ["river_stone", Vector3(15.0, 0.0, 82.0)],
+        ["ancient_ore", Vector3(18.0, 0.0, 75.0)]
+    ]
+    for spec in pickup_specs:
+        var pickup := ResourcePickup.new()
+        pickup.item_id = str(spec[0])
+        var point: Vector3 = spec[1]
+        pickup.position = Vector3(point.x, builder.get_height(point.x, point.z) + 0.75, point.z)
+        pickup.collected.connect(_on_resource_collected)
+        add_child(pickup)
+
+func _on_resource_collected(item_id: String, amount: int) -> void:
+    if inventory == null:
+        return
+    var remainder := inventory.add_item(item_id, amount)
+    var accepted := amount - remainder
+    if accepted > 0:
+        quests.report_progress("collect", item_id, accepted)
+        inventory.save_inventory()
+        if hud != null:
+            hud.set_status("%s x%d coletado." % [ItemDatabase.get_item(item_id).get("name", item_id), accepted])
+    elif hud != null:
+        hud.set_status("Inventário cheio. Libere espaço para coletar.")
+
+func _refresh_inventory() -> void:
+    if hud != null and inventory != null:
+        hud.refresh_inventory(inventory.slots, ItemDatabase.ITEMS, inventory.get_total_weight())
+
+func _on_inventory_action(slot_index: int) -> void:
+    if inventory == null or player == null or slot_index < 0 or slot_index >= inventory.slots.size():
+        return
+    var entry: Dictionary = inventory.slots[slot_index]
+    var item_id := str(entry.get("item_id", ""))
+    if item_id.is_empty():
+        return
+    var definition := ItemDatabase.get_item(item_id)
+    if definition.has("heal"):
+        if player.health >= player.maximum_health:
+            hud.set_status("Sua vitalidade já está completa.")
+            return
+        if inventory.remove_item(item_id, 1):
+            player.restore_health(float(definition.heal))
+            inventory.save_inventory()
+            hud.set_status("Poção utilizada. Vitalidade restaurada.")
+    elif inventory.equip_from_inventory(slot_index):
+        inventory.save_inventory()
+        hud.set_status("%s equipado." % str(definition.get("name", item_id)))
+    else:
+        hud.set_status("Este item não pode ser usado ou equipado.")
+
+func _on_level_up(new_level: int) -> void:
+    skills.grant_skill_point(1)
+    if player != null and progression != null:
+        player.maximum_health = progression.get_max_health()
+        player.health = minf(player.maximum_health, player.health + 20.0)
+        player.health_changed.emit(player.health, player.maximum_health)
+    if hud != null:
+        hud.set_status("Nível %d alcançado. Você recebeu 1 ponto de habilidade." % new_level)
+
+func _on_quest_completed(quest_id: String) -> void:
+    var quest: Dictionary = QuestSystem.QUESTS.get(quest_id, {})
+    var rewards: Dictionary = quest.get("rewards", {})
+    if progression != null:
+        progression.add_experience(int(rewards.get("experience", 0)))
+    if inventory != null:
+        var reward_items: Dictionary = rewards.get("items", {})
+        for item_id in reward_items:
+            inventory.add_item(str(item_id), int(reward_items[item_id]))
+        inventory.save_inventory()
+    if hud != null:
+        hud.set_status("Missão concluída: %s" % str(quest.get("title", quest_id)))
