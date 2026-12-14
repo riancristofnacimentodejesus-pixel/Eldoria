@@ -3,7 +3,7 @@ name: Eldoria Android Build
 on:
   workflow_dispatch:
   push:
-    branches: [ main, visual-foundation, bugfix-river-hud-terrain ]
+    branches: [ main, visual-foundation, bugfix-river-hud-terrain, feature-parallel-rpg-systems ]
     paths:
       - '**.gd'
       - '**.tscn'
