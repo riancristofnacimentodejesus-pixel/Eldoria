@@ -1,8 +1,8 @@
 extends RefCounted
 
-const SIZE := 360.0
+const SIZE := 480.0
 const HALF := SIZE * 0.5
-const CELLS := 160
+const CELLS := 208
 const COLLISION_TILE_CELLS := 16
 var rng := RandomNumberGenerator.new()
 var noise := FastNoiseLite.new()
@@ -30,6 +30,7 @@ func build_world(target: Node3D) -> void:
     _ground_cover()
     _grass()
     _rocks()
+    _swamp_biome()
     _ruins()
     _bridge()
     _trail()
@@ -829,6 +830,147 @@ func _grass() -> void:
         var scale := rng.randf_range(0.55, 1.1)
         flowers.append(_xform(Vector3(x, _height(x, z) + 0.48 * scale, z), Vector3.ONE * scale, 0.0))
     _multi("SmallWildflowers", flower, _mat(Color(0.84, 0.76, 0.48), 0.78), flowers)
+
+func _swamp_biome() -> void:
+    # A distinct eastern wetland region, built on the same sampled terrain so
+    # its surface and collision remain continuous with the expanded world.
+    var st := SurfaceTool.new()
+    st.begin(Mesh.PRIMITIVE_TRIANGLES)
+    var x_steps := 34
+    var z_steps := 112
+    for zi in range(z_steps):
+        var z0 := -205.0 + float(zi) * 410.0 / z_steps
+        var z1 := -205.0 + float(zi + 1) * 410.0 / z_steps
+        var left0 := 164.0 + sin(z0 * 0.027) * 8.0
+        var left1 := 164.0 + sin(z1 * 0.027) * 8.0
+        var right0 := 237.0 + sin(z0 * 0.019 + 1.2) * 10.0
+        var right1 := 237.0 + sin(z1 * 0.019 + 1.2) * 10.0
+        for xi in range(x_steps):
+            var u0 := float(xi) / x_steps
+            var u1 := float(xi + 1) / x_steps
+            var a := Vector3(lerpf(left0, right0, u0), 0.0, z0)
+            var b := Vector3(lerpf(left0, right0, u1), 0.0, z0)
+            var c := Vector3(lerpf(left1, right1, u1), 0.0, z1)
+            var d := Vector3(lerpf(left1, right1, u0), 0.0, z1)
+            a.y = _height(a.x, a.z) + 0.045
+            b.y = _height(b.x, b.z) + 0.045
+            c.y = _height(c.x, c.z) + 0.045
+            d.y = _height(d.x, d.z) + 0.045
+            st.set_uv(Vector2(a.x, a.z) * 0.055)
+            st.add_vertex(a)
+            st.set_uv(Vector2(c.x, c.z) * 0.055)
+            st.add_vertex(c)
+            st.set_uv(Vector2(b.x, b.z) * 0.055)
+            st.add_vertex(b)
+            st.set_uv(Vector2(a.x, a.z) * 0.055)
+            st.add_vertex(a)
+            st.set_uv(Vector2(d.x, d.z) * 0.055)
+            st.add_vertex(d)
+            st.set_uv(Vector2(c.x, c.z) * 0.055)
+            st.add_vertex(c)
+    st.generate_normals()
+    var wetland := MeshInstance3D.new()
+    wetland.name = "MurkfenSwampGround"
+    wetland.mesh = st.commit()
+    var swamp_shader := Shader.new()
+    swamp_shader.code = """
+shader_type spatial;
+render_mode cull_disabled;
+float hash21(vec2 p) {
+    p = fract(p * vec2(123.34, 456.21));
+    p += dot(p, p + 45.32);
+    return fract(p.x * p.y);
+}
+float noise2(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x),
+               mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+void fragment() {
+    vec2 p = UV * 115.0;
+    float mud = noise2(p * 0.08);
+    float moss = noise2(p * 0.42);
+    float grit = noise2(p * 2.8);
+    vec3 peat = vec3(0.105, 0.105, 0.067);
+    vec3 moss_green = vec3(0.105, 0.19, 0.095);
+    vec3 wet_silt = vec3(0.19, 0.16, 0.105);
+    vec3 color = mix(peat, moss_green, moss * 0.68);
+    color = mix(color, wet_silt, smoothstep(0.48, 0.76, mud) * 0.48);
+    ALBEDO = color * (0.91 + grit * 0.15);
+    ROUGHNESS = 0.94;
+}
+"""
+    var swamp_mat := ShaderMaterial.new()
+    swamp_mat.shader = swamp_shader
+    wetland.material_override = swamp_mat
+    wetland.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    root.add_child(wetland)
+
+    var cypress_trunk := CylinderMesh.new()
+    cypress_trunk.top_radius = 0.12
+    cypress_trunk.bottom_radius = 0.42
+    cypress_trunk.height = 9.0
+    cypress_trunk.radial_segments = 14
+    var cypress_bark := _bark_material()
+    var trunks: Array[Transform3D] = []
+    var crowns: Array[Transform3D] = []
+    var root_mesh := CylinderMesh.new()
+    root_mesh.top_radius = 0.035
+    root_mesh.bottom_radius = 0.20
+    root_mesh.height = 3.2
+    var roots: Array[Transform3D] = []
+    var crown_mesh := SphereMesh.new()
+    crown_mesh.radius = 1.0
+    crown_mesh.height = 2.0
+    crown_mesh.radial_segments = 18
+    crown_mesh.rings = 10
+    var crown_mat := _mat(Color(0.075, 0.17, 0.105), 0.96)
+    for i in range(34):
+        var x := rng.randf_range(174.0, 228.0)
+        var z := rng.randf_range(-190.0, 190.0)
+        var ground := _height(x, z)
+        var scale_y := rng.randf_range(0.82, 1.42)
+        var yaw := rng.randf_range(0.0, TAU)
+        trunks.append(_xform(Vector3(x, ground + 4.5 * scale_y, z), Vector3(0.9, scale_y, 0.9), yaw))
+        crowns.append(_xform(Vector3(x, ground + 8.2 * scale_y, z), Vector3(1.8, 2.7 * scale_y, 1.8), yaw))
+        for root_i in range(5):
+            var angle := yaw + float(root_i) * TAU / 5.0
+            roots.append(_xform(Vector3(x + cos(angle) * 1.15, ground + 0.06, z + sin(angle) * 1.15), Vector3(0.34, 0.22, 1.8), angle))
+    _multi("MurkfenCypressTrunks", cypress_trunk, cypress_bark, trunks)
+    _multi("MurkfenCypressCrowns", crown_mesh, crown_mat, crowns)
+    _multi("MurkfenExposedRoots", root_mesh, _mat(Color(0.20, 0.15, 0.095), 1.0), roots)
+
+    var reeds := _fern_mesh()
+    var reed_transforms: Array[Transform3D] = []
+    for i in range(1450):
+        var x := rng.randf_range(166.0, 235.0)
+        var z := rng.randf_range(-198.0, 198.0)
+        var scale := rng.randf_range(0.55, 1.35)
+        reed_transforms.append(_xform(Vector3(x, _height(x, z) + 0.04, z), Vector3(scale * 0.8, scale * 1.5, scale * 0.8), rng.randf_range(0.0, TAU)))
+    _multi("MurkfenReedsAndRushes", reeds, _mat(Color(0.25, 0.31, 0.13), 0.98), reed_transforms)
+
+    var pond_specs := [
+        Vector3(190.0, 0.0, -118.0),
+        Vector3(214.0, 0.0, -34.0),
+        Vector3(184.0, 0.0, 72.0),
+        Vector3(218.0, 0.0, 146.0)
+    ]
+    for i in range(pond_specs.size()):
+        var pond := MeshInstance3D.new()
+        pond.name = "MurkfenPond_%02d" % i
+        var pond_mesh := PlaneMesh.new()
+        pond_mesh.size = Vector2(15.0 + float(i % 2) * 5.0, 20.0 + float(i % 3) * 4.0)
+        pond.mesh = pond_mesh
+        pond.position = Vector3(pond_specs[i].x, _height(pond_specs[i].x, pond_specs[i].z) + 0.12, pond_specs[i].z)
+        pond.rotation_degrees.x = -90.0
+        pond.material_override = _water_material()
+        pond.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        root.add_child(pond)
+
+    _particles(Vector3(198.0, 4.0, -25.0), 260)
+    _particles(Vector3(215.0, 3.0, 125.0), 220)
 
 func _rocks() -> void:
     var rock := SphereMesh.new()
