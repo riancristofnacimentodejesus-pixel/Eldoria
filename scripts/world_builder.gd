@@ -133,7 +133,7 @@ func _terrain() -> void:
     var terrain := MeshInstance3D.new()
     terrain.name = "SculptedValleyTerrain"
     terrain.mesh = st.commit()
-    terrain.material_override = _terrain_detail_material()
+    terrain.material_override = _ground_pbr_material("Ground037", 0.476)
     root.add_child(terrain)
 
     # Keep the visual terrain continuous, but split its static collision into
@@ -211,7 +211,8 @@ func _terrain_vertex(st: SurfaceTool, p: Vector3) -> void:
     if p.y > 17.0:
         color = color.lerp(Color(0.40, 0.43, 0.42), clampf((p.y - 17.0) / 28.0, 0.0, 0.65))
     st.set_color(color)
-    st.set_uv(Vector2(p.x * 0.045, p.z * 0.045))
+    st.set_color(Color.WHITE)
+    st.set_uv(Vector2(p.x * 0.476, p.z * 0.476))
     st.add_vertex(p)
 
 func _river() -> void:
@@ -328,6 +329,59 @@ func _add_river_water_areas() -> void:
                 body.set_in_water(false)
         )
         root.add_child(area)
+
+func _ground_pbr_material(asset_id: String, uv_scale: float) -> ShaderMaterial:
+    var material := ShaderMaterial.new()
+    var shader := Shader.new()
+    shader.code = """
+shader_type spatial;
+render_mode cull_back, diffuse_burley, specular_schlick_ggx;
+uniform sampler2D ground_color : source_color, repeat_enable, filter_linear_mipmap;
+uniform sampler2D ground_normal : hint_normal, repeat_enable, filter_linear_mipmap;
+uniform sampler2D ground_roughness : repeat_enable, filter_linear_mipmap;
+uniform sampler2D ground_ao : repeat_enable, filter_linear_mipmap;
+uniform float normal_strength = 0.72;
+uniform float ao_strength = 0.72;
+void fragment() {
+    vec2 tiled_uv = UV;
+    vec3 base_color = texture(ground_color, tiled_uv).rgb;
+    vec3 normal_sample = texture(ground_normal, tiled_uv).rgb;
+    NORMAL_MAP = normal_sample;
+    NORMAL_MAP_DEPTH = normal_strength;
+    ALBEDO = base_color;
+    ROUGHNESS = texture(ground_roughness, tiled_uv).r;
+    AO = mix(1.0, texture(ground_ao, tiled_uv).r, ao_strength);
+}
+"""
+    material.shader = shader
+    var base_path := "res://assets/textures/ground/%s" % asset_id
+    var color_tex := load(base_path + "_Color.jpg") as Texture2D
+    var normal_tex := load(base_path + "_NormalGL.jpg") as Texture2D
+    var rough_tex := load(base_path + "_Roughness.jpg") as Texture2D
+    var ao_tex := load(base_path + "_AmbientOcclusion.jpg") as Texture2D
+    if color_tex != null and normal_tex != null and rough_tex != null and ao_tex != null:
+        material.set_shader_parameter("ground_color", color_tex)
+        material.set_shader_parameter("ground_normal", normal_tex)
+        material.set_shader_parameter("ground_roughness", rough_tex)
+        material.set_shader_parameter("ground_ao", ao_tex)
+    else:
+        push_warning("PBR ground maps missing for %s; using procedural fallback." % asset_id)
+        material = _terrain_detail_material() if asset_id == "Ground037" else _swamp_fallback_material()
+    return material
+
+func _swamp_fallback_material() -> ShaderMaterial:
+    var shader := Shader.new()
+    shader.code = """
+shader_type spatial;
+render_mode cull_disabled;
+void fragment() {
+    ALBEDO = vec3(0.105, 0.15, 0.085);
+    ROUGHNESS = 0.98;
+}
+"""
+    var material := ShaderMaterial.new()
+    material.shader = shader
+    return material
 
 func _terrain_detail_material() -> ShaderMaterial:
     var shader := Shader.new()
@@ -856,15 +910,15 @@ func _swamp_biome() -> void:
             b.y = _height(b.x, b.z) + 0.045
             c.y = _height(c.x, c.z) + 0.045
             d.y = _height(d.x, d.z) + 0.045
-            st.set_uv(Vector2(a.x, a.z) * 0.055)
+            st.set_uv(Vector2(a.x, a.z) * 0.4)
             st.add_vertex(a)
-            st.set_uv(Vector2(c.x, c.z) * 0.055)
+            st.set_uv(Vector2(c.x, c.z) * 0.4)
             st.add_vertex(c)
-            st.set_uv(Vector2(b.x, b.z) * 0.055)
+            st.set_uv(Vector2(b.x, b.z) * 0.4)
             st.add_vertex(b)
             st.set_uv(Vector2(a.x, a.z) * 0.055)
             st.add_vertex(a)
-            st.set_uv(Vector2(d.x, d.z) * 0.055)
+            st.set_uv(Vector2(d.x, d.z) * 0.4)
             st.add_vertex(d)
             st.set_uv(Vector2(c.x, c.z) * 0.055)
             st.add_vertex(c)
@@ -904,7 +958,7 @@ void fragment() {
 """
     var swamp_mat := ShaderMaterial.new()
     swamp_mat.shader = swamp_shader
-    wetland.material_override = swamp_mat
+    wetland.material_override = _ground_pbr_material("Ground106", 0.4)
     wetland.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     root.add_child(wetland)
 
