@@ -84,7 +84,9 @@ def main():
             "license": "CC0 1.0",
             "format": "glTF 2.0",
             "resolution": resolution,
-            "downloaded_bytes": total_bytes,\n            "source_main_filename": main_name,\n            "godot_entrypoint": f"{slug}.gltf",
+            "downloaded_bytes": total_bytes,
+            "source_main_filename": main_name,
+            "godot_entrypoint": f"{slug}.gltf",
         }
         (destination_root / "asset_source.json").write_text(
             json.dumps(metadata, indent=2) + "\n", encoding="utf-8"
