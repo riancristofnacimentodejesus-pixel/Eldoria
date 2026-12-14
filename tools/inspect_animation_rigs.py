@@ -45,6 +45,17 @@ def main():
         joints = set(skins[0]) if skins else set()
         models[path.stem] = joints
         print(f"MODEL {path.name}: meshes={len(doc.get('meshes', []))}, skins={len(skins)}, joints={len(joints)}, clips={len(clips)}")
+        accessors = doc.get("accessors", [])
+        for node_index, node in enumerate(doc.get("nodes", [])):
+            if "mesh" not in node:
+                continue
+            mesh_index = node["mesh"]
+            print(f"  MESH_NODE[{node_index}] name={node.get('name', '<unnamed>')} mesh={mesh_index} skin={node.get('skin', 'none')} translation={node.get('translation', [0, 0, 0])}")
+            for primitive_index, primitive in enumerate(doc.get("meshes", [])[mesh_index].get("primitives", [])):
+                position_accessor = primitive.get("attributes", {}).get("POSITION")
+                if position_accessor is not None and position_accessor < len(accessors):
+                    accessor = accessors[position_accessor]
+                    print(f"    PRIMITIVE[{primitive_index}] vertices={accessor.get('count', 0)} bounds_min={accessor.get('min', 'unknown')} bounds_max={accessor.get('max', 'unknown')}")
         if skins:
             print("  JOINTS:", ", ".join(skins[0]))
         else:
