@@ -227,7 +227,7 @@ func _create_inventory_panel() -> void:
     for slot_index in range(30):
         var slot := Button.new()
         slot.custom_minimum_size = Vector2(76.0, 42.0)
-        slot.text = "%02d\\nVazio" % (slot_index + 1)
+        slot.text = "%02d\nVazio" % (slot_index + 1)
         slot.add_theme_font_size_override("font_size", 10)
         slot.focus_mode = Control.FOCUS_NONE
         slot.pressed.connect(_select_inventory_slot.bind(slot_index))
@@ -313,24 +313,33 @@ func show_defeat() -> void:
  
 func _select_inventory_slot(index: int) -> void:
     selected_inventory_slot = index
-    if inventory_action_button != null:
-        inventory_action_button.disabled = false
+    if inventory_action_button == null:
+        return
+    var has_item := false
+    if index >= 0 and index < inventory_slots.size():
+        var lines := inventory_slots[index].text.split("\n")
+        has_item = lines.size() > 1 and lines[1] != "Vazio"
+    inventory_action_button.disabled = not has_item
 
 func refresh_inventory(slot_data: Array, item_database: Dictionary, total_weight: float) -> void:
     for index in range(inventory_slots.size()):
         var button := inventory_slots[index]
         if index >= slot_data.size():
-            button.text = "%02d\\nVazio" % (index + 1)
+            button.text = "%02d\nVazio" % (index + 1)
             continue
         var entry: Dictionary = slot_data[index]
         var item_id := str(entry.get("item_id", ""))
         var amount := int(entry.get("amount", 0))
         if item_id.is_empty() or amount <= 0:
-            button.text = "%02d\\nVazio" % (index + 1)
+            button.text = "%02d\nVazio" % (index + 1)
         else:
             var definition: Dictionary = item_database.get(item_id, {})
-            button.text = "%s\\nx%d" % [str(definition.get("name", item_id)), amount]
+            button.text = "%s\nx%d" % [str(definition.get("name", item_id)), amount]
     var subtitle := inventory_panel.get_child(0).get_child(1) as Label
     if subtitle != null:
         subtitle.text = "Peso carregado: %.1f kg | Toque em um item e use/equipe" % total_weight
-    inventory_action_button.disabled = selected_inventory_slot < 0 or selected_inventory_slot >= slot_data.size()
+    if selected_inventory_slot < 0 or selected_inventory_slot >= slot_data.size():
+        inventory_action_button.disabled = true
+    else:
+        var selected_entry: Dictionary = slot_data[selected_inventory_slot]
+        inventory_action_button.disabled = str(selected_entry.get("item_id", "")).is_empty() or int(selected_entry.get("amount", 0)) <= 0
