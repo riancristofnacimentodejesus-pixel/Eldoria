@@ -123,7 +123,11 @@ func load_inventory() -> void:
         _ensure_capacity()
         return
     capacity = clampi(int(file.get_value("inventory", "capacity", DEFAULT_CAPACITY)), DEFAULT_CAPACITY, 120)
-    slots = file.get_value("inventory", "slots", [])
+    slots.clear()
+    var saved_slots: Array = file.get_value("inventory", "slots", [])
+    for saved_slot in saved_slots:
+        if saved_slot is Dictionary:
+            slots.append({"item_id": str(saved_slot.get("item_id", "")), "amount": maxi(0, int(saved_slot.get("amount", 0)))})
     equipment = file.get_value("inventory", "equipment", {})
     _ensure_capacity()
     for slot_name in EQUIPMENT_SLOTS:
