@@ -939,6 +939,21 @@ void fragment() {
             var angle := yaw + float(root_i) * TAU / 5.0
             roots.append(_xform(Vector3(x + cos(angle) * 1.15, ground + 0.06, z + sin(angle) * 1.15), Vector3(0.34, 0.22, 1.8), angle))
     _multi("MurkfenCypressTrunks", cypress_trunk, cypress_bark, trunks)
+    for i in range(trunks.size()):
+        var trunk_transform: Transform3D = trunks[i]
+        var trunk_body := StaticBody3D.new()
+        trunk_body.name = "MurkfenCypressCollision_%03d" % i
+        trunk_body.position = trunk_transform.origin
+        trunk_body.collision_layer = 1
+        trunk_body.collision_mask = 1
+        var trunk_scale: float = trunk_transform.basis.get_scale().y
+        var trunk_shape := CylinderShape3D.new()
+        trunk_shape.radius = 0.38 * trunk_scale
+        trunk_shape.height = 9.0 * trunk_scale
+        var trunk_collision := CollisionShape3D.new()
+        trunk_collision.shape = trunk_shape
+        trunk_body.add_child(trunk_collision)
+        root.add_child(trunk_body)
     _multi("MurkfenCypressCrowns", crown_mesh, crown_mat, crowns)
     _multi("MurkfenExposedRoots", root_mesh, _mat(Color(0.20, 0.15, 0.095), 1.0), roots)
 
