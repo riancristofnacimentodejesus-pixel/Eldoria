@@ -41,8 +41,26 @@ try {
     const modelInput = page.locator('input[type="file"][accept*=".glb"]').first();
     if (await modelInput.count()) {
       await modelInput.setInputFiles("/tmp/eldoria-models/male.glb");
-      await page.waitForTimeout(12000);
+      await page.waitForTimeout(8000);
       await inspect("AFTER_MALE_UPLOAD");
+      const loadButton = page.getByRole("button", { name: "Load", exact: true });
+      if (await loadButton.count() && await loadButton.isEnabled()) {
+        await loadButton.click();
+        await page.waitForTimeout(7000);
+        await inspect("AFTER_LOAD_SKELETON");
+      }
+      const analyzeButton = page.getByRole("button", { name: "Analyze Import", exact: true });
+      if (await analyzeButton.count() && await analyzeButton.isEnabled()) {
+        await analyzeButton.click();
+        await page.waitForTimeout(7000);
+        await inspect("AFTER_ANALYZE_IMPORT");
+      }
+      const editButton = page.getByRole("button", { name: /Edit Skeleton/ });
+      if (await editButton.count() && await editButton.isEnabled()) {
+        await editButton.click();
+        await page.waitForTimeout(7000);
+        await inspect("EDIT_SKELETON_SCREEN");
+      }
     } else {
       console.log("UPLOAD_INPUT_NOT_FOUND");
     }
