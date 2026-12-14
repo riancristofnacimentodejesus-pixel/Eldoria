@@ -22,6 +22,7 @@ var player_bar: ProgressBar
 var boss_bar: ProgressBar
 var player_value_label: Label
 var boss_value_label: Label
+var quest_status_label: Label
 
 func _ready() -> void:
     set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -101,6 +102,15 @@ func _create_hud() -> void:
     player_value_label.add_theme_font_size_override("font_size", 11)
     player_value_label.add_theme_color_override("font_color", Color(0.91, 0.84, 0.65))
     add_child(player_value_label)
+
+    quest_status_label = Label.new()
+    quest_status_label.text = "MISSÕES  Sinais na margem: 0/3"
+    quest_status_label.position = Vector2(22.0, 98.0)
+    quest_status_label.size = Vector2(310.0, 34.0)
+    quest_status_label.add_theme_font_size_override("font_size", 10)
+    quest_status_label.add_theme_color_override("font_color", Color(0.83, 0.84, 0.72))
+    quest_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    add_child(quest_status_label)
 
     player_bar = ProgressBar.new()
     player_bar.position = Vector2(22.0, 84.0)
@@ -343,3 +353,7 @@ func refresh_inventory(slot_data: Array, item_database: Dictionary, total_weight
     else:
         var selected_entry: Dictionary = slot_data[selected_inventory_slot]
         inventory_action_button.disabled = str(selected_entry.get("item_id", "")).is_empty() or int(selected_entry.get("amount", 0)) <= 0
+
+func set_quest_status(value: String) -> void:
+    if quest_status_label != null:
+        quest_status_label.text = "MISSÕES  " + value
