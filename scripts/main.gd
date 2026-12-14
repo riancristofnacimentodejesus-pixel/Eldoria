@@ -194,8 +194,18 @@ func _on_model_failed(key: String, message: String) -> void:
         hud.set_status("Falha ao carregar %s. Verifique a conexão." % key)
 
 func _spawn_magic(origin: Vector3, direction: Vector3) -> void:
+    if skills == null:
+        return
+    var skill_data := skills.use_skill("arcane_bolt")
+    if skill_data.is_empty():
+        if hud != null:
+            hud.set_status("Projétil Arcano em recarga.")
+        return
     var projectile = MagicProjectile.new()
     projectile.direction = direction.normalized()
+    projectile.damage = float(skill_data.get("damage", 18.0))
+    if progression != null:
+        projectile.damage += progression.get_attack_power()
     add_child(projectile)
     projectile.global_position = origin
 
