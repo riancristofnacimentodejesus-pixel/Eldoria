@@ -136,7 +136,7 @@ jobs:
             find "/tmp/${asset}-maps" -type f -name "${asset}_2K-JPG_Roughness.jpg" -exec cp {} "assets/textures/ground/${asset}_Roughness.jpg" \;
             find "/tmp/${asset}-maps" -type f -name "${asset}_2K-JPG_AmbientOcclusion.jpg" -exec cp {} "assets/textures/ground/${asset}_AmbientOcclusion.jpg" \;
             for map in Color NormalGL Roughness AmbientOcclusion; do
-              test -s "assets/textures/ground/${asset}_\${map}.jpg"
+              test -s "assets/textures/ground/${asset}_${map}.jpg"
             done
             echo "Verified ${asset} 2K PBR maps"
           done
