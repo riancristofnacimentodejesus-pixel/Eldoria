@@ -128,17 +128,17 @@ jobs:
           set -euxo pipefail
           mkdir -p assets/textures/ground
           for asset in Ground037 Ground106; do
-            curl -fL --retry 3 --retry-delay 2 "https://ambientcg.com/get?file=\${asset}_2K-JPG.zip" -o "/tmp/\${asset}_2K-JPG.zip"
-            mkdir -p "/tmp/\${asset}-maps"
-            unzip -q -o "/tmp/\${asset}_2K-JPG.zip" -d "/tmp/\${asset}-maps"
-            find "/tmp/\${asset}-maps" -type f -name "\${asset}_2K-JPG_Color.jpg" -exec cp {} "assets/textures/ground/\${asset}_Color.jpg" \;
-            find "/tmp/\${asset}-maps" -type f -name "\${asset}_2K-JPG_NormalGL.jpg" -exec cp {} "assets/textures/ground/\${asset}_NormalGL.jpg" \;
-            find "/tmp/\${asset}-maps" -type f -name "\${asset}_2K-JPG_Roughness.jpg" -exec cp {} "assets/textures/ground/\${asset}_Roughness.jpg" \;
-            find "/tmp/\${asset}-maps" -type f -name "\${asset}_2K-JPG_AmbientOcclusion.jpg" -exec cp {} "assets/textures/ground/\${asset}_AmbientOcclusion.jpg" \;
+            curl -fL --retry 3 --retry-delay 2 "https://ambientcg.com/get?file=${asset}_2K-JPG.zip" -o "/tmp/${asset}_2K-JPG.zip"
+            mkdir -p "/tmp/${asset}-maps"
+            unzip -q -o "/tmp/${asset}_2K-JPG.zip" -d "/tmp/${asset}-maps"
+            find "/tmp/${asset}-maps" -type f -name "${asset}_2K-JPG_Color.jpg" -exec cp {} "assets/textures/ground/${asset}_Color.jpg" \;
+            find "/tmp/${asset}-maps" -type f -name "${asset}_2K-JPG_NormalGL.jpg" -exec cp {} "assets/textures/ground/${asset}_NormalGL.jpg" \;
+            find "/tmp/${asset}-maps" -type f -name "${asset}_2K-JPG_Roughness.jpg" -exec cp {} "assets/textures/ground/${asset}_Roughness.jpg" \;
+            find "/tmp/${asset}-maps" -type f -name "${asset}_2K-JPG_AmbientOcclusion.jpg" -exec cp {} "assets/textures/ground/${asset}_AmbientOcclusion.jpg" \;
             for map in Color NormalGL Roughness AmbientOcclusion; do
-              test -s "assets/textures/ground/\${asset}_\${map}.jpg"
+              test -s "assets/textures/ground/${asset}_\${map}.jpg"
             done
-            echo "Verified \${asset} 2K PBR maps"
+            echo "Verified ${asset} 2K PBR maps"
           done
 
       - name: Download CC0 humanoid animation library and inspect rig compatibility
