@@ -158,6 +158,10 @@ func _create_buttons() -> void:
 
     var inventory_button := _make_button("INVENTÁRIO", -142.0, 58.0, 120.0, 42.0)
     inventory_button.name = "InventoryButton"
+    inventory_button.anchor_top = 0.0
+    inventory_button.anchor_bottom = 0.0
+    inventory_button.offset_top = 108.0
+    inventory_button.offset_bottom = 150.0
     inventory_button.tooltip_text = "Abrir ou fechar inventário"
     inventory_button.pressed.connect(_toggle_inventory)
     _create_inventory_panel()
