@@ -2,6 +2,11 @@ name: Eldoria Character Rigging Probe
 
 on:
   workflow_dispatch:
+  push:
+    branches: [ visual-foundation ]
+    paths:
+      - 'tools/probe_mesh2motion.mjs'
+      - '.github/workflows/rigging-probe.yml'
 
 permissions:
   contents: read
