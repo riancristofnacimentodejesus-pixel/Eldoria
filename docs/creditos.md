@@ -1,22 +1,51 @@
-# Créditos e licenças — Eldoria
+# Créditos e licenças — Eldoria (assets visuais v2)
 
-## Protótipo Base Nova (branch `prototipo/base-nova`)
+Atualizado em 2026-12-15. Os binários não ficam no repositório: o workflow de build baixa cada asset da URL direta abaixo para `assets/visual/` (ver `manifest-visual-v2.json`). Crédito não é exigido pelas licenças CC0 nem pela do Paladin, mas mantemos este registro por transparência.
 
-O protótipo foi escrito para o Eldoria seguindo o padrão de controladores
-terceira pessoa de Godot 4 com licença MIT. Nenhum arquivo de terceiros foi
-copiado nesta etapa; as referências abaixo são a base de estudo e as próximas
-integrações planejadas, sempre com a licença registrada aqui antes de entrar.
+| Arquivo | Fonte | URL direta | Licença | Uso no Eldoria |
+|---|---|---|---|---|
+| `tree_a.glb` | Quaternius Stylized Nature MegaKit via Poly Pizza | https://static.poly.pizza/2c5938cb-4005-4958-829b-e191be39b3b9.glb | CC0 | Árvore do vale (variante A, MultiMesh) |
+| `tree_b.glb` | Quaternius Stylized Nature MegaKit via Poly Pizza | https://static.poly.pizza/856b5db4-21c1-406b-a800-d96843d1ec69.glb | CC0 | Árvore do vale (variante B) |
+| `tree_c.glb` | Quaternius Stylized Nature MegaKit via Poly Pizza | https://static.poly.pizza/7bf2aa94-cc44-40d9-a93c-9489eb09e008.glb | CC0 | Árvore do vale (variante C) |
+| `pine.glb` | Quaternius Stylized Nature MegaKit via Poly Pizza | https://static.poly.pizza/3fc02c15-0e5e-4757-a553-2d065e3d0f44.glb | CC0 | Pinheiro (encostas/floresta) |
+| `twisted_tree.glb` | Quaternius Stylized Nature MegaKit via Poly Pizza | https://static.poly.pizza/229336e6-4632-4bc7-af2e-ec1f3c8245f7.glb | CC0 | Árvore especial/torta (ponto de referência) |
+| `bush.glb` | Quaternius Stylized Nature MegaKit via Poly Pizza | https://static.poly.pizza/5d3066f4-58ac-46d4-899c-39d9e566e9df.glb | CC0 | Arbusto de preenchimento |
+| `fern.glb` | Quaternius Stylized Nature MegaKit via Poly Pizza | https://static.poly.pizza/f94d836f-4eb4-4db0-aa53-3ecdddffa527.glb | CC0 | Samambaia de sub-bosque |
+| `rock.glb` | Quaternius Stylized Nature MegaKit via Poly Pizza (Rock Medium) | https://static.poly.pizza/aaf0aaa7-c244-430a-908b-2ac57567d81c.glb | CC0 | Pedra média espalhada |
+| `grass.glb` | Quaternius Stylized Nature MegaKit via Poly Pizza | https://static.poly.pizza/0a84d74b-eb09-4794-ad58-dd10eed6b11e.glb | CC0 | Touceira de grama (MultiMesh) |
+| `paladin.glb` | 1DesignTool — Paladin (https://1designtool.com/3d/models/paladin) | https://assets.stoicsoft.com/1designtool/3d/models/paladin/a717b1868f/model.glb | 1DesignTool 3D library license: uso pessoal e comercial, modificação permitida, sem crédito obrigatório; proibido revender/redistribuir o arquivo isolado ou em pack de modelos | Personagem/NPC paladino (rig Mixamo 25 ossos, sem clipes; 10.566 tris) |
+| `column.glb` | KayKit Dungeon Remastered 1.0 (Kay Lousberg) — extrair do zip: KayKit-Dungeon-Remastered-1.0-main/addons/kaykit_dungeon_remastered/Assets/gltf/column.gltf.glb | https://codeload.github.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0/zip/refs/heads/main | CC0 (LICENSE.txt dentro do zip; crédito a Kay Lousberg opcional) | Ruínas/props: Coluna de ruína/templo |
+| `wall_arched.glb` | KayKit Dungeon Remastered 1.0 (Kay Lousberg) — extrair do zip: KayKit-Dungeon-Remastered-1.0-main/addons/kaykit_dungeon_remastered/Assets/gltf/wall_arched.gltf.glb | https://codeload.github.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0/zip/refs/heads/main | CC0 (LICENSE.txt dentro do zip; crédito a Kay Lousberg opcional) | Ruínas/props: Parede com arco (ruína) |
+| `wall_broken.glb` | KayKit Dungeon Remastered 1.0 (Kay Lousberg) — extrair do zip: KayKit-Dungeon-Remastered-1.0-main/addons/kaykit_dungeon_remastered/Assets/gltf/wall_broken.gltf.glb | https://codeload.github.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0/zip/refs/heads/main | CC0 (LICENSE.txt dentro do zip; crédito a Kay Lousberg opcional) | Ruínas/props: Parede quebrada (ruína) |
+| `wall_cracked.glb` | KayKit Dungeon Remastered 1.0 (Kay Lousberg) — extrair do zip: KayKit-Dungeon-Remastered-1.0-main/addons/kaykit_dungeon_remastered/Assets/gltf/wall_cracked.gltf.glb | https://codeload.github.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0/zip/refs/heads/main | CC0 (LICENSE.txt dentro do zip; crédito a Kay Lousberg opcional) | Ruínas/props: Parede rachada (ruína) |
+| `stairs_wide.glb` | KayKit Dungeon Remastered 1.0 (Kay Lousberg) — extrair do zip: KayKit-Dungeon-Remastered-1.0-main/addons/kaykit_dungeon_remastered/Assets/gltf/stairs_wide.gltf.glb | https://codeload.github.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0/zip/refs/heads/main | CC0 (LICENSE.txt dentro do zip; crédito a Kay Lousberg opcional) | Ruínas/props: Escadaria larga |
+| `floor_tile_large_rocks.glb` | KayKit Dungeon Remastered 1.0 (Kay Lousberg) — extrair do zip: KayKit-Dungeon-Remastered-1.0-main/addons/kaykit_dungeon_remastered/Assets/gltf/floor_tile_large_rocks.gltf.glb | https://codeload.github.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0/zip/refs/heads/main | CC0 (LICENSE.txt dentro do zip; crédito a Kay Lousberg opcional) | Ruínas/props: Piso de pedra com rochas |
+| `barrel_large.glb` | KayKit Dungeon Remastered 1.0 (Kay Lousberg) — extrair do zip: KayKit-Dungeon-Remastered-1.0-main/addons/kaykit_dungeon_remastered/Assets/gltf/barrel_large.gltf.glb | https://codeload.github.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0/zip/refs/heads/main | CC0 (LICENSE.txt dentro do zip; crédito a Kay Lousberg opcional) | Ruínas/props: Barril grande (prop) |
+| `chest.glb` | KayKit Dungeon Remastered 1.0 (Kay Lousberg) — extrair do zip: KayKit-Dungeon-Remastered-1.0-main/addons/kaykit_dungeon_remastered/Assets/gltf/chest.glb | https://codeload.github.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0/zip/refs/heads/main | CC0 (LICENSE.txt dentro do zip; crédito a Kay Lousberg opcional) | Ruínas/props: Baú (prop/loot) |
+| `torch_lit.glb` | KayKit Dungeon Remastered 1.0 (Kay Lousberg) — extrair do zip: KayKit-Dungeon-Remastered-1.0-main/addons/kaykit_dungeon_remastered/Assets/gltf/torch_lit.gltf.glb | https://codeload.github.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0/zip/refs/heads/main | CC0 (LICENSE.txt dentro do zip; crédito a Kay Lousberg opcional) | Ruínas/props: Tocha acesa (prop) |
+| `grass_diff.jpg` | Poly Haven — aerial_grass_rock 1K (diff) | https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/aerial_grass_rock/aerial_grass_rock_diff_1k.jpg | CC0 (https://polyhaven.com/license) | Chão de grama do vale — mapa diff |
+| `grass_nor.jpg` | Poly Haven — aerial_grass_rock 1K (nor_gl) | https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/aerial_grass_rock/aerial_grass_rock_nor_gl_1k.jpg | CC0 (https://polyhaven.com/license) | Chão de grama do vale — mapa nor_gl |
+| `grass_rough.jpg` | Poly Haven — aerial_grass_rock 1K (rough) | https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/aerial_grass_rock/aerial_grass_rock_rough_1k.jpg | CC0 (https://polyhaven.com/license) | Chão de grama do vale — mapa rough |
+| `cobble_diff.jpg` | Poly Haven — grassy_cobblestone 1K (diff) | https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/grassy_cobblestone/grassy_cobblestone_diff_1k.jpg | CC0 (https://polyhaven.com/license) | Caminho de pedra com grama — mapa diff |
+| `cobble_nor.jpg` | Poly Haven — grassy_cobblestone 1K (nor_gl) | https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/grassy_cobblestone/grassy_cobblestone_nor_gl_1k.jpg | CC0 (https://polyhaven.com/license) | Caminho de pedra com grama — mapa nor_gl |
+| `leafy_grass_diff.jpg` | Poly Haven — leafy_grass 1K (diff) | https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/leafy_grass/leafy_grass_diff_1k.jpg | CC0 (https://polyhaven.com/license) | Grama folhosa — mapa diff |
+| `leafy_grass_nor_gl.jpg` | Poly Haven — leafy_grass 1K (nor_gl) | https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/leafy_grass/leafy_grass_nor_gl_1k.jpg | CC0 (https://polyhaven.com/license) | Grama folhosa — mapa nor_gl |
+| `leafy_grass_rough.jpg` | Poly Haven — leafy_grass 1K (rough) | https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/leafy_grass/leafy_grass_rough_1k.jpg | CC0 (https://polyhaven.com/license) | Grama folhosa — mapa rough |
+| `cliff_side_diff.jpg` | Poly Haven — cliff_side 1K (diff) | https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/cliff_side/cliff_side_diff_1k.jpg | CC0 (https://polyhaven.com/license) | Parede de penhasco — mapa diff |
+| `cliff_side_nor_gl.jpg` | Poly Haven — cliff_side 1K (nor_gl) | https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/cliff_side/cliff_side_nor_gl_1k.jpg | CC0 (https://polyhaven.com/license) | Parede de penhasco — mapa nor_gl |
+| `cliff_side_rough.jpg` | Poly Haven — cliff_side 1K (rough) | https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/cliff_side/cliff_side_rough_1k.jpg | CC0 (https://polyhaven.com/license) | Parede de penhasco — mapa rough |
+| `rock_face_03_diff.jpg` | Poly Haven — rock_face_03 1K (diff) | https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rock_face_03/rock_face_03_diff_1k.jpg | CC0 (https://polyhaven.com/license) | Face de rocha — mapa diff |
+| `rock_face_03_nor_gl.jpg` | Poly Haven — rock_face_03 1K (nor_gl) | https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rock_face_03/rock_face_03_nor_gl_1k.jpg | CC0 (https://polyhaven.com/license) | Face de rocha — mapa nor_gl |
+| `rock_face_03_rough.jpg` | Poly Haven — rock_face_03 1K (rough) | https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rock_face_03/rock_face_03_rough_1k.jpg | CC0 (https://polyhaven.com/license) | Face de rocha — mapa rough |
+| `forest_ground_04_diff.jpg` | Poly Haven — forest_ground_04 1K (diff) | https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/forest_ground_04/forest_ground_04_diff_1k.jpg | CC0 (https://polyhaven.com/license) | Chão de floresta — mapa diff |
+| `forest_ground_04_nor_gl.jpg` | Poly Haven — forest_ground_04 1K (nor_gl) | https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/forest_ground_04/forest_ground_04_nor_gl_1k.jpg | CC0 (https://polyhaven.com/license) | Chão de floresta — mapa nor_gl |
+| `forest_ground_04_rough.jpg` | Poly Haven — forest_ground_04 1K (rough) | https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/forest_ground_04/forest_ground_04_rough_1k.jpg | CC0 (https://polyhaven.com/license) | Chão de floresta — mapa rough |
 
-| Peça | Fonte | Licença | Uso |
-|---|---|---|---|
-| Personagem 3ª pessoa + touch (referência) | selgesel/godot4-third-person-controller (GitHub) | MIT | Padrão de joystick/câmera do protótipo |
-| Terreno (próxima etapa) | TokisanGames/Terrain3D (GitHub) | MIT | Mapa editável com LOD, se validar no build Android |
-| Combate (código, próxima etapa) | gdquest-demos/godot-4-3d-third-person-controller | Código MIT; arte CC-BY-NC-SA **não usada** | Só código, arte sempre trocada |
-| Natureza/modelos (próxima etapa) | Quaternius, KayKit, Kenney, Poly Haven, ambientCG | CC0 | Árvores, props, construções, texturas PBR |
+## Notas
 
-Regras do projeto:
-- Só entra asset com licença livre para uso comercial (CC0/MIT/Apache) ou
-  licença comercial gratuita comprovada, registrada nesta tabela.
-- Arte não-comercial (NC) nunca entra, mesmo em protótipo.
-- Inspiração em jogos/animes de MMO é só de atmosfera e sistemas; nenhum
-  personagem, modelo ou marca de terceiros é copiado.
+- **Quaternius Stylized Nature MegaKit** (via Poly Pizza, bundle https://poly.pizza/bundle/Stylized-Nature-MegaKit-T34GZFA0fm): CC0 — uso pessoal, educacional e comercial livre. Os GLBs de árvore têm ~2,4 MB por textura embutida; no import do Godot, limitar textura a 512 px.
+- **KayKit Dungeon Remastered 1.0** (Kay Lousberg, www.kaylousberg.com): CC0 conforme `LICENSE.txt` dentro do zip oficial; crédito opcional. Só os 9 GLBs listados são extraídos do zip.
+- **Poly Haven** (texturas 1K: aerial_grass_rock, grassy_cobblestone, leafy_grass, cliff_side, rock_face_03, forest_ground_04): CC0 — https://polyhaven.com/license. Usamos diffuse + normal (GL) + roughness; grassy_cobblestone só diffuse + normal.
+- **Paladin (1DesignTool)**: confirmado na página https://1designtool.com/3d/models/paladin em 2026-12-15 — "free for commercial use, no attribution required"; a licença da biblioteca permite uso pessoal/comercial e modificação, sem crédito, mas proíbe revender/redistribuir o arquivo isolado ou dentro de pack de modelos. Rig Mixamo (25 ossos), sem clipes de animação incluídos.
+- **`male.glb` (CDN Mint)**: licença **não confirmada** — não incluído neste pacote nem no manifesto. Não usar/distribuir até confirmar a licença na fonte; o workflow atual já baixa male/female/dragon da CDN Mint (passo existente, fora do escopo v2).
+- Verificação: cada GLB baixado foi conferido pelo magic `glTF` e tamanho; os SHA-256 esperados estão no manifesto.
