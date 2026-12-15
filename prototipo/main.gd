@@ -7,7 +7,7 @@ extends Node3D
 
 const WORLD_SIZE := 260.0
 const GRID := 96
-const SPAWN := Vector3(0.0, 0.0, 62.0)
+const SPAWN := Vector3(16.0, 0.0, 82.0)
 
 var player: CharacterBody3D
 var cam_yaw := 0.0
@@ -28,6 +28,11 @@ var jump_queued := false
 var joy_base: ColorRect
 var joy_knob: ColorRect
 var vel_y := 0.0
+var hero_visual: Node3D
+var hero_anim: AnimationPlayer
+var hero_loading := false
+var hero_loaded := false
+var move_speed_now := 0.0
 
 func height_at(x: float, z: float) -> float:
 	var h := 2.0
@@ -36,11 +41,18 @@ func height_at(x: float, z: float) -> float:
 	# Montanhas nas bordas
 	var edge := maxf(absf(x), absf(z)) / (WORLD_SIZE * 0.5)
 	h += pow(maxf(edge - 0.62, 0.0), 2.0) * 90.0
-	# Lago ao norte (z negativo)
-	var lake_d := Vector2(x + 28.0, z + 62.0).length()
-	h = lerpf(-1.6, h, clampf((lake_d - 16.0) / 22.0, 0.0, 1.0))
+	# Rio serpenteando pelo vale (como a foto-conceito)
+	var river_x := 16.0 * sin(z * 0.045)
+	var river_d := absf(x - river_x)
+	h = lerpf(-0.7, h, clampf((river_d - 3.2) / 7.0, 0.0, 1.0))
+	# Lago a leste
+	var lake_d := Vector2(x - 62.0, z + 18.0).length()
+	h = lerpf(-1.4, h, clampf((lake_d - 15.0) / 20.0, 0.0, 1.0))
+	# Oceano ao sul: terreno desce para a praia
+	if z > 92.0:
+		h = lerpf(h, -2.2, clampf((z - 92.0) / 26.0, 0.0, 1.0))
 	# Clareira plana do spawn e caminho até as ruínas
-	var flat_d := Vector2(x, z - 30.0).length()
+	var flat_d := Vector2(x - 16.0, z - 74.0).length()
 	h = lerpf(2.0, h, clampf((flat_d - 14.0) / 30.0, 0.0, 1.0))
 	return h
 
@@ -107,7 +119,7 @@ func _build_terrain() -> void:
 			else:
 				c = Color(0.85, 0.87, 0.9)
 			# Caminho de terra do spawn às ruínas (x perto de 0)
-			if absf(x) < 2.6 and z > -34.0 and z < 66.0 and h > 0.5:
+			if absf(x - (16.0 * sin(z * 0.045) + 9.0)) < 2.4 and z > -95.0 and z < 92.0 and h > 0.5:
 				c = Color(0.62, 0.5, 0.36)
 			colors.append(c)
 	for iz in GRID:
@@ -154,18 +166,50 @@ func _build_terrain() -> void:
 	add_child(body)
 
 func _build_water() -> void:
-	var mi := MeshInstance3D.new()
-	var plane := PlaneMesh.new()
-	plane.size = Vector2(90.0, 90.0)
-	mi.mesh = plane
-	mi.position = Vector3(-28.0, 0.15, -62.0)
-	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(0.15, 0.45, 0.85, 0.78)
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.roughness = 0.15
-	m.metallic = 0.1
-	mi.material_override = m
-	add_child(mi)
+	var wm := StandardMaterial3D.new()
+	wm.albedo_color = Color(0.12, 0.42, 0.88, 0.82)
+	wm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	wm.roughness = 0.12
+	wm.metallic = 0.15
+	# Fita do rio serpenteando
+	var verts := PackedVector3Array()
+	var idx := PackedInt32Array()
+	var steps := 90
+	for i in steps + 1:
+		var z := lerpf(-128.0, 118.0, float(i) / steps)
+		var cx := 16.0 * sin(z * 0.045)
+		var y := 0.05 if z < 100.0 else -0.35
+		verts.append(Vector3(cx - 3.4, y, z))
+		verts.append(Vector3(cx + 3.4, y, z))
+		if i < steps:
+			var a := i * 2
+			idx.append_array([a, a + 2, a + 1, a + 1, a + 2, a + 3])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_INDEX] = idx
+	var river := ArrayMesh.new()
+	river.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var rmi := MeshInstance3D.new()
+	rmi.mesh = river
+	rmi.material_override = wm
+	add_child(rmi)
+	# Lago a leste
+	var lake := MeshInstance3D.new()
+	var lp := PlaneMesh.new()
+	lp.size = Vector2(52.0, 44.0)
+	lake.mesh = lp
+	lake.position = Vector3(62.0, 0.0, -18.0)
+	lake.material_override = wm
+	add_child(lake)
+	# Oceano ao sul
+	var ocean := MeshInstance3D.new()
+	var op := PlaneMesh.new()
+	op.size = Vector2(700.0, 320.0)
+	ocean.mesh = op
+	ocean.position = Vector3(0.0, -0.45, 245.0)
+	ocean.material_override = wm
+	add_child(ocean)
 
 func _scatter(count: int, min_h: float, seed_value: int) -> Array[Transform3D]:
 	var rng := RandomNumberGenerator.new()
@@ -179,9 +223,9 @@ func _scatter(count: int, min_h: float, seed_value: int) -> Array[Transform3D]:
 		var h := height_at(x, z)
 		if h < min_h or h > 9.0:
 			continue
-		if absf(x) < 5.0 and z > -40.0 and z < 70.0:
+		if absf(x - (16.0 * sin(z * 0.045) + 9.0)) < 4.5 or absf(x - 16.0 * sin(z * 0.045)) < 6.0:
 			continue # fora do caminho
-		if Vector2(x, z - 62.0).length() < 9.0:
+		if Vector2(x - 16.0, z - 82.0).length() < 9.0 or z > 96.0:
 			continue # fora do spawn
 		var s := rng.randf_range(0.8, 1.5)
 		var basis := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * rng.randf_range(0.9, 1.25), s))
@@ -202,7 +246,7 @@ func _multimesh(mesh: Mesh, material: Material, transforms: Array[Transform3D]) 
 	add_child(mmi)
 
 func _build_vegetation() -> void:
-	var trees := _scatter(220, 0.6, 12345)
+	var trees := _scatter(460, 0.6, 12345)
 	# Troncos
 	var trunk := CylinderMesh.new()
 	trunk.top_radius = 0.22
@@ -266,7 +310,7 @@ func _box(pos: Vector3, size: Vector3, color: Color, rot_y := 0.0) -> void:
 	add_child(body)
 
 func _build_ruins() -> void:
-	var base := Vector3(0.0, height_at(0.0, -30.0), -30.0)
+	var base := Vector3(-42.0, height_at(-42.0, -6.0), -6.0)
 	var stone := Color(0.72, 0.7, 0.66)
 	_box(base + Vector3(0, 0.3, 0), Vector3(16, 0.6, 12), stone)
 	for i in 6:
@@ -290,8 +334,17 @@ func _build_ruins() -> void:
 	crystal.material_override = cm
 	crystal.name = "Crystal"
 	add_child(crystal)
-	# Ponte simples sobre a margem do lago
-	_box(Vector3(-14, 1.0, -48), Vector3(10, 0.4, 3), Color(0.5, 0.38, 0.24))
+	# Ponte de pedra arqueada sobre o rio (z=20, rio em x≈12)
+	var bx := 16.0 * sin(20.0 * 0.045)
+	for i in 9:
+		var t := float(i) / 8.0
+		var px := bx + lerpf(-9.0, 9.0, t)
+		var py := 1.1 + sin(t * PI) * 1.7
+		_box(Vector3(px, py, 20.0), Vector3(2.4, 0.55, 4.6), stone)
+	_box(Vector3(bx - 4.5, 0.7, 20.0), Vector3(1.4, 2.6, 4.2), stone)
+	_box(Vector3(bx + 4.5, 0.7, 20.0), Vector3(1.4, 2.6, 4.2), stone)
+	_box(Vector3(bx, 3.15, 17.9), Vector3(18.5, 0.5, 0.45), stone)
+	_box(Vector3(bx, 3.15, 22.1), Vector3(18.5, 0.5, 0.45), stone)
 
 func _build_player() -> void:
 	player = CharacterBody3D.new()
@@ -313,6 +366,7 @@ func _build_player() -> void:
 	body_mi.mesh = body_mesh
 	body_mi.position.y = 0.85
 	body_mi.material_override = mat(Color(0.16, 0.32, 0.62), 0.7)
+	body_mi.name = "FallbackBody"
 	player.add_child(body_mi)
 	var head := MeshInstance3D.new()
 	var head_mesh := SphereMesh.new()
@@ -321,6 +375,7 @@ func _build_player() -> void:
 	head.mesh = head_mesh
 	head.position.y = 1.78
 	head.material_override = mat(Color(0.92, 0.72, 0.58), 0.6)
+	head.name = "FallbackHead"
 	player.add_child(head)
 	var hair := MeshInstance3D.new()
 	var hair_mesh := SphereMesh.new()
@@ -329,6 +384,7 @@ func _build_player() -> void:
 	hair.mesh = hair_mesh
 	hair.position = Vector3(0, 1.9, 0.05)
 	hair.material_override = mat(Color(0.12, 0.1, 0.1), 0.8)
+	hair.name = "FallbackHair"
 	player.add_child(hair)
 	var sword := MeshInstance3D.new()
 	var sword_mesh := BoxMesh.new()
@@ -337,6 +393,7 @@ func _build_player() -> void:
 	sword.position = Vector3(0.22, 1.25, 0.34)
 	sword.rotation.z = 0.5
 	sword.material_override = mat(Color(0.8, 0.83, 0.88), 0.35)
+	sword.name = "FallbackSword"
 	player.add_child(sword)
 	player.position = SPAWN + Vector3(0, height_at(SPAWN.x, SPAWN.z) + 0.2, 0)
 	add_child(player)
@@ -353,6 +410,68 @@ func _build_player() -> void:
 	camera = Camera3D.new()
 	camera.fov = 62.0
 	spring.add_child(camera)
+	_load_hero_model()
+
+func _load_hero_model() -> void:
+	# Modelo bonito do herói já existente no projeto; carrega em segundo
+	# plano sem travar a abertura. Se falhar, o visual simples continua.
+	if ResourceLoader.exists("res://assets/models/male.glb"):
+		var err := ResourceLoader.load_threaded_request("res://assets/models/male.glb", "", true)
+		hero_loading = err == OK
+
+func _poll_hero_model() -> void:
+	if not hero_loading or hero_loaded:
+		return
+	var status := ResourceLoader.load_threaded_get_status("res://assets/models/male.glb")
+	if status == ResourceLoader.THREAD_LOAD_LOADED:
+		hero_loading = false
+		var scene := ResourceLoader.load_threaded_get("res://assets/models/male.glb") as PackedScene
+		if scene:
+			hero_visual = scene.instantiate() as Node3D
+			player.add_child(hero_visual)
+			# Ajusta escala para ~1,8 m de altura
+			var aabb := AABB()
+			var first := true
+			for node in hero_visual.find_children("*", "MeshInstance3D", true, false):
+				var mi := node as MeshInstance3D
+				var box: AABB = mi.global_transform * mi.get_aabb()
+				aabb = box if first else aabb.merge(box)
+				first = false
+			if aabb.size.y > 0.1:
+				var k := 1.8 / aabb.size.y
+				hero_visual.scale = Vector3(k, k, k)
+				hero_visual.position.y = -aabb.position.y * k
+			hero_visual.rotation.y = PI
+			for n in ["FallbackBody", "FallbackHead", "FallbackHair", "FallbackSword"]:
+				var fb := player.get_node_or_null(n) as Node3D
+				if fb:
+					fb.visible = false
+			var players := hero_visual.find_children("*", "AnimationPlayer", true, false)
+			if players.size() > 0:
+				hero_anim = players[0] as AnimationPlayer
+			hero_loaded = true
+	elif status == ResourceLoader.THREAD_LOAD_FAILED or status == ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
+		hero_loading = false
+
+func _update_hero_anim() -> void:
+	if not hero_anim:
+		return
+	var want := ""
+	var names := hero_anim.get_animation_list()
+	for n in names:
+		var low := n.to_lower()
+		if move_speed_now > 6.5 and ("run" in low or "sprint" in low):
+			want = n
+			break
+		if move_speed_now > 0.6 and ("walk" in low or "jog" in low):
+			want = n
+		if move_speed_now <= 0.6 and want == "" and "idle" in low:
+			want = n
+	if want != "" and hero_anim.current_animation != want:
+		var anim := hero_anim.get_animation(want)
+		if anim:
+			anim.loop_mode = Animation.LOOP_LINEAR
+		hero_anim.play(want)
 
 func _build_hud() -> void:
 	var layer := CanvasLayer.new()
@@ -458,7 +577,8 @@ func _physics_process(delta: float) -> void:
 	else:
 		vel_y -= 22.0 * delta
 	jump_queued = false
-	player.velocity = Vector3(dir.x * speed * input_vec.length(), vel_y, dir.z * speed * input_vec.length())
+	move_speed_now = speed * input_vec.length()
+	player.velocity = Vector3(dir.x * move_speed_now, vel_y, dir.z * move_speed_now)
 	player.move_and_slide()
 	if player.position.y < -10.0:
 		player.position = SPAWN + Vector3(0, height_at(SPAWN.x, SPAWN.z) + 1.0, 0)
@@ -467,6 +587,8 @@ func _physics_process(delta: float) -> void:
 	yaw_node.position = player.position + Vector3(0, 1.7, 0)
 	yaw_node.rotation.y = cam_yaw
 	pitch_node.rotation.x = -cam_pitch
+	_poll_hero_model()
+	_update_hero_anim()
 	var crystal := get_node_or_null("Crystal") as Node3D
 	if crystal:
 		crystal.rotation.y += delta * 1.4
