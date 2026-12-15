@@ -38,11 +38,22 @@ func _apply_safe_area() -> void:
     if safe.size.x <= 0 or safe.size.y <= 0:
         return
     var viewport_size := get_viewport_rect().size
+    # Trava de segurança: se a área segura vier em outra orientação ou
+    # com valores absurdos, ignorar — HUD fora da tela é pior que notch.
+    if safe.size.x < window_size.x * 0.6 or safe.size.y < window_size.y * 0.6:
+        offset_left = 0.0
+        offset_top = 0.0
+        offset_right = 0.0
+        offset_bottom = 0.0
+        queue_redraw()
+        return
     var scale := viewport_size / window_size
-    offset_left = safe.position.x * scale.x
-    offset_top = safe.position.y * scale.y
-    offset_right = -(window_size.x - safe.end.x) * scale.x
-    offset_bottom = -(window_size.y - safe.end.y) * scale.y
+    var max_inset_x := viewport_size.x * 0.08
+    var max_inset_y := viewport_size.y * 0.08
+    offset_left = clampf(safe.position.x * scale.x, 0.0, max_inset_x)
+    offset_top = clampf(safe.position.y * scale.y, 0.0, max_inset_y)
+    offset_right = -clampf((window_size.x - safe.end.x) * scale.x, 0.0, max_inset_x)
+    offset_bottom = -clampf((window_size.y - safe.end.y) * scale.y, 0.0, max_inset_y)
     queue_redraw()
 
 func _process(_delta: float) -> void:
