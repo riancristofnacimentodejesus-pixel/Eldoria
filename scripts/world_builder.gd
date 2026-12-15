@@ -70,13 +70,14 @@ func _environment() -> void:
     sky_material.ground_horizon_color = Color(0.55, 0.62, 0.52)
     sky.sky_material = sky_material
     env.sky = sky
-    env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-    env.ambient_light_energy = 1.35
+    env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+    env.ambient_light_color = Color(0.62, 0.72, 0.78)
+    env.ambient_light_energy = 0.85
     env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
     env.tonemap_exposure = 1.15
     env.fog_enabled = true
-    env.fog_light_color = Color(0.48, 0.60, 0.61)
-    env.fog_density = 0.0012
+    env.fog_light_color = Color(0.72, 0.82, 0.86)
+    env.fog_density = 0.00035
     env.fog_sun_scatter = 0.22
     env.adjustment_enabled = true
     env.adjustment_brightness = 1.12
@@ -95,7 +96,7 @@ func _environment() -> void:
     sun.shadow_enabled = true
     # Sombras mais leves para o Android fraco: 2 cascatas e alcance
     # menor reduzem muito o custo do primeiro frame e do jogo todo.
-    sun.directional_shadow_max_distance = 70.0
+    sun.directional_shadow_max_distance = 48.0
     sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
     root.add_child(sun)
     var bounce := OmniLight3D.new()
@@ -119,9 +120,9 @@ func _terrain() -> void:
             var c := Vector3(x1, _height(x1, z1), z1)
             var d := Vector3(x0, _height(x0, z1), z1)
             _terrain_vertex(st, a)
+            _terrain_vertex(st, b)
             _terrain_vertex(st, c)
             _terrain_vertex(st, b)
-            _terrain_vertex(st, a)
             _terrain_vertex(st, d)
             _terrain_vertex(st, c)
     # Indexar funde vértices repetidos: normais suaves em vez de faces
@@ -134,6 +135,9 @@ func _terrain() -> void:
     var material := StandardMaterial3D.new()
     material.vertex_color_use_as_albedo = true
     material.roughness = 0.96
+    # Sem isto, qualquer triangulo com winding invertido vira um buraco
+    # cor de nevoa/ceu no terreno (o defeito visto na build 160).
+    material.cull_mode = BaseMaterial3D.CULL_DISABLED
     terrain.material_override = material
     root.add_child(terrain)
 
@@ -163,7 +167,7 @@ func _terrain() -> void:
 func _terrain_vertex(st: SurfaceTool, p: Vector3) -> void:
     var n := detail.get_noise_2d(p.x, p.z)
     var slope: float = abs(_height(p.x + 1.0, p.z) - _height(p.x - 1.0, p.z)) + abs(_height(p.x, p.z + 1.0) - _height(p.x, p.z - 1.0))
-    var color := Color(0.34 + n * 0.04, 0.56 + n * 0.06, 0.26 + n * 0.03)
+    var color := Color(0.30 + n * 0.04, 0.62 + n * 0.06, 0.24 + n * 0.03)
     color = color.lerp(Color(0.48, 0.62, 0.30), clampf(0.28 + n * 0.22, 0.0, 0.58))
     if slope > 2.1:
         color = color.lerp(Color(0.30, 0.32, 0.30), clampf((slope - 2.1) * 0.22, 0.0, 0.78))
@@ -313,7 +317,7 @@ func _forest() -> void:
         var ground := _height(x, z)
         var s := rng.randf_range(0.78, 1.48)
         var yaw := rng.randf_range(0.0, TAU)
-        trunks.append(_xform(Vector3(x, ground + 4.1 * s, z), Vector3(0.85, s, 0.85), yaw))
+        trunks.append(_xform(Vector3(x, ground + 3.75 * s, z), Vector3(0.85, s, 0.85), yaw))
         for root_index in range(4):
             var root_angle := yaw + float(root_index) * TAU / 4.0 + rng.randf_range(-0.3, 0.3)
             var root_position := Vector3(x + cos(root_angle) * 0.7 * s, ground + 0.2 * s, z + sin(root_angle) * 0.7 * s)
@@ -326,7 +330,7 @@ func _forest() -> void:
             branches.append(Transform3D(bb.scaled(Vector3(0.85, 1.0, 0.85)), bp))
         for j in range(8):
             var ca := rng.randf_range(0.0, TAU)
-            var cp := Vector3(x + cos(ca) * rng.randf_range(0.5, 2.7) * s, ground + rng.randf_range(6.0, 9.0) * s, z + sin(ca) * rng.randf_range(0.5, 2.7) * s)
+            var cp := Vector3(x + cos(ca) * rng.randf_range(0.5, 2.7) * s, ground + rng.randf_range(5.4, 8.0) * s, z + sin(ca) * rng.randf_range(0.5, 2.7) * s)
             var cs := Vector3(rng.randf_range(1.4, 2.4), rng.randf_range(1.5, 2.5), rng.randf_range(1.4, 2.4)) * s
             var tr := _xform(cp, cs, rng.randf_range(0.0, TAU))
             if j % 3 == 0:
@@ -601,7 +605,7 @@ func _trail() -> void:
         var p0: Vector3 = points[i]
         var p1: Vector3 = points[i + 1]
         var direction := (p1 - p0).normalized()
-        var side := Vector3(-direction.z, 0, direction.x) * 2.1
+        var side := Vector3(-direction.z, 0, direction.x) * 1.35
         var a := Vector3(p0.x, _height(p0.x, p0.z) + 0.16, p0.z)
         var b := Vector3(p1.x, _height(p1.x, p1.z) + 0.16, p1.z)
         # Ordem dos vértices com a normal para CIMA (antes a trilha era
@@ -617,7 +621,7 @@ func _trail() -> void:
     var path := MeshInstance3D.new()
     path.name = "WornForestTrail"
     path.mesh = st.commit()
-    var trail_material := _mat(Color(0.55, 0.44, 0.30), 1.0)
+    var trail_material := _mat(Color(0.62, 0.52, 0.36), 1.0)
     trail_material.cull_mode = BaseMaterial3D.CULL_DISABLED
     path.material_override = trail_material
     root.add_child(path)
@@ -723,3 +727,4 @@ func _add_ramp_z(body: StaticBody3D, position: Vector3, size: Vector3, angle: fl
     var shape := BoxShape3D.new()
     shape.size = size
     _add_shape(body, shape, position, Vector3(0.0, 0.0, angle))
+

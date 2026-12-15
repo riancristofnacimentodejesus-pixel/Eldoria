@@ -12,36 +12,23 @@ var model_loader: ModelLoader
 var player: PlayerController
 var boss: BossController
 var hud: TouchControls
-var loading_layer: CanvasLayer
-var loading_label: Label
-var pending_models := 0
+var hero_model_requested := false
+var dragon_model_requested := false
+var world_ready := false
 
 func _ready() -> void:
     get_viewport().content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
     if OS.has_feature("android"):
         DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
-
     _configure_input()
-
-    # Tela de carregamento PRIMEIRO, e só depois o trabalho pesado.
-    # Antes, cenário + modelos eram construídos/carregados de forma
-    # síncrona dentro do _ready, antes do primeiro frame: no Android
-    # fraco o jogo abria e ficava só na tela preta, sem HUD nem aviso.
-    _show_loading("Eldoria — Crônicas do Véu")
-    await get_tree().process_frame
-    await get_tree().process_frame
 
     var builder = WorldBuilder.new()
     builder.prepare(self)
-    for step in builder.build_steps():
-        _set_loading(step[0])
-        await get_tree().process_frame
-        step[1].call()
-        await get_tree().process_frame
 
-    _set_loading("Chamando o herói e o guardião...")
-    await get_tree().process_frame
-
+    # JOGAVEL PRIMEIRO: heroi, camera e HUD nascem antes de qualquer
+    # trabalho pesado. Nao existe tela de espera bloqueante: a build 160
+    # congelava no "Chamando o heroi..." porque a importacao dos GLBs
+    # travava a thread principal e nem o timer de 8s conseguia rodar.
     model_loader = ModelLoader.new()
     model_loader.name = "RuntimeModelLoader"
     add_child(model_loader)
@@ -50,8 +37,6 @@ func _ready() -> void:
 
     player = PlayerController.new()
     player.name = "Player"
-    # Spawn na margem leste, sobre a trilha e longe do rio: o ponto antigo
-    # (0, 102) caía dentro do leito do rio, com a câmera embaixo da água.
     player.position = Vector3(14.0, builder.get_height(14.0, 92.0) + 0.35, 92.0)
     add_child(player)
     _add_placeholder(player, Color(0.85, 0.68, 0.35), 0.38, 1.82)
@@ -62,8 +47,6 @@ func _ready() -> void:
 
     boss = BossController.new()
     boss.name = "VeilDragon"
-    # Sobre o piso interno das ruínas, ao sul do altar, sem nascer
-    # embutido nos colisores do altar/fundação.
     boss.position = Vector3(22.0, builder.get_height(22.0, -28.0) + 1.05, -24.5)
     boss.target = player
     add_child(boss)
@@ -76,8 +59,6 @@ func _ready() -> void:
     camera_rig.target = player
     add_child(camera_rig)
     player.movement_camera = camera_rig.camera
-    # Câmera já nasce atrás do herói, olhando para ele: nada de primeiro
-    # frame na origem do mapa voando até o jogador.
     var focus := player.global_position + Vector3(0.0, 1.25, 0.0)
     camera_rig.camera.global_position = focus + Vector3(0.0, 3.2, 8.2)
     camera_rig.camera.look_at(focus, Vector3.UP)
@@ -94,60 +75,31 @@ func _ready() -> void:
     hud.run_changed.connect(player.set_run_held)
     hud.hero_selected.connect(_select_hero)
     hud.restart_pressed.connect(_restart_expedition)
-    hud.set_status("Carregando modelos 3D do personagem e do guardião...")
+    hud.set_status("Explore o vale! O cenario termina de nascer ao seu redor.")
+    await get_tree().process_frame
+    await get_tree().process_frame
 
-    # Modelos carregam em segundo plano; a tela de carregamento sai
-    # quando os dois terminarem (ou falharem, ou passar do tempo limite).
-    pending_models = 2
-    model_loader.load_model("male", player, 1.85)
-    model_loader.load_model("dragon", boss, 3.35)
-    _loading_timeout()
+    # Mundo nasce em etapas, um respiro por etapa, com o jogo ja jogavel.
+    for step in builder.build_steps():
+        step[1].call()
+        await get_tree().process_frame
+    world_ready = true
+    hud.set_status("Vale pronto. Siga a trilha ate a ponte e as ruinas.")
 
-func _show_loading(text: String) -> void:
-    loading_layer = CanvasLayer.new()
-    loading_layer.name = "LoadingLayer"
-    loading_layer.layer = 10
-    add_child(loading_layer)
-    var background := ColorRect.new()
-    background.color = Color(0.035, 0.07, 0.06, 0.35)
-    background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-    loading_layer.add_child(background)
-    loading_label = Label.new()
-    loading_label.text = text
-    loading_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-    loading_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-    loading_label.add_theme_font_size_override("font_size", 30)
-    loading_label.add_theme_color_override("font_color", Color(0.91, 0.84, 0.65))
-    # Faixa no topo, nao tela cheia: o veu escuro antigo (alfa 0.88)
-    # cobria o HUD e deixava o vale quase preto atras do texto.
-    loading_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-    loading_label.offset_top = 24.0
-    loading_label.offset_bottom = 150.0
-    loading_layer.add_child(loading_label)
+    # Modelos pesados SO depois, um de cada vez e fora da abertura:
+    # heroi apos 2s de jogo rodando; dragao so quando o jogador
+    # se aproximar das ruinas (ver _process). Se um modelo travar a
+    # importacao, o placeholder jogavel continua no lugar dele.
+    await get_tree().create_timer(2.0).timeout
+    if not hero_model_requested:
+        hero_model_requested = true
+        model_loader.load_model("male", player, 1.85)
 
-func _set_loading(text: String) -> void:
-    if loading_label != null:
-        loading_label.text = "Eldoria — Crônicas do Véu\n\n" + text
-
-func _hide_loading() -> void:
-    if loading_layer != null and is_instance_valid(loading_layer):
-        loading_layer.queue_free()
-    loading_layer = null
-    loading_label = null
-
-func _loading_timeout() -> void:
-    await get_tree().create_timer(8.0).timeout
-    if loading_layer != null:
-        # Nunca prender o jogador numa tela de espera: se algum modelo
-        # demorar demais, libera o jogo (com os placeholders) e avisa.
-        _hide_loading()
-        if hud != null:
-            hud.set_status("Você já pode explorar o vale; os modelos terminam de carregar em segundo plano.")
-
-func _model_finished() -> void:
-    pending_models = maxi(0, pending_models - 1)
-    if pending_models == 0:
-        _hide_loading()
+func _process(_delta: float) -> void:
+    if world_ready and not dragon_model_requested and player != null and boss != null:
+        if player.global_position.distance_to(boss.global_position) < 55.0:
+            dragon_model_requested = true
+            model_loader.load_model("dragon", boss, 3.35)
 
 func _add_placeholder(parent: Node3D, color: Color, radius: float, height: float) -> void:
     # Cápsula simples enquanto o modelo 3D não chega: o herói e o dragão
@@ -205,6 +157,7 @@ func _bind_key(action: String, key_code: Key) -> void:
     InputMap.action_add_event(action, event)
 
 func _select_hero(key: String) -> void:
+    hero_model_requested = true
     if model_loader != null and player != null:
         hud.set_status("Trocando para %s..." % ("guerreiro" if key == "male" else "guerreira"))
         model_loader.load_model(key, player, 1.85)
@@ -218,13 +171,11 @@ func _on_model_loaded(key: String, model: Node3D) -> void:
         _remove_placeholder(boss)
         boss.set_visual(model)
         hud.set_status("O guardião do Véu despertou. Aproxime-se com cuidado.")
-    _model_finished()
 
 func _on_model_failed(key: String, message: String) -> void:
     push_warning("%s: %s" % [key, message])
     if hud != null:
         hud.set_status("Falha ao carregar %s. Verifique a conexão." % key)
-    _model_finished()
 
 func _spawn_magic(origin: Vector3, direction: Vector3) -> void:
     var projectile = MagicProjectile.new()
@@ -256,3 +207,4 @@ func _on_player_respawned() -> void:
 func _on_boss_defeated() -> void:
     if hud != null:
         hud.show_victory()
+

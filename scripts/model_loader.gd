@@ -14,7 +14,7 @@ var pending_threaded: Dictionary = {}
 # Tempo maximo por modelo: passou disso, avisa falha e libera o jogo
 # (o placeholder fica visivel). Sem isto, texturas grandes dos GLBs
 # prendiam o jogador na tela de carregamento no Android fraco.
-const MODEL_TIMEOUT_SECONDS := 10.0
+const MODEL_TIMEOUT_SECONDS := 6.0
 
 func _process(_delta: float) -> void:
     if pending_threaded.is_empty():
@@ -167,3 +167,4 @@ func _transform_aabb(box: AABB, transform: Transform3D) -> AABB:
                 maximum.y = maxf(maximum.y, point.y)
                 maximum.z = maxf(maximum.z, point.z)
     return AABB(minimum, maximum - minimum)
+
