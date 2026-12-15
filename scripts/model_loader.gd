@@ -11,12 +11,20 @@ const MODEL_URLS := {
 
 var cached_bytes: Dictionary = {}
 var pending_threaded: Dictionary = {}
+# Tempo maximo por modelo: passou disso, avisa falha e libera o jogo
+# (o placeholder fica visivel). Sem isto, texturas grandes dos GLBs
+# prendiam o jogador na tela de carregamento no Android fraco.
+const MODEL_TIMEOUT_SECONDS := 10.0
 
 func _process(_delta: float) -> void:
     if pending_threaded.is_empty():
         return
     for key in pending_threaded.keys():
         var entry: Dictionary = pending_threaded[key]
+        if Time.get_ticks_msec() - int(entry.get("started_msec", 0)) > int(MODEL_TIMEOUT_SECONDS * 1000.0):
+            pending_threaded.erase(key)
+            model_failed.emit(key, "O modelo demorou demais para carregar; seguindo com o substituto visível.")
+            continue
         var status := ResourceLoader.load_threaded_get_status(entry["path"])
         if status == ResourceLoader.THREAD_LOAD_LOADED:
             pending_threaded.erase(key)
@@ -41,11 +49,12 @@ func load_model(key: String, parent: Node3D, target_height: float) -> void:
         # tela ainda preta, antes de qualquer frame ser desenhado.
         if pending_threaded.has(key):
             return
-        var request_error := ResourceLoader.load_threaded_request(resource_path)
+        var request_error := ResourceLoader.load_threaded_request(resource_path, "", true)
         if request_error != OK:
             model_failed.emit(key, "Não foi possível iniciar o carregamento do modelo 3D.")
             return
         pending_threaded[key] = {
+            "started_msec": Time.get_ticks_msec(),
             "path": resource_path,
             "parent": parent,
             "target_height": target_height,

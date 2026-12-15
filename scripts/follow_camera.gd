@@ -3,8 +3,8 @@ extends Node3D
 var target: Node3D
 var camera: Camera3D
 var yaw := 0.0
-var pitch := 0.28
-var distance := 7.2
+var pitch := 0.36
+var distance := 8.6
 var mouse_dragging := false
 var active_look_touch := -1
 

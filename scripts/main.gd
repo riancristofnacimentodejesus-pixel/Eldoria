@@ -79,7 +79,7 @@ func _ready() -> void:
     # Câmera já nasce atrás do herói, olhando para ele: nada de primeiro
     # frame na origem do mapa voando até o jogador.
     var focus := player.global_position + Vector3(0.0, 1.25, 0.0)
-    camera_rig.camera.global_position = focus + Vector3(0.0, 2.0, 6.9)
+    camera_rig.camera.global_position = focus + Vector3(0.0, 3.2, 8.2)
     camera_rig.camera.look_at(focus, Vector3.UP)
 
     var hud_layer := CanvasLayer.new()
@@ -109,7 +109,7 @@ func _show_loading(text: String) -> void:
     loading_layer.layer = 10
     add_child(loading_layer)
     var background := ColorRect.new()
-    background.color = Color(0.035, 0.07, 0.06, 0.88)
+    background.color = Color(0.035, 0.07, 0.06, 0.35)
     background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     loading_layer.add_child(background)
     loading_label = Label.new()
@@ -118,7 +118,11 @@ func _show_loading(text: String) -> void:
     loading_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
     loading_label.add_theme_font_size_override("font_size", 30)
     loading_label.add_theme_color_override("font_color", Color(0.91, 0.84, 0.65))
-    loading_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    # Faixa no topo, nao tela cheia: o veu escuro antigo (alfa 0.88)
+    # cobria o HUD e deixava o vale quase preto atras do texto.
+    loading_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+    loading_label.offset_top = 24.0
+    loading_label.offset_bottom = 150.0
     loading_layer.add_child(loading_label)
 
 func _set_loading(text: String) -> void:
@@ -132,13 +136,13 @@ func _hide_loading() -> void:
     loading_label = null
 
 func _loading_timeout() -> void:
-    await get_tree().create_timer(30.0).timeout
+    await get_tree().create_timer(8.0).timeout
     if loading_layer != null:
         # Nunca prender o jogador numa tela de espera: se algum modelo
         # demorar demais, libera o jogo (com os placeholders) e avisa.
         _hide_loading()
         if hud != null:
-            hud.set_status("Um modelo demorou para carregar; você já pode explorar o vale.")
+            hud.set_status("Você já pode explorar o vale; os modelos terminam de carregar em segundo plano.")
 
 func _model_finished() -> void:
     pending_models = maxi(0, pending_models - 1)
@@ -154,7 +158,7 @@ func _add_placeholder(parent: Node3D, color: Color, radius: float, height: float
     var material := StandardMaterial3D.new()
     material.albedo_color = color
     material.emission_enabled = true
-    material.emission = color * 0.35
+    material.emission = color * 0.9
     mesh.material = material
     var instance := MeshInstance3D.new()
     instance.name = "PlaceholderVisual"
