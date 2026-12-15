@@ -4,6 +4,8 @@ signal health_changed(current: float, maximum: float)
 signal defeated
 
 const GRAVITY := 19.6
+const TERMINAL_VELOCITY := 24.0
+const KILL_PLANE_Y := -25.0
 var target: Node3D
 var health := 300.0
 var maximum_health := 300.0
@@ -15,10 +17,18 @@ var visual: Node3D
 var animation_player: AnimationPlayer
 var animation_clips := {}
 var current_animation := ""
+var spawn_position := Vector3.ZERO
 
 func _ready() -> void:
-    collision_layer = 2
-    collision_mask = 1
+    # Camadas: 1=Mundo, 2=Jogador, 3=Inimigo, 4=Projétil.
+    # O dragão colide com o mundo e com o jogador (simétrico ao player);
+    # a magia detecta a camada do inimigo.
+    collision_layer = 4
+    collision_mask = 1 | 2
+    floor_snap_length = 0.4
+    floor_max_angle = deg_to_rad(50.0)
+    safe_margin = 0.04
+    spawn_position = global_position
     var shape := CapsuleShape3D.new()
     shape.radius = 1.05
     shape.height = 3.6
@@ -56,10 +66,13 @@ func _physics_process(delta: float) -> void:
                 target.take_damage(9.0)
 
     if not is_on_floor():
-        velocity.y -= GRAVITY * delta
+        velocity.y = maxf(velocity.y - GRAVITY * delta, -TERMINAL_VELOCITY)
     else:
         velocity.y = minf(velocity.y, 0.0)
     move_and_slide()
+    if global_position.y < KILL_PLANE_Y:
+        global_position = spawn_position
+        velocity = Vector3.ZERO
 
     if attacked:
         _play_animation("attack", true)

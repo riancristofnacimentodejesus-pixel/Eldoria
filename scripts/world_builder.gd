@@ -115,14 +115,28 @@ func _terrain() -> void:
     terrain.material_override = material
     root.add_child(terrain)
 
-    var terrain_body := StaticBody3D.new()
-    terrain_body.name = "ValleyTerrainCollision"
+    # HeightMapShape3D com os mesmos vértices da malha visual: muito mais
+    # barato e estável que a colisão côncava de ~25 mil triângulos.
+    # A grade tem espaçamento de 1 unidade; o nó é escalado uniformemente
+    # pelo tamanho da célula e as alturas são pré-divididas por esse fator
+    # (GodotPhysics3D não aceita escala não uniforme).
+    var cell := SIZE / float(CELLS)
+    var heights := PackedFloat32Array()
+    heights.resize((CELLS + 1) * (CELLS + 1))
+    for z_i in range(CELLS + 1):
+        for x_i in range(CELLS + 1):
+            var x := -HALF + float(x_i) * cell
+            var z := -HALF + float(z_i) * cell
+            heights[z_i * (CELLS + 1) + x_i] = _height(x, z) / cell
+    var terrain_shape := HeightMapShape3D.new()
+    terrain_shape.map_width = CELLS + 1
+    terrain_shape.map_depth = CELLS + 1
+    terrain_shape.map_data = heights
     var terrain_collision := CollisionShape3D.new()
-    var terrain_shape := ConcavePolygonShape3D.new()
-    terrain_shape.set_faces(terrain.mesh.get_faces())
     terrain_collision.shape = terrain_shape
+    terrain_collision.scale = Vector3.ONE * cell
+    var terrain_body := _static_body(root, "ValleyTerrainCollision")
     terrain_body.add_child(terrain_collision)
-    root.add_child(terrain_body)
 
 func _terrain_vertex(st: SurfaceTool, p: Vector3) -> void:
     var n := detail.get_noise_2d(p.x, p.z)
@@ -296,6 +310,13 @@ func _forest() -> void:
             else:
                 crowns.append(tr)
     _multi("ForestTrunks", trunk, bark, trunks)
+    # Colisor cilíndrico por tronco (sem colisor para galhos/copas/raízes).
+    var trunk_body := _static_body(root, "ForestTrunkCollision")
+    for trunk_transform in trunks:
+        var trunk_shape := CylinderShape3D.new()
+        trunk_shape.radius = 0.42
+        trunk_shape.height = 8.2 * trunk_transform.basis.get_scale().y
+        _add_shape(trunk_body, trunk_shape, trunk_transform.origin)
     _multi("ExposedTreeRoots", root_mesh, bark, roots)
     _multi("ForkedBranches", branch, branch_mat, branches)
     _multi("LayeredCanopies", crown, deep, crowns)
@@ -425,6 +446,7 @@ func _rocks() -> void:
     rock.rings = 12
     var rocks: Array[Transform3D] = []
     var moss: Array[Transform3D] = []
+    var large_rocks: Array[Transform3D] = []
     for i in range(115):
         var x := rng.randf_range(-124.0, 124.0)
         var z := rng.randf_range(-124.0, 124.0)
@@ -432,10 +454,20 @@ func _rocks() -> void:
             continue
         var y := _height(x, z)
         var s := rng.randf_range(0.35, 2.2)
-        rocks.append(_xform(Vector3(x, y + s * 0.45, z), Vector3(s * rng.randf_range(0.8, 1.5), s * 0.75, s), rng.randf_range(0.0, TAU)))
+        var rock_transform := _xform(Vector3(x, y + s * 0.45, z), Vector3(s * rng.randf_range(0.8, 1.5), s * 0.75, s), rng.randf_range(0.0, TAU))
+        rocks.append(rock_transform)
+        if s >= 1.15:
+            large_rocks.append(rock_transform)
         if i % 2 == 0:
             moss.append(_xform(Vector3(x + 0.1, y + s * 0.9, z), Vector3(s * 0.38, s * 0.08, s * 0.34), rng.randf_range(0.0, TAU)))
     _multi("WeatheredBoulders", rock, _mat(Color(0.27, 0.30, 0.29), 0.98), rocks)
+    # Só pedras grandes colidem; pedrinhas e musgo são só visuais.
+    var rock_body := _static_body(root, "LargeRockCollision")
+    for rock_transform in large_rocks:
+        var rock_scale := rock_transform.basis.get_scale()
+        var rock_shape := SphereShape3D.new()
+        rock_shape.radius = maxf(rock_scale.x, rock_scale.z) * 0.82
+        _add_shape(rock_body, rock_shape, rock_transform.origin)
     _multi("MossOnStone", rock, _mat(Color(0.20, 0.27, 0.14), 1.0), moss)
 
 func _ruins() -> void:
@@ -446,8 +478,8 @@ func _ruins() -> void:
     var stone := _mat(Color(0.38, 0.40, 0.37), 0.94)
     var dark := _mat(Color(0.25, 0.29, 0.28), 0.98)
     var moss := _mat(Color(0.17, 0.27, 0.13), 1.0)
-    _box(ruins, "BrokenFoundation", Vector3(0, 0.35, 0), Vector3(18, 0.7, 15), dark)
-    _box(ruins, "RaisedInnerFloor", Vector3(0, 0.82, 0), Vector3(12, 0.35, 9), stone)
+    _box(ruins, "BrokenFoundation", Vector3(0, 0.35, 0), Vector3(18, 0.7, 15), dark, Vector3.ZERO, true)
+    _box(ruins, "RaisedInnerFloor", Vector3(0, 0.82, 0), Vector3(12, 0.35, 9), stone, Vector3.ZERO, true)
     for i in range(6):
         var a := float(i) * TAU / 6.0
         var x := cos(a) * 7.0
@@ -463,6 +495,10 @@ func _ruins() -> void:
         column.position = Vector3(x, 0.9 + cm.height * 0.5, z)
         column.rotation.y = a
         ruins.add_child(column)
+        var column_shape := CylinderShape3D.new()
+        column_shape.radius = 0.72
+        column_shape.height = cm.height
+        _add_shape(_static_body(ruins, "ColumnCollision"), column_shape, column.position)
         var capital := MeshInstance3D.new()
         var cap := CylinderMesh.new()
         cap.top_radius = 0.95
@@ -473,11 +509,16 @@ func _ruins() -> void:
         capital.material_override = moss if i % 2 == 0 else stone
         capital.position = Vector3(x, 1.15 + cm.height, z)
         ruins.add_child(capital)
-    _box(ruins, "CollapsedLintel", Vector3(-2.4, 6.0, -5.0), Vector3(8, 0.8, 1.1), stone)
-    _box(ruins, "FallenLintel", Vector3(8, 1.4, 2.0), Vector3(5, 0.7, 1.2), dark, Vector3(0, 0, 0.34))
-    _box(ruins, "MossCoveredWall", Vector3(0, 2.1, -7.0), Vector3(12, 2.8, 0.8), stone)
+    _box(ruins, "CollapsedLintel", Vector3(-2.4, 6.0, -5.0), Vector3(8, 0.8, 1.1), stone, Vector3.ZERO, true)
+    _box(ruins, "FallenLintel", Vector3(8, 1.4, 2.0), Vector3(5, 0.7, 1.2), dark, Vector3(0, 0, 0.34), true)
+    _box(ruins, "MossCoveredWall", Vector3(0, 2.1, -7.0), Vector3(12, 2.8, 0.8), stone, Vector3.ZERO, true)
     _box(ruins, "WallMossBand", Vector3(0, 3.4, -7.48), Vector3(10, 0.22, 0.08), moss)
-    _box(ruins, "AncientAltar", Vector3(0, 1.65, -0.5), Vector3(2.8, 1.2, 2.0), dark)
+    _box(ruins, "AncientAltar", Vector3(0, 1.65, -0.5), Vector3(2.8, 1.2, 2.0), dark, Vector3.ZERO, true)
+    # Rampas invisíveis de entrada: sem elas, a fundação (0,7 m) e o piso
+    # interno seriam degraus verticais intransponíveis a pé.
+    var ruins_body := _static_body(ruins, "RuinsRampCollision")
+    _add_ramp(ruins_body, Vector3(0, 0.35, 9.0), Vector3(4.5, 0.3, 3.4), atan2(0.7, 3.0))
+    _add_ramp(ruins_body, Vector3(0, 0.85, 5.4), Vector3(4.5, 0.3, 2.2), atan2(0.3, 1.8))
     var rune := OmniLight3D.new()
     rune.position = Vector3(0, 3.0, -0.5)
     rune.light_color = Color(0.22, 0.72, 0.92)
@@ -491,6 +532,7 @@ func _bridge() -> void:
     bridge.position = Vector3(-8.0, _height(-8.0, 18.0), 18.0)
     root.add_child(bridge)
     var stone := _mat(Color(0.39, 0.41, 0.38), 0.95)
+    var bridge_body := _static_body(bridge, "BridgeCollision")
     for i in range(13):
         var plank := MeshInstance3D.new()
         var mesh := BoxMesh.new()
@@ -499,6 +541,9 @@ func _bridge() -> void:
         plank.material_override = stone
         plank.position = Vector3(0, 1.6 + sin(float(i) / 12.0 * PI) * 1.1, -7.2 + float(i) * 1.2)
         bridge.add_child(plank)
+        var plank_shape := BoxShape3D.new()
+        plank_shape.size = mesh.size
+        _add_shape(bridge_body, plank_shape, plank.position)
     for side in [-1.0, 1.0]:
         for i in range(7):
             var post := MeshInstance3D.new()
@@ -511,6 +556,14 @@ func _bridge() -> void:
             post.material_override = stone
             post.position = Vector3(side * 6.2, 2.35, -6.4 + float(i) * 2.1)
             bridge.add_child(post)
+            var post_shape := CylinderShape3D.new()
+            post_shape.radius = 0.32
+            post_shape.height = mesh.height
+            _add_shape(bridge_body, post_shape, post.position)
+    # Rampas invisíveis nas duas pontas: o tabuleiro fica ~1,8 m acima do
+    # terreno, alto demais para o pulo; sem rampa não dá para subir.
+    _add_ramp(bridge_body, Vector3(0, 0.85, 9.9), Vector3(7.0, 0.3, 4.6), atan2(1.7, 4.2))
+    _add_ramp(bridge_body, Vector3(0, 0.85, -9.9), Vector3(7.0, 0.3, 4.6), -atan2(1.7, 4.2))
 
 func _trail() -> void:
     var st := SurfaceTool.new()
@@ -593,7 +646,7 @@ func _mat(color: Color, roughness: float) -> StandardMaterial3D:
     material.roughness = roughness
     return material
 
-func _box(parent: Node3D, label: String, position: Vector3, size: Vector3, material: Material, rotation: Vector3 = Vector3.ZERO) -> void:
+func _box(parent: Node3D, label: String, position: Vector3, size: Vector3, material: Material, rotation: Vector3 = Vector3.ZERO, collide: bool = false) -> void:
     var node := MeshInstance3D.new()
     node.name = label
     var mesh := BoxMesh.new()
@@ -603,3 +656,31 @@ func _box(parent: Node3D, label: String, position: Vector3, size: Vector3, mater
     node.position = position
     node.rotation = rotation
     parent.add_child(node)
+    if collide:
+        var shape := BoxShape3D.new()
+        shape.size = size
+        _add_shape(_static_body(parent, label + "Collision"), shape, position, rotation)
+
+# Camadas de física: 1=Mundo, 2=Jogador, 3=Inimigo, 4=Projétil.
+# O cenário fica só na camada do mundo e não detecta ninguém (mask=0);
+# quem decide colidir é o jogador/dragão pelas máscaras deles.
+func _static_body(parent: Node3D, label: String) -> StaticBody3D:
+    var body := StaticBody3D.new()
+    body.name = label
+    body.collision_layer = 1
+    body.collision_mask = 0
+    parent.add_child(body)
+    return body
+
+func _add_shape(body: StaticBody3D, shape: Shape3D, position: Vector3, rotation: Vector3 = Vector3.ZERO) -> void:
+    var collision := CollisionShape3D.new()
+    collision.shape = shape
+    collision.position = position
+    collision.rotation = rotation
+    body.add_child(collision)
+
+# Rampa invisível inclinada no eixo X: angle positivo desce em direção a +Z.
+func _add_ramp(body: StaticBody3D, position: Vector3, size: Vector3, angle: float) -> void:
+    var shape := BoxShape3D.new()
+    shape.size = size
+    _add_shape(body, shape, position, Vector3(angle, 0.0, 0.0))
