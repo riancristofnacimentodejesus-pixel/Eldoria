@@ -62,6 +62,31 @@ func mat(color: Color, rough := 0.9) -> StandardMaterial3D:
 	m.roughness = rough
 	return m
 
+func noise_tex(c1: Color, c2: Color, freq: float, seed_value: int) -> NoiseTexture2D:
+	var n := FastNoiseLite.new()
+	n.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	n.frequency = freq
+	n.fractal_octaves = 5
+	n.seed = seed_value
+	var ramp := Gradient.new()
+	ramp.set_color(0, c1)
+	ramp.set_color(1, c2)
+	var t := NoiseTexture2D.new()
+	t.width = 512
+	t.height = 512
+	t.noise = n
+	t.color_ramp = ramp
+	t.seamless = true
+	return t
+
+func detailed_mat(c1: Color, c2: Color, freq: float, seed_value: int, uv_scale: float) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = noise_tex(c1, c2, freq, seed_value)
+	m.roughness = 0.95
+	m.uv1_scale = Vector3(uv_scale, uv_scale, uv_scale)
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	return m
+
 func _ready() -> void:
 	_build_environment()
 	_build_terrain()
@@ -100,6 +125,7 @@ func _build_environment() -> void:
 
 func _build_terrain() -> void:
 	var verts := PackedVector3Array()
+	var uvs := PackedVector2Array()
 	var colors := PackedColorArray()
 	var indices := PackedInt32Array()
 	var step := WORLD_SIZE / GRID
@@ -109,6 +135,7 @@ func _build_terrain() -> void:
 			var z := -WORLD_SIZE * 0.5 + iz * step
 			var h := height_at(x, z)
 			verts.append(Vector3(x, h, z))
+			uvs.append(Vector2(float(ix) / GRID, float(iz) / GRID))
 			var c: Color
 			if h < 0.1:
 				c = Color(0.76, 0.7, 0.5) # areia
@@ -133,6 +160,7 @@ func _build_terrain() -> void:
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = verts
 	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
 	arrays[Mesh.ARRAY_INDEX] = indices
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
@@ -144,7 +172,10 @@ func _build_terrain() -> void:
 	mi.mesh = st.commit()
 	var m := StandardMaterial3D.new()
 	m.vertex_color_use_as_albedo = true
+	m.albedo_texture = noise_tex(Color(0.72, 0.78, 0.66), Color(1.05, 1.08, 0.95), 0.08, 42)
+	m.uv1_scale = Vector3(60.0, 60.0, 60.0)
 	m.roughness = 1.0
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	mi.material_override = m
 	add_child(mi)
 	# Colisão do terreno
@@ -258,14 +289,20 @@ func _build_vegetation() -> void:
 	for t in trees:
 		trunk_t.append(Transform3D(t.basis, t.origin + Vector3(0, 1.3, 0)))
 		canopy_t.append(Transform3D(t.basis.scaled(Vector3(1.0, 1.15, 1.0)), t.origin + Vector3(0, 3.9, 0)))
-	_multimesh(trunk, mat(Color(0.4, 0.27, 0.16)), trunk_t)
+	_multimesh(trunk, detailed_mat(Color(0.23, 0.15, 0.09), Color(0.48, 0.34, 0.2), 0.12, 7, 2.0), trunk_t)
 	# Copas largas e densas (referência do Ryan)
 	var canopy := SphereMesh.new()
 	canopy.radius = 1.9
 	canopy.height = 3.4
-	canopy.radial_segments = 10
-	canopy.rings = 6
-	_multimesh(canopy, mat(Color(0.2, 0.55, 0.22)), canopy_t)
+	canopy.radial_segments = 14
+	canopy.rings = 9
+	var leaf_mat := detailed_mat(Color(0.08, 0.32, 0.1), Color(0.38, 0.68, 0.24), 0.16, 11, 3.0)
+	_multimesh(canopy, leaf_mat, canopy_t)
+	# Segunda camada de copa deslocada = árvore cheia, nada de bolinha low poly
+	var canopy2_t: Array[Transform3D] = []
+	for t in trees:
+		canopy2_t.append(Transform3D(t.basis.scaled(Vector3(0.72, 0.8, 0.72)), t.origin + Vector3(1.1, 4.9, 0.5)))
+	_multimesh(canopy, leaf_mat, canopy2_t)
 	# Pinheiros nas encostas
 	var pines := _scatter(90, 4.0, 777)
 	var cone := CylinderMesh.new()
@@ -276,7 +313,7 @@ func _build_vegetation() -> void:
 	var pine_t: Array[Transform3D] = []
 	for t in pines:
 		pine_t.append(Transform3D(t.basis, t.origin + Vector3(0, 2.6, 0)))
-	_multimesh(cone, mat(Color(0.13, 0.42, 0.25)), pine_t)
+	_multimesh(cone, detailed_mat(Color(0.06, 0.26, 0.14), Color(0.2, 0.5, 0.28), 0.14, 13, 3.0), pine_t)
 	# Pedras
 	var rocks := _scatter(70, 0.4, 999)
 	var rock := SphereMesh.new()
@@ -284,7 +321,29 @@ func _build_vegetation() -> void:
 	rock.height = 1.2
 	rock.radial_segments = 7
 	rock.rings = 4
-	_multimesh(rock, mat(Color(0.55, 0.56, 0.58)), rocks)
+	_multimesh(rock, detailed_mat(Color(0.32, 0.33, 0.35), Color(0.68, 0.68, 0.66), 0.1, 17, 2.0), rocks)
+	# Grama densa em tufos (instanciada, leve)
+	var grass_pts := _scatter(2600, 0.7, 31337)
+	var blade := CylinderMesh.new()
+	blade.top_radius = 0.01
+	blade.bottom_radius = 0.16
+	blade.height = 0.55
+	blade.radial_segments = 5
+	var grass_t: Array[Transform3D] = []
+	for t in grass_pts:
+		grass_t.append(Transform3D(t.basis.scaled(Vector3(1.0, 1.0, 1.0)), t.origin + Vector3(0, 0.28, 0)))
+	_multimesh(blade, detailed_mat(Color(0.14, 0.42, 0.14), Color(0.45, 0.72, 0.26), 0.2, 19, 1.0), grass_t)
+	# Flores coloridas espalhadas
+	var flower_pts := _scatter(420, 0.8, 4242)
+	var flower := SphereMesh.new()
+	flower.radius = 0.13
+	flower.height = 0.26
+	flower.radial_segments = 8
+	flower.rings = 5
+	var flower_t: Array[Transform3D] = []
+	for t in flower_pts:
+		flower_t.append(Transform3D(Basis.IDENTITY, t.origin + Vector3(0, 0.42, 0)))
+	_multimesh(flower, mat(Color(0.95, 0.75, 0.25), 0.6), flower_t)
 	# Colisão simples só nos troncos próximos ao caminho é omitida no protótipo;
 	# o jogador atravessa copas, mas o terreno segura o movimento.
 
@@ -295,7 +354,7 @@ func _box(pos: Vector3, size: Vector3, color: Color, rot_y := 0.0) -> void:
 	mi.mesh = bm
 	mi.position = pos
 	mi.rotation.y = rot_y
-	mi.material_override = mat(color, 0.95)
+	mi.material_override = detailed_mat(color.darkened(0.35), color.lightened(0.18), 0.09, 23, 1.6)
 	add_child(mi)
 	var body := StaticBody3D.new()
 	body.collision_layer = 1
