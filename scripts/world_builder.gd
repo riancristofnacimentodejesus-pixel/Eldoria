@@ -64,22 +64,23 @@ func _environment() -> void:
     env.background_mode = Environment.BG_SKY
     var sky := Sky.new()
     var sky_material := ProceduralSkyMaterial.new()
-    sky_material.sky_top_color = Color(0.055, 0.13, 0.23)
-    sky_material.sky_horizon_color = Color(0.55, 0.66, 0.68)
-    sky_material.ground_bottom_color = Color(0.035, 0.055, 0.045)
-    sky_material.ground_horizon_color = Color(0.30, 0.39, 0.34)
+    sky_material.sky_top_color = Color(0.20, 0.42, 0.72)
+    sky_material.sky_horizon_color = Color(0.78, 0.86, 0.88)
+    sky_material.ground_bottom_color = Color(0.16, 0.22, 0.15)
+    sky_material.ground_horizon_color = Color(0.55, 0.62, 0.52)
     sky.sky_material = sky_material
     env.sky = sky
     env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-    env.ambient_light_energy = 0.95
-    env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-    env.tonemap_exposure = 1.18
+    env.ambient_light_energy = 1.35
+    env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+    env.tonemap_exposure = 1.15
     env.fog_enabled = true
     env.fog_light_color = Color(0.48, 0.60, 0.61)
-    env.fog_density = 0.0035
+    env.fog_density = 0.0012
     env.fog_sun_scatter = 0.22
     env.adjustment_enabled = true
-    env.adjustment_contrast = 1.08
+    env.adjustment_brightness = 1.12
+    env.adjustment_contrast = 1.02
     env.adjustment_saturation = 1.12
     var world_env := WorldEnvironment.new()
     world_env.name = "ValeAtmosphere"
@@ -90,7 +91,7 @@ func _environment() -> void:
     sun.name = "LateAfternoonSun"
     sun.rotation_degrees = Vector3(-38.0, -32.0, 0.0)
     sun.light_color = Color(1.0, 0.84, 0.66)
-    sun.light_energy = 1.35
+    sun.light_energy = 1.7
     sun.shadow_enabled = true
     # Sombras mais leves para o Android fraco: 2 cascatas e alcance
     # menor reduzem muito o custo do primeiro frame e do jogo todo.
@@ -162,8 +163,8 @@ func _terrain() -> void:
 func _terrain_vertex(st: SurfaceTool, p: Vector3) -> void:
     var n := detail.get_noise_2d(p.x, p.z)
     var slope: float = abs(_height(p.x + 1.0, p.z) - _height(p.x - 1.0, p.z)) + abs(_height(p.x, p.z + 1.0) - _height(p.x, p.z - 1.0))
-    var color := Color(0.19 + n * 0.03, 0.32 + n * 0.05, 0.15 + n * 0.025)
-    color = color.lerp(Color(0.30, 0.40, 0.18), clampf(0.28 + n * 0.22, 0.0, 0.58))
+    var color := Color(0.34 + n * 0.04, 0.56 + n * 0.06, 0.26 + n * 0.03)
+    color = color.lerp(Color(0.48, 0.62, 0.30), clampf(0.28 + n * 0.22, 0.0, 0.58))
     if slope > 2.1:
         color = color.lerp(Color(0.30, 0.32, 0.30), clampf((slope - 2.1) * 0.22, 0.0, 0.78))
     if p.y > 17.0:
@@ -616,7 +617,7 @@ func _trail() -> void:
     var path := MeshInstance3D.new()
     path.name = "WornForestTrail"
     path.mesh = st.commit()
-    var trail_material := _mat(Color(0.38, 0.30, 0.20), 1.0)
+    var trail_material := _mat(Color(0.55, 0.44, 0.30), 1.0)
     trail_material.cull_mode = BaseMaterial3D.CULL_DISABLED
     path.material_override = trail_material
     root.add_child(path)
