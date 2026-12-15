@@ -10,6 +10,24 @@ const MODEL_URLS := {
 }
 
 var cached_bytes: Dictionary = {}
+var pending_threaded: Dictionary = {}
+
+func _process(_delta: float) -> void:
+    if pending_threaded.is_empty():
+        return
+    for key in pending_threaded.keys():
+        var entry: Dictionary = pending_threaded[key]
+        var status := ResourceLoader.load_threaded_get_status(entry["path"])
+        if status == ResourceLoader.THREAD_LOAD_LOADED:
+            pending_threaded.erase(key)
+            var packed := ResourceLoader.load_threaded_get(entry["path"]) as PackedScene
+            if packed == null or not is_instance_valid(entry["parent"]):
+                model_failed.emit(key, "O arquivo 3D não pôde ser importado pelo Godot.")
+            else:
+                _attach_and_fit(key, packed.instantiate() as Node3D, entry["parent"], entry["target_height"])
+        elif status == ResourceLoader.THREAD_LOAD_FAILED or status == ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
+            pending_threaded.erase(key)
+            model_failed.emit(key, "O arquivo 3D não pôde ser importado pelo Godot.")
 
 func load_model(key: String, parent: Node3D, target_height: float) -> void:
     if not MODEL_URLS.has(key):
@@ -18,11 +36,20 @@ func load_model(key: String, parent: Node3D, target_height: float) -> void:
 
     var resource_path := "res://assets/models/%s.glb" % key
     if ResourceLoader.exists(resource_path):
-        var packed := ResourceLoader.load(resource_path) as PackedScene
-        if packed == null:
-            model_failed.emit(key, "O arquivo 3D não pôde ser importado pelo Godot.")
+        # Carregamento em segundo plano: o ResourceLoader.load síncrono
+        # travava a abertura do jogo (texturas grandes dos GLBs) com a
+        # tela ainda preta, antes de qualquer frame ser desenhado.
+        if pending_threaded.has(key):
             return
-        _attach_and_fit(key, packed.instantiate() as Node3D, parent, target_height)
+        var request_error := ResourceLoader.load_threaded_request(resource_path)
+        if request_error != OK:
+            model_failed.emit(key, "Não foi possível iniciar o carregamento do modelo 3D.")
+            return
+        pending_threaded[key] = {
+            "path": resource_path,
+            "parent": parent,
+            "target_height": target_height,
+        }
         return
 
     if cached_bytes.has(key):
