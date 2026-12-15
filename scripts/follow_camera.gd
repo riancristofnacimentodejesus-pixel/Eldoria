@@ -22,8 +22,21 @@ func _process(delta: float) -> void:
     var horizontal := cos(pitch)
     var offset := Vector3(sin(yaw) * horizontal, sin(pitch), cos(yaw) * horizontal) * distance
     var desired := focus + offset
-    camera.global_position = camera.global_position.lerp(desired, 1.0 - exp(-7.0 * delta))
-    camera.look_at(focus, Vector3.UP)
+    # Colisão da câmera com o mundo: sem isto ela atravessa encostas,
+    # entra embaixo do terreno/água e a tela vira geometria quebrada.
+    var query := PhysicsRayQueryParameters3D.create(focus, desired, 1)
+    if target is CollisionObject3D:
+        query.exclude = [(target as CollisionObject3D).get_rid()]
+    var hit := get_world_3d().direct_space_state.intersect_ray(query)
+    if not hit.is_empty():
+        var hit_position: Vector3 = hit["position"]
+        var back := (focus - desired).normalized()
+        desired = hit_position + back * 0.4
+        if desired.distance_to(focus) < 1.6:
+            desired = focus + back * -1.6 + Vector3.UP * 0.4
+    camera.global_position = camera.global_position.lerp(desired, 1.0 - exp(-10.0 * delta))
+    if camera.global_position.distance_to(focus) > 0.05:
+        camera.look_at(focus, Vector3.UP)
 
 func _unhandled_input(event: InputEvent) -> void:
     if event is InputEventMouseButton:

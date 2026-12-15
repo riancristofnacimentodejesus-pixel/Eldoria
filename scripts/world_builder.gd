@@ -8,7 +8,7 @@ var noise := FastNoiseLite.new()
 var detail := FastNoiseLite.new()
 var root: Node3D
 
-func build_world(target: Node3D) -> void:
+func prepare(target: Node3D) -> void:
     root = target
     rng.seed = 7132026
     noise.seed = 4117
@@ -19,18 +19,34 @@ func build_world(target: Node3D) -> void:
     detail.noise_type = FastNoiseLite.TYPE_SIMPLEX
     detail.frequency = 0.065
     detail.fractal_octaves = 3
-    _environment()
-    _terrain()
-    _river()
-    _forest()
-    _ground_cover()
-    _grass()
-    _rocks()
-    _ruins()
-    _bridge()
-    _trail()
-    _particles(Vector3(-10.0, _height(-10.0, -70.0) + 3.0, -69.0), 180)
-    _particles(Vector3(0.0, 7.0, 0.0), 220)
+
+# Etapas da construção, na ordem. O main executa uma por vez e deixa a
+# tela de carregamento respirar entre elas; antes tudo rodava de uma vez
+# dentro do _ready, antes do primeiro frame, e o Android fraco ficava
+# só na tela preta sem nenhum sinal de vida.
+func build_steps() -> Array:
+    return [
+        ["Acendendo o céu do vale...", _environment],
+        ["Erguendo as montanhas e o terreno...", _terrain],
+        ["Fazendo o rio correr...", _river],
+        ["Plantando a floresta...", _forest],
+        ["Espalhando plantas e samambaias...", _ground_cover],
+        ["Semeando a grama...", _grass],
+        ["Colocando as pedras...", _rocks],
+        ["Levantando as ruínas...", _ruins],
+        ["Construindo a ponte antiga...", _bridge],
+        ["Abrindo a trilha...", _trail],
+        ["Soltando as partículas mágicas...", _all_particles],
+    ]
+
+func _all_particles() -> void:
+    _particles(Vector3(-10.0, _height(-10.0, -70.0) + 3.0, -69.0), 90)
+    _particles(Vector3(0.0, 7.0, 0.0), 110)
+
+func build_world(target: Node3D) -> void:
+    prepare(target)
+    for step in build_steps():
+        step[1].call()
 
 func get_height(x: float, z: float) -> float:
     return _height(x, z)
@@ -55,12 +71,12 @@ func _environment() -> void:
     sky.sky_material = sky_material
     env.sky = sky
     env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-    env.ambient_light_energy = 0.72
+    env.ambient_light_energy = 0.95
     env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-    env.tonemap_exposure = 1.05
+    env.tonemap_exposure = 1.18
     env.fog_enabled = true
     env.fog_light_color = Color(0.48, 0.60, 0.61)
-    env.fog_density = 0.006
+    env.fog_density = 0.0035
     env.fog_sun_scatter = 0.22
     env.adjustment_enabled = true
     env.adjustment_contrast = 1.08
@@ -76,8 +92,10 @@ func _environment() -> void:
     sun.light_color = Color(1.0, 0.84, 0.66)
     sun.light_energy = 1.35
     sun.shadow_enabled = true
-    sun.directional_shadow_max_distance = 105.0
-    sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+    # Sombras mais leves para o Android fraco: 2 cascatas e alcance
+    # menor reduzem muito o custo do primeiro frame e do jogo todo.
+    sun.directional_shadow_max_distance = 70.0
+    sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
     root.add_child(sun)
     var bounce := OmniLight3D.new()
     bounce.position = Vector3(18.0, 8.0, -28.0)
@@ -105,6 +123,9 @@ func _terrain() -> void:
             _terrain_vertex(st, a)
             _terrain_vertex(st, d)
             _terrain_vertex(st, c)
+    # Indexar funde vértices repetidos: normais suaves em vez de faces
+    # chapadas pretas em cada triângulo do terreno.
+    st.index()
     st.generate_normals()
     var terrain := MeshInstance3D.new()
     terrain.name = "SculptedValleyTerrain"
@@ -141,8 +162,8 @@ func _terrain() -> void:
 func _terrain_vertex(st: SurfaceTool, p: Vector3) -> void:
     var n := detail.get_noise_2d(p.x, p.z)
     var slope: float = abs(_height(p.x + 1.0, p.z) - _height(p.x - 1.0, p.z)) + abs(_height(p.x, p.z + 1.0) - _height(p.x, p.z - 1.0))
-    var color := Color(0.13 + n * 0.025, 0.22 + n * 0.045, 0.105 + n * 0.02)
-    color = color.lerp(Color(0.22, 0.29, 0.13), clampf(0.28 + n * 0.22, 0.0, 0.58))
+    var color := Color(0.19 + n * 0.03, 0.32 + n * 0.05, 0.15 + n * 0.025)
+    color = color.lerp(Color(0.30, 0.40, 0.18), clampf(0.28 + n * 0.22, 0.0, 0.58))
     if slope > 2.1:
         color = color.lerp(Color(0.30, 0.32, 0.30), clampf((slope - 2.1) * 0.22, 0.0, 0.78))
     if p.y > 17.0:
@@ -159,14 +180,16 @@ func _river() -> void:
         var t1 := float(i + 1) / 100.0
         var z0 := lerpf(-HALF, HALF, t0)
         var z1 := lerpf(-HALF, HALF, t1)
-        var cx0 := -8.0 + sin(t0 * TAU * 1.35) * 12.0 + sin(t0 * TAU * 3.1) * 3.0
-        var cx1 := -8.0 + sin(t1 * TAU * 1.35) * 12.0 + sin(t1 * TAU * 3.1) * 3.0
-        var w0 := 5.8 + sin(t0 * PI) * 2.4
-        var w1 := 5.8 + sin(t1 * PI) * 2.4
-        var l0 := Vector3(cx0 - w0, _height(cx0, z0) + 0.42, z0)
-        var r0 := Vector3(cx0 + w0, _height(cx0, z0) + 0.42, z0)
-        var l1 := Vector3(cx1 - w1, _height(cx1, z1) + 0.42, z1)
-        var r1 := Vector3(cx1 + w1, _height(cx1, z1) + 0.42, z1)
+        # Curvas suaves: o meandro antigo era tão largo que o rio invadia
+        # o spawn, a trilha e passava longe da ponte.
+        var cx0 := -8.0 + sin(t0 * TAU * 1.1) * 6.0 + sin(t0 * TAU * 2.3) * 2.0
+        var cx1 := -8.0 + sin(t1 * TAU * 1.1) * 6.0 + sin(t1 * TAU * 2.3) * 2.0
+        var w0 := 4.6 + sin(t0 * PI) * 1.6
+        var w1 := 4.6 + sin(t1 * PI) * 1.6
+        var l0 := Vector3(cx0 - w0, _height(cx0, z0) + 0.28, z0)
+        var r0 := Vector3(cx0 + w0, _height(cx0, z0) + 0.28, z0)
+        var l1 := Vector3(cx1 - w1, _height(cx1, z1) + 0.28, z1)
+        var r1 := Vector3(cx1 + w1, _height(cx1, z1) + 0.28, z1)
         _water_vertex(st, l0, Vector2(0.0, t0 * 14.0))
         _water_vertex(st, r1, Vector2(1.0, t1 * 14.0))
         _water_vertex(st, r0, Vector2(1.0, t0 * 14.0))
@@ -337,10 +360,11 @@ func _ground_cover() -> void:
             continue
         var s := rng.randf_range(0.55, 1.4)
         shrubs.append(_xform(Vector3(x, _height(x, z) + 0.45 * s, z), Vector3(s * 1.6, s, s * 1.5), rng.randf_range(0.0, TAU)))
-    _multi("ForestUnderbrush", shrub, shrub_mat, shrubs)
+    _multi("ForestUnderbrush", shrub, shrub_mat, shrubs, false)
 
     var fern := _fern_mesh()
     var fern_mat := _mat(Color(0.19, 0.36, 0.16), 0.92)
+    fern_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
     var ferns: Array[Transform3D] = []
     for i in range(95):
         var x := rng.randf_range(-116.0, 116.0)
@@ -349,7 +373,7 @@ func _ground_cover() -> void:
             continue
         var s := rng.randf_range(0.55, 1.25)
         ferns.append(_xform(Vector3(x, _height(x, z) + 0.05, z), Vector3.ONE * s, rng.randf_range(0.0, TAU)))
-    _multi("FernPatches", fern, fern_mat, ferns)
+    _multi("FernPatches", fern, fern_mat, ferns, false)
 
     var cap := SphereMesh.new()
     cap.radius = 0.34
@@ -423,7 +447,7 @@ func _grass() -> void:
             continue
         var scale := rng.randf_range(0.65, 1.65)
         instances.append(_xform(Vector3(x, _height(x, z) + 0.04, z), Vector3.ONE * scale, rng.randf_range(0.0, TAU)))
-    _multi("WildGrassClumps", grass_mesh, grass_material, instances)
+    _multi("WildGrassClumps", grass_mesh, grass_material, instances, false)
 
     var flower := SphereMesh.new()
     flower.radius = 0.12
@@ -436,7 +460,7 @@ func _grass() -> void:
         var z := rng.randf_range(-112.0, 112.0)
         var scale := rng.randf_range(0.55, 1.1)
         flowers.append(_xform(Vector3(x, _height(x, z) + 0.48 * scale, z), Vector3.ONE * scale, 0.0))
-    _multi("SmallWildflowers", flower, _mat(Color(0.84, 0.76, 0.48), 0.78), flowers)
+    _multi("SmallWildflowers", flower, _mat(Color(0.84, 0.76, 0.48), 0.78), flowers, false)
 
 func _rocks() -> void:
     var rock := SphereMesh.new()
@@ -468,7 +492,7 @@ func _rocks() -> void:
         var rock_shape := SphereShape3D.new()
         rock_shape.radius = maxf(rock_scale.x, rock_scale.z) * 0.82
         _add_shape(rock_body, rock_shape, rock_transform.origin)
-    _multi("MossOnStone", rock, _mat(Color(0.20, 0.27, 0.14), 1.0), moss)
+    _multi("MossOnStone", rock, _mat(Color(0.20, 0.27, 0.14), 1.0), moss, false)
 
 func _ruins() -> void:
     var ruins := Node3D.new()
@@ -531,15 +555,18 @@ func _bridge() -> void:
     bridge.name = "OldStoneBridge"
     bridge.position = Vector3(-8.0, _height(-8.0, 18.0), 18.0)
     root.add_child(bridge)
-    var stone := _mat(Color(0.39, 0.41, 0.38), 0.95)
+    var stone := _mat(Color(0.42, 0.44, 0.41), 0.95)
     var bridge_body := _static_body(bridge, "BridgeCollision")
-    for i in range(13):
+    # Tabuleiro atravessando o rio de leste a oeste (eixo X). Antes as
+    # tábuas eram placas gigantes de 13,5 m no eixo errado, virando uma
+    # plataforma enorme atravessada na tela.
+    for i in range(15):
         var plank := MeshInstance3D.new()
         var mesh := BoxMesh.new()
-        mesh.size = Vector3(13.5, 0.42, 1.18)
+        mesh.size = Vector3(1.18, 0.42, 5.2)
         plank.mesh = mesh
         plank.material_override = stone
-        plank.position = Vector3(0, 1.6 + sin(float(i) / 12.0 * PI) * 1.1, -7.2 + float(i) * 1.2)
+        plank.position = Vector3(-8.4 + float(i) * 1.2, 1.6 + sin(float(i) / 14.0 * PI) * 1.0, 0)
         bridge.add_child(plank)
         var plank_shape := BoxShape3D.new()
         plank_shape.size = mesh.size
@@ -554,21 +581,21 @@ func _bridge() -> void:
             mesh.radial_segments = 12
             post.mesh = mesh
             post.material_override = stone
-            post.position = Vector3(side * 6.2, 2.35, -6.4 + float(i) * 2.1)
+            post.position = Vector3(-7.8 + float(i) * 2.6, 2.35, side * 2.45)
             bridge.add_child(post)
             var post_shape := CylinderShape3D.new()
             post_shape.radius = 0.32
             post_shape.height = mesh.height
             _add_shape(bridge_body, post_shape, post.position)
-    # Rampas invisíveis nas duas pontas: o tabuleiro fica ~1,8 m acima do
-    # terreno, alto demais para o pulo; sem rampa não dá para subir.
-    _add_ramp(bridge_body, Vector3(0, 0.85, 9.9), Vector3(7.0, 0.3, 4.6), atan2(1.7, 4.2))
-    _add_ramp(bridge_body, Vector3(0, 0.85, -9.9), Vector3(7.0, 0.3, 4.6), -atan2(1.7, 4.2))
+    # Rampas invisíveis nas duas pontas (leste e oeste): o tabuleiro fica
+    # ~1,8 m acima do terreno, alto demais para o pulo.
+    _add_ramp_z(bridge_body, Vector3(10.6, 0.85, 0), Vector3(4.6, 0.3, 5.0), -atan2(1.7, 4.2))
+    _add_ramp_z(bridge_body, Vector3(-10.6, 0.85, 0), Vector3(4.6, 0.3, 5.0), atan2(1.7, 4.2))
 
 func _trail() -> void:
     var st := SurfaceTool.new()
     st.begin(Mesh.PRIMITIVE_TRIANGLES)
-    var points := [Vector3(0, 0, 105), Vector3(5, 0, 75), Vector3(-4, 0, 48), Vector3(-8, 0, 18), Vector3(6, 0, -2), Vector3(22, 0, -28)]
+    var points := [Vector3(14, 0, 92), Vector3(10, 0, 66), Vector3(4, 0, 42), Vector3(1, 0, 18), Vector3(-17, 0, 18), Vector3(-2, 0, -6), Vector3(22, 0, -28)]
     for i in range(points.size() - 1):
         var p0: Vector3 = points[i]
         var p1: Vector3 = points[i + 1]
@@ -576,17 +603,22 @@ func _trail() -> void:
         var side := Vector3(-direction.z, 0, direction.x) * 2.1
         var a := Vector3(p0.x, _height(p0.x, p0.z) + 0.16, p0.z)
         var b := Vector3(p1.x, _height(p1.x, p1.z) + 0.16, p1.z)
+        # Ordem dos vértices com a normal para CIMA (antes a trilha era
+        # desenhada de costas: invisível de cima e preta por baixo).
         st.add_vertex(a - side)
-        st.add_vertex(b + side)
         st.add_vertex(a + side)
-        st.add_vertex(a - side)
-        st.add_vertex(b - side)
         st.add_vertex(b + side)
+        st.add_vertex(a - side)
+        st.add_vertex(b + side)
+        st.add_vertex(b - side)
+    st.index()
     st.generate_normals()
     var path := MeshInstance3D.new()
     path.name = "WornForestTrail"
     path.mesh = st.commit()
-    path.material_override = _mat(Color(0.31, 0.25, 0.17), 1.0)
+    var trail_material := _mat(Color(0.38, 0.30, 0.20), 1.0)
+    trail_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+    path.material_override = trail_material
     root.add_child(path)
 
 func _particles(at: Vector3, count: int) -> void:
@@ -621,7 +653,7 @@ func _particles(at: Vector3, count: int) -> void:
     particles.draw_pass_1 = particle_mesh
     root.add_child(particles)
 
-func _multi(label: String, mesh: Mesh, material: Material, transforms: Array[Transform3D]) -> void:
+func _multi(label: String, mesh: Mesh, material: Material, transforms: Array[Transform3D], cast_shadow: bool = true) -> void:
     if transforms.is_empty():
         return
     var mm := MultiMesh.new()
@@ -634,7 +666,7 @@ func _multi(label: String, mesh: Mesh, material: Material, transforms: Array[Tra
     instance.name = label
     instance.multimesh = mm
     instance.material_override = material
-    instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+    instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if cast_shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     root.add_child(instance)
 
 func _xform(position: Vector3, scale: Vector3, yaw: float) -> Transform3D:
@@ -684,3 +716,9 @@ func _add_ramp(body: StaticBody3D, position: Vector3, size: Vector3, angle: floa
     var shape := BoxShape3D.new()
     shape.size = size
     _add_shape(body, shape, position, Vector3(angle, 0.0, 0.0))
+
+# Rampa invisível inclinada no eixo Z: angle positivo desce em direção a -X.
+func _add_ramp_z(body: StaticBody3D, position: Vector3, size: Vector3, angle: float) -> void:
+    var shape := BoxShape3D.new()
+    shape.size = size
+    _add_shape(body, shape, position, Vector3(0.0, 0.0, angle))

@@ -46,6 +46,26 @@ func _physics_process(delta: float) -> void:
     var offset := target.global_position - global_position
     offset.y = 0.0
     var distance := offset.length()
+    # Aggro com limite: o guardião só persegue quem chega perto das
+    # ruínas; longe demais, ele volta para o posto em vez de atravessar
+    # o mapa inteiro atrás do jogador desde o spawn.
+    if distance > 42.0:
+        var home := spawn_position - global_position
+        home.y = 0.0
+        if home.length() > 1.2:
+            velocity.x = home.normalized().x * movement_speed
+            velocity.z = home.normalized().z * movement_speed
+            rotation.y = lerp_angle(rotation.y, atan2(-home.x, -home.z), 1.0 - exp(-5.0 * delta))
+        else:
+            velocity.x = move_toward(velocity.x, 0.0, 7.0 * delta)
+            velocity.z = move_toward(velocity.z, 0.0, 7.0 * delta)
+        if not is_on_floor():
+            velocity.y = maxf(velocity.y - GRAVITY * delta, -TERMINAL_VELOCITY)
+        else:
+            velocity.y = minf(velocity.y, 0.0)
+        move_and_slide()
+        _play_animation("move" if home.length() > 1.2 else "idle")
+        return
     var direction := Vector3.ZERO
     var moving := false
     var attacked := false
