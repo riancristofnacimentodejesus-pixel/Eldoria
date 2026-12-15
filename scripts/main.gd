@@ -50,7 +50,9 @@ func _ready() -> void:
 
     player = PlayerController.new()
     player.name = "Player"
-    player.position = Vector3(0.0, builder.get_height(0.0, 102.0) + 0.16, 102.0)
+    # Spawn na margem leste, sobre a trilha e longe do rio: o ponto antigo
+    # (0, 102) caía dentro do leito do rio, com a câmera embaixo da água.
+    player.position = Vector3(14.0, builder.get_height(14.0, 92.0) + 0.35, 92.0)
     add_child(player)
     _add_placeholder(player, Color(0.85, 0.68, 0.35), 0.38, 1.82)
     player.attack_requested.connect(_spawn_magic)
@@ -82,6 +84,7 @@ func _ready() -> void:
 
     var hud_layer := CanvasLayer.new()
     hud_layer.name = "GameHUDLayer"
+    hud_layer.layer = 5
     add_child(hud_layer)
     hud = TouchControls.new()
     hud_layer.add_child(hud)
