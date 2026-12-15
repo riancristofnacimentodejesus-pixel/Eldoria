@@ -35,10 +35,13 @@ func _ready() -> void:
     player.attack_requested.connect(_spawn_magic)
     player.health_changed.connect(_on_player_health_changed)
     player.defeated.connect(_on_player_defeated)
+    player.respawned.connect(_on_player_respawned)
 
     boss = BossController.new()
     boss.name = "VeilDragon"
-    boss.position = Vector3(22.0, builder.get_height(22.0, -28.0) + 0.12, -28.0)
+    # Sobre o piso interno das ruínas, ao sul do altar, sem nascer
+    # embutido nos colisores do altar/fundação.
+    boss.position = Vector3(22.0, builder.get_height(22.0, -28.0) + 1.05, -24.5)
     boss.target = player
     add_child(boss)
     boss.health_changed.connect(_on_boss_health_changed)
@@ -60,6 +63,7 @@ func _ready() -> void:
     hud.jump_pressed.connect(player.jump)
     hud.run_changed.connect(player.set_run_held)
     hud.hero_selected.connect(_select_hero)
+    hud.restart_pressed.connect(_restart_expedition)
     hud.set_status("Carregando modelos 3D do personagem e do guardião...")
 
     model_loader.load_model("male", player, 1.85)
@@ -131,6 +135,15 @@ func _on_boss_health_changed(current: float, maximum: float) -> void:
 func _on_player_defeated() -> void:
     if hud != null:
         hud.show_defeat()
+
+func _restart_expedition() -> void:
+    if player != null:
+        player.respawn(true)
+
+func _on_player_respawned() -> void:
+    if hud != null:
+        hud.hide_defeat()
+        hud.set_status("Você voltou ao início do vale. Explore e enfrente o guardião.")
 
 func _on_boss_defeated() -> void:
     if hud != null:

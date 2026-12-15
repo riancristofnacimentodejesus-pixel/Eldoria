@@ -6,8 +6,9 @@ var damage := 28.0
 var remaining_life := 2.2
 
 func _ready() -> void:
-    collision_layer = 0
-    collision_mask = 2
+    # Camadas: 1=Mundo, 2=Jogador, 3=Inimigo, 4=Projétil.
+    collision_layer = 8
+    collision_mask = 4
     monitoring = true
     var shape := SphereShape3D.new()
     shape.radius = 0.38

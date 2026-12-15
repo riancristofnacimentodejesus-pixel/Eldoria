@@ -17,6 +17,12 @@ window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 window/handheld/orientation=4
 
+[layer_names]
+3d_physics/layer_1="Mundo"
+3d_physics/layer_2="Jogador"
+3d_physics/layer_3="Inimigo"
+3d_physics/layer_4="Projetil"
+
 [rendering]
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"

@@ -5,6 +5,7 @@ signal dodge_pressed
 signal jump_pressed
 signal hero_selected(key: String)
 signal run_changed(pressed: bool)
+signal restart_pressed
 
 var joystick_touch := -1
 var joystick_vector := Vector2.ZERO
@@ -15,6 +16,7 @@ var player_bar: ProgressBar
 var boss_bar: ProgressBar
 var player_value_label: Label
 var boss_value_label: Label
+var restart_button: Button
 
 func _ready() -> void:
     set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -168,6 +170,31 @@ func _create_buttons() -> void:
     run_button.button_down.connect(func(): run_changed.emit(true))
     run_button.button_up.connect(func(): run_changed.emit(false))
 
+    # Botão de reiniciar: só aparece na tela de derrota, no centro.
+    restart_button = Button.new()
+    restart_button.text = "REINICIAR EXPEDIÇÃO"
+    restart_button.anchor_left = 0.5
+    restart_button.anchor_right = 0.5
+    restart_button.anchor_top = 0.5
+    restart_button.anchor_bottom = 0.5
+    restart_button.offset_left = -120.0
+    restart_button.offset_right = 120.0
+    restart_button.offset_top = 24.0
+    restart_button.offset_bottom = 84.0
+    restart_button.add_theme_font_size_override("font_size", 16)
+    restart_button.add_theme_color_override("font_color", Color(0.94, 0.87, 0.69))
+    var restart_style := StyleBoxFlat.new()
+    restart_style.bg_color = Color(0.035, 0.065, 0.065, 0.92)
+    restart_style.border_color = Color(0.76, 0.63, 0.38, 0.95)
+    restart_style.set_border_width_all(2)
+    restart_style.set_corner_radius_all(14)
+    restart_button.add_theme_stylebox_override("normal", restart_style)
+    restart_button.add_theme_stylebox_override("hover", restart_style)
+    restart_button.add_theme_stylebox_override("pressed", restart_style)
+    restart_button.visible = false
+    restart_button.pressed.connect(func(): restart_pressed.emit())
+    add_child(restart_button)
+
 func _make_button(text_value: String, left: float, top: float, width: float, height: float) -> Button:
     var button := Button.new()
     button.text = text_value
@@ -218,4 +245,10 @@ func show_victory() -> void:
     set_status("VITÓRIA — o guardião do Véu foi derrotado.")
 
 func show_defeat() -> void:
-    set_status("DERROTA — você foi vencido. Reinicie a expedição.")
+    set_status("DERROTA — você foi vencido. Toque em REINICIAR para voltar ao início do vale.")
+    if restart_button != null:
+        restart_button.visible = true
+
+func hide_defeat() -> void:
+    if restart_button != null:
+        restart_button.visible = false

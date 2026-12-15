@@ -3,6 +3,7 @@ extends CharacterBody3D
 signal health_changed(current: float, maximum: float)
 signal attack_requested(origin: Vector3, direction: Vector3)
 signal defeated
+signal respawned
 
 const GRAVITY := 19.6
 const WALK_SPEED := 5.2
@@ -12,6 +13,8 @@ const COYOTE_TIME := 0.12
 const JUMP_BUFFER_TIME := 0.15
 const DODGE_SPEED := 12.0
 const DODGE_DURATION := 0.32
+const TERMINAL_VELOCITY := 28.0
+const KILL_PLANE_Y := -25.0
 
 var movement_camera: Camera3D
 var visual: Node3D
@@ -27,10 +30,17 @@ var invulnerability_timer := 0.0
 var run_held := false
 var coyote_timer := 0.0
 var jump_buffer_timer := 0.0
+var spawn_position := Vector3.ZERO
 
 func _ready() -> void:
-    collision_layer = 1
-    collision_mask = 1
+    # Camadas: 1=Mundo, 2=Jogador, 3=Inimigo, 4=Projétil.
+    # O jogador colide com o mundo e com o dragão (simétrico ao boss).
+    collision_layer = 2
+    collision_mask = 1 | 4
+    floor_snap_length = 0.45
+    floor_max_angle = deg_to_rad(55.0)
+    safe_margin = 0.04
+    spawn_position = global_position
     var shape := CapsuleShape3D.new()
     shape.radius = 0.38
     shape.height = 1.82
@@ -42,6 +52,16 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
     if health <= 0.0:
+        # Morto não congela no ar: continua caindo até o chão, sem input.
+        velocity.x = move_toward(velocity.x, 0.0, 10.0 * delta)
+        velocity.z = move_toward(velocity.z, 0.0, 10.0 * delta)
+        if not is_on_floor():
+            velocity.y = maxf(velocity.y - GRAVITY * delta, -TERMINAL_VELOCITY)
+        else:
+            velocity.y = minf(velocity.y, 0.0)
+        move_and_slide()
+        if global_position.y < KILL_PLANE_Y:
+            respawn(true)
         return
     attack_cooldown = maxf(0.0, attack_cooldown - delta)
     dodge_timer = maxf(0.0, dodge_timer - delta)
@@ -70,7 +90,7 @@ func _physics_process(delta: float) -> void:
         direction = direction.normalized()
 
     if not is_on_floor():
-        velocity.y -= GRAVITY * delta
+        velocity.y = maxf(velocity.y - GRAVITY * delta, -TERMINAL_VELOCITY)
     else:
         velocity.y = minf(velocity.y, 0.0)
 
@@ -98,6 +118,8 @@ func _physics_process(delta: float) -> void:
     move_and_slide()
     global_position.x = clampf(global_position.x, -126.0, 126.0)
     global_position.z = clampf(global_position.z, -126.0, 126.0)
+    if global_position.y < KILL_PLANE_Y:
+        respawn(false)
 
     if direction.length_squared() > 0.01:
         var target_yaw := atan2(-direction.x, -direction.z)
@@ -196,3 +218,15 @@ func take_damage(amount: float) -> void:
     health_changed.emit(health, maximum_health)
     if health <= 0.0:
         defeated.emit()
+
+func respawn(restore_health: bool) -> void:
+    global_position = spawn_position
+    velocity = Vector3.ZERO
+    dodge_timer = 0.0
+    jump_buffer_timer = 0.0
+    coyote_timer = 0.0
+    invulnerability_timer = maxf(invulnerability_timer, 1.0)
+    if restore_health:
+        health = maximum_health
+        health_changed.emit(health, maximum_health)
+    respawned.emit()
