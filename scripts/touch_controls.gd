@@ -19,27 +19,46 @@ var boss_value_label: Label
 func _ready() -> void:
     set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     mouse_filter = Control.MOUSE_FILTER_IGNORE
+    _apply_safe_area()
+    get_tree().root.size_changed.connect(_apply_safe_area)
     _create_hud()
     _create_buttons()
+    queue_redraw()
+
+func _apply_safe_area() -> void:
+    # Recua o HUD inteiro para dentro da área segura (notch, bordas
+    # arredondadas). Filhos ancorados acompanham; o desenho e o toque
+    # do joystick usam coordenadas locais deste Control.
+    var window_size := Vector2(DisplayServer.window_get_size())
+    if window_size.x <= 0.0 or window_size.y <= 0.0:
+        return
+    var safe := DisplayServer.get_display_safe_area()
+    if safe.size.x <= 0 or safe.size.y <= 0:
+        return
+    var viewport_size := get_viewport_rect().size
+    var scale := viewport_size / window_size
+    offset_left = safe.position.x * scale.x
+    offset_top = safe.position.y * scale.y
+    offset_right = -(window_size.x - safe.end.x) * scale.x
+    offset_bottom = -(window_size.y - safe.end.y) * scale.y
     queue_redraw()
 
 func _process(_delta: float) -> void:
     queue_redraw()
 
 func _draw() -> void:
-    var view_size := get_viewport_rect().size
-    joystick_center = Vector2(104.0, view_size.y - 108.0)
+    joystick_center = Vector2(104.0, size.y - 108.0)
     draw_circle(joystick_center, joystick_radius, Color(0.025, 0.055, 0.06, 0.54))
     draw_arc(joystick_center, joystick_radius, 0.0, TAU, 64, Color(0.82, 0.72, 0.48, 0.62), 2.0, true)
     draw_circle(joystick_center + joystick_vector * 48.0, 24.0, Color(0.78, 0.68, 0.43, 0.88))
     draw_arc(joystick_center + joystick_vector * 48.0, 24.0, 0.0, TAU, 40, Color(1.0, 0.91, 0.68, 0.95), 2.0, true)
 
 func _input(event: InputEvent) -> void:
-    var view_size := get_viewport_rect().size
     if event is InputEventScreenTouch:
-        if event.pressed and joystick_touch == -1 and event.position.x < view_size.x * 0.34 and event.position.y > view_size.y * 0.54:
+        var local_position := event.position - global_position
+        if event.pressed and joystick_touch == -1 and local_position.x < size.x * 0.34 and local_position.y > size.y * 0.54:
             joystick_touch = event.index
-            _update_joystick(event.position)
+            _update_joystick(local_position)
             get_viewport().set_input_as_handled()
         elif not event.pressed and event.index == joystick_touch:
             joystick_touch = -1
@@ -47,7 +66,7 @@ func _input(event: InputEvent) -> void:
             _apply_joystick_actions()
             get_viewport().set_input_as_handled()
     elif event is InputEventScreenDrag and event.index == joystick_touch:
-        _update_joystick(event.position)
+        _update_joystick(event.position - global_position)
         get_viewport().set_input_as_handled()
 
 func _update_joystick(position: Vector2) -> void:
