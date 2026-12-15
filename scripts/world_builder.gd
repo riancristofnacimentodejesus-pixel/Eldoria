@@ -8,7 +8,7 @@ var noise := FastNoiseLite.new()
 var detail := FastNoiseLite.new()
 var root: Node3D
 
-func build_world(target: Node3D) -> void:
+func prepare(target: Node3D) -> void:
     root = target
     rng.seed = 7132026
     noise.seed = 4117
@@ -19,18 +19,34 @@ func build_world(target: Node3D) -> void:
     detail.noise_type = FastNoiseLite.TYPE_SIMPLEX
     detail.frequency = 0.065
     detail.fractal_octaves = 3
-    _environment()
-    _terrain()
-    _river()
-    _forest()
-    _ground_cover()
-    _grass()
-    _rocks()
-    _ruins()
-    _bridge()
-    _trail()
+
+# Etapas da construção, na ordem. O main executa uma por vez e deixa a
+# tela de carregamento respirar entre elas; antes tudo rodava de uma vez
+# dentro do _ready, antes do primeiro frame, e o Android fraco ficava
+# só na tela preta sem nenhum sinal de vida.
+func build_steps() -> Array:
+    return [
+        ["Acendendo o céu do vale...", _environment],
+        ["Erguendo as montanhas e o terreno...", _terrain],
+        ["Fazendo o rio correr...", _river],
+        ["Plantando a floresta...", _forest],
+        ["Espalhando plantas e samambaias...", _ground_cover],
+        ["Semeando a grama...", _grass],
+        ["Colocando as pedras...", _rocks],
+        ["Levantando as ruínas...", _ruins],
+        ["Construindo a ponte antiga...", _bridge],
+        ["Abrindo a trilha...", _trail],
+        ["Soltando as partículas mágicas...", _all_particles],
+    ]
+
+func _all_particles() -> void:
     _particles(Vector3(-10.0, _height(-10.0, -70.0) + 3.0, -69.0), 180)
     _particles(Vector3(0.0, 7.0, 0.0), 220)
+
+func build_world(target: Node3D) -> void:
+    prepare(target)
+    for step in build_steps():
+        step[1].call()
 
 func get_height(x: float, z: float) -> float:
     return _height(x, z)
@@ -76,8 +92,10 @@ func _environment() -> void:
     sun.light_color = Color(1.0, 0.84, 0.66)
     sun.light_energy = 1.35
     sun.shadow_enabled = true
-    sun.directional_shadow_max_distance = 105.0
-    sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+    # Sombras mais leves para o Android fraco: 2 cascatas e alcance
+    # menor reduzem muito o custo do primeiro frame e do jogo todo.
+    sun.directional_shadow_max_distance = 70.0
+    sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
     root.add_child(sun)
     var bounce := OmniLight3D.new()
     bounce.position = Vector3(18.0, 8.0, -28.0)
