@@ -12,6 +12,9 @@ var attack_range := 4.3
 var attack_cooldown := 1.6
 var attack_timer := 1.0
 var visual: Node3D
+var animation_player: AnimationPlayer
+var animation_clips := {}
+var current_animation := ""
 
 func _ready() -> void:
     collision_layer = 2
@@ -34,17 +37,21 @@ func _physics_process(delta: float) -> void:
     offset.y = 0.0
     var distance := offset.length()
     var direction := Vector3.ZERO
+    var moving := false
+    var attacked := false
 
     if distance > attack_range * 0.72:
         direction = offset.normalized()
         velocity.x = direction.x * movement_speed
         velocity.z = direction.z * movement_speed
         rotation.y = lerp_angle(rotation.y, atan2(-direction.x, -direction.z), 1.0 - exp(-5.0 * delta))
+        moving = true
     else:
         velocity.x = move_toward(velocity.x, 0.0, 7.0 * delta)
         velocity.z = move_toward(velocity.z, 0.0, 7.0 * delta)
         if attack_timer <= 0.0:
             attack_timer = attack_cooldown
+            attacked = true
             if target.has_method("take_damage"):
                 target.take_damage(9.0)
 
@@ -54,10 +61,75 @@ func _physics_process(delta: float) -> void:
         velocity.y = minf(velocity.y, 0.0)
     move_and_slide()
 
+    if attacked:
+        _play_animation("attack", true)
+    elif moving:
+        _play_animation("move")
+    else:
+        _play_animation("idle")
+
 func set_visual(model: Node3D) -> void:
     if visual != null and is_instance_valid(visual):
         visual.queue_free()
     visual = model
+    animation_player = null
+    animation_clips.clear()
+    current_animation = ""
+    if visual == null:
+        return
+    for item in visual.find_children("*", "AnimationPlayer", true, false):
+        animation_player = item as AnimationPlayer
+        if animation_player != null:
+            break
+    if animation_player != null:
+        _map_animation_clips()
+    _play_animation("idle")
+
+func _map_animation_clips() -> void:
+    var keywords := {
+        "idle": ["idle", "stand", "rest"],
+        "move": ["walk", "run", "fly", "move", "locomotion"],
+        "attack": ["attack", "bite", "claw", "breath", "strike"],
+    }
+    var available := animation_player.get_animation_list()
+    for state in keywords:
+        for animation_name in available:
+            var lower := animation_name.to_lower()
+            var matched := false
+            for keyword in keywords[state]:
+                if lower.contains(keyword):
+                    matched = true
+                    break
+            if matched:
+                animation_clips[state] = animation_name
+                var animation := animation_player.get_animation(animation_name)
+                if animation != null:
+                    animation.loop_mode = Animation.LOOP_NONE if state == "attack" else Animation.LOOP_LINEAR
+                break
+    # Fallbacks seguros quando o GLB não tem todos os clipes.
+    if not animation_clips.has("move") and animation_clips.has("idle"):
+        animation_clips["move"] = animation_clips["idle"]
+    if not animation_clips.has("idle") and available.size() > 0:
+        animation_clips["idle"] = available[0]
+        var fallback := animation_player.get_animation(available[0])
+        if fallback != null and animation_clips.get("attack", "") != available[0]:
+            fallback.loop_mode = Animation.LOOP_LINEAR
+
+func _play_animation(state: String, force_restart := false) -> void:
+    if animation_player == null or not is_instance_valid(animation_player):
+        animation_player = null
+        current_animation = ""
+        return
+    var chosen: String = animation_clips.get(state, "")
+    if chosen == "":
+        return
+    # Não interrompe o clipe de ataque no meio, exceto num novo ataque.
+    var attack_clip: String = animation_clips.get("attack", "")
+    if not force_restart and current_animation == attack_clip and chosen != attack_clip and animation_player.is_playing():
+        return
+    if force_restart or chosen != current_animation or not animation_player.is_playing():
+        current_animation = chosen
+        animation_player.play(chosen, 0.15)
 
 func apply_damage(amount: float) -> void:
     if health <= 0.0:
