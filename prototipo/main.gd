@@ -176,6 +176,7 @@ func _build_terrain() -> void:
 	m.uv1_scale = Vector3(60.0, 60.0, 60.0)
 	m.roughness = 1.0
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	mi.material_override = m
 	add_child(mi)
 	# Colisão do terreno
@@ -202,6 +203,7 @@ func _build_water() -> void:
 	wm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	wm.roughness = 0.12
 	wm.metallic = 0.15
+	wm.cull_mode = BaseMaterial3D.CULL_DISABLED
 	# Fita do rio serpenteando
 	var verts := PackedVector3Array()
 	var idx := PackedInt32Array()
