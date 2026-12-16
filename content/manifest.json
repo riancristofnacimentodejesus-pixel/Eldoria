@@ -1,0 +1,237 @@
+{
+  "version": 2,
+  "files": [
+    {
+      "name": "hero_male.glb",
+      "url": "https://raw.githubusercontent.com/riancristofnacimentodejesus-pixel/Eldoria/main/content/files/hero_male.glb.b64",
+      "sha256": "3c56cfdc1027edd0e4059beaf25016de46dc1ffaa769d10b7037bdf0a23aa542",
+      "size": 6499448,
+      "essential": true,
+      "priority": 0
+    },
+    {
+      "name": "hero_vivi.glb",
+      "url": "https://raw.githubusercontent.com/riancristofnacimentodejesus-pixel/Eldoria/main/content/files/hero_vivi.glb.b64",
+      "sha256": "64c867167c73e62a6db23ea6d95dc02f809fe2296a47b6c4453c139d9bfc6d46",
+      "size": 6152748,
+      "essential": true,
+      "priority": 0
+    },
+    {
+      "name": "pine.glb",
+      "url": "https://static.poly.pizza/3fc02c15-0e5e-4757-a553-2d065e3d0f44.glb",
+      "sha256": "4902bbecd22a9503871f48e5815f33dd7d51f4077299c16e0dd968217e46d435",
+      "size": 2228032,
+      "essential": true,
+      "priority": 1
+    },
+    {
+      "name": "tree_a.glb",
+      "url": "https://static.poly.pizza/2c5938cb-4005-4958-829b-e191be39b3b9.glb",
+      "sha256": "f38d3e28803609be98fc0fe2d3315f505ae2cd338168f12fec1f93299b4d39b6",
+      "size": 2430844,
+      "essential": true,
+      "priority": 1
+    },
+    {
+      "name": "tree_b.glb",
+      "url": "https://static.poly.pizza/856b5db4-21c1-406b-a800-d96843d1ec69.glb",
+      "sha256": "2bbb3d68b88f9d05cddcc1d6d9cd1ec83c8652eda62bc26e973dee2b870415a9",
+      "size": 2385192,
+      "essential": true,
+      "priority": 1
+    },
+    {
+      "name": "tree_c.glb",
+      "url": "https://static.poly.pizza/7bf2aa94-cc44-40d9-a93c-9489eb09e008.glb",
+      "sha256": "b591827c6aad32ec9fd964d878f3925c302d2a144597f1d5e84068df99b880ba",
+      "size": 2479888,
+      "essential": true,
+      "priority": 1
+    },
+    {
+      "name": "twisted_tree.glb",
+      "url": "https://static.poly.pizza/229336e6-4632-4bc7-af2e-ec1f3c8245f7.glb",
+      "sha256": "01c7f5b15d1df6485fd90ce050b015a2023d2717f8c7c535dd12a91cd8a81c73",
+      "size": 3075984,
+      "essential": true,
+      "priority": 1
+    },
+    {
+      "name": "barrel_large.glb",
+      "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0/main/addons/kaykit_dungeon_remastered/Assets/gltf/barrel_large.gltf.glb",
+      "sha256": "9fae6a79056241baf253fe9272dc7a7ddb174e1caf153eb5013c58a596722148",
+      "size": 44292,
+      "essential": true,
+      "priority": 2
+    },
+    {
+      "name": "chest.glb",
+      "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0/main/addons/kaykit_dungeon_remastered/Assets/gltf/chest.gltf.glb",
+      "sha256": "f72fd2201cd42ad399928a0b7bcc34d5b0e6d0624aeaf824fef81852109955f8",
+      "size": 81412,
+      "essential": true,
+      "priority": 2
+    },
+    {
+      "name": "column.glb",
+      "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0/main/addons/kaykit_dungeon_remastered/Assets/gltf/column.gltf.glb",
+      "sha256": "761adf0fcc1a86ab1c42740b7a8ad340d73982f94257e7892b2c7998f98c304e",
+      "size": 20260,
+      "essential": true,
+      "priority": 2
+    },
+    {
+      "name": "stairs_wide.glb",
+      "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0/main/addons/kaykit_dungeon_remastered/Assets/gltf/stairs_wide.gltf.glb",
+      "sha256": "f3301f11a6bb6d9e64fbe625fbc2f0b61ba4f7e1de1ceba348d53c93325d4754",
+      "size": 43372,
+      "essential": true,
+      "priority": 2
+    },
+    {
+      "name": "torch_lit.glb",
+      "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0/main/addons/kaykit_dungeon_remastered/Assets/gltf/torch_lit.gltf.glb",
+      "sha256": "45fcfeb3b129722019d42aef0acae8f6c5f8f6dbdf5d3346ceea1f084b69b396",
+      "size": 31244,
+      "essential": true,
+      "priority": 2
+    },
+    {
+      "name": "wall_arched.glb",
+      "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0/main/addons/kaykit_dungeon_remastered/Assets/gltf/wall_arched.gltf.glb",
+      "sha256": "916a7d81b8d6ebddb069440a0f9ecb14c9c2a1e5cd7769acf2218d630bd56cb8",
+      "size": 69124,
+      "essential": true,
+      "priority": 2
+    },
+    {
+      "name": "wall_broken.glb",
+      "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0/main/addons/kaykit_dungeon_remastered/Assets/gltf/wall_broken.gltf.glb",
+      "sha256": "ee7598ef2b88aaeb7b61e46d5f1da1a059de3860b080b38b7a507ca2f461302c",
+      "size": 69276,
+      "essential": true,
+      "priority": 2
+    },
+    {
+      "name": "wall_cracked.glb",
+      "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0/main/addons/kaykit_dungeon_remastered/Assets/gltf/wall_cracked.gltf.glb",
+      "sha256": "344fb9a709a51b7f04131fded75a5ad38e829d74fcf1784d848f3df0703f804c",
+      "size": 138396,
+      "essential": true,
+      "priority": 2
+    },
+    {
+      "name": "cliff_side_diff.jpg",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/cliff_side/cliff_side_diff_1k.jpg",
+      "sha256": "5c6858541108fc34e5726ecf4d8d942d6301155c489e7341619260f2909570c5",
+      "size": 859756,
+      "essential": true,
+      "priority": 3
+    },
+    {
+      "name": "cliff_side_nor_gl.jpg",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/cliff_side/cliff_side_nor_gl_1k.jpg",
+      "sha256": "28583860810a7d6d8ffddeaaff463408fc580338fd5a92c67b058207e75375a3",
+      "size": 1007837,
+      "essential": true,
+      "priority": 3
+    },
+    {
+      "name": "cobble_diff.jpg",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/grassy_cobblestone/grassy_cobblestone_diff_1k.jpg",
+      "sha256": "9e7ba40919fd1bb4b98397b9522de0e6e537be8ea4121344772238d63fe50fcc",
+      "size": 742841,
+      "essential": true,
+      "priority": 3
+    },
+    {
+      "name": "cobble_nor.jpg",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/grassy_cobblestone/grassy_cobblestone_nor_gl_1k.jpg",
+      "sha256": "f9721ccd828523edbb19b3f391ad706efe3f5fe142133ea9c137bfd2f7751cd9",
+      "size": 1040297,
+      "essential": true,
+      "priority": 3
+    },
+    {
+      "name": "forest_ground_04_diff.jpg",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/forest_ground_04/forest_ground_04_diff_1k.jpg",
+      "sha256": "50a4dda30875020c64385261aa7e00e2155b592302fa6794165f58fae73cbd2c",
+      "size": 1113899,
+      "essential": true,
+      "priority": 3
+    },
+    {
+      "name": "forest_ground_04_nor_gl.jpg",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/forest_ground_04/forest_ground_04_nor_gl_1k.jpg",
+      "sha256": "9c3a0200e02ce40edffbbf9f5f623ef08ea9b1b7812b556182ec978f88887151",
+      "size": 1326812,
+      "essential": true,
+      "priority": 3
+    },
+    {
+      "name": "leafy_grass_diff.jpg",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/leafy_grass/leafy_grass_diff_1k.jpg",
+      "sha256": "cfa40bc9d9417d1852db8753a8d5917f110c40101179f63543c382e39bc05e4a",
+      "size": 1195394,
+      "essential": true,
+      "priority": 3
+    },
+    {
+      "name": "leafy_grass_nor_gl.jpg",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/leafy_grass/leafy_grass_nor_gl_1k.jpg",
+      "sha256": "832328216adc0a7e1f70a31d5ee48c9ab7f2152d83816122736cf42ac4b2ebd6",
+      "size": 1466049,
+      "essential": true,
+      "priority": 3
+    },
+    {
+      "name": "rock_face_03_diff.jpg",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rock_face_03/rock_face_03_diff_1k.jpg",
+      "sha256": "ea48e0e47ad42c8bd312476178b1248ec66f0eb19156a26a1c222f2a40caaf2d",
+      "size": 927082,
+      "essential": true,
+      "priority": 3
+    },
+    {
+      "name": "rock_face_03_nor_gl.jpg",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rock_face_03/rock_face_03_nor_gl_1k.jpg",
+      "sha256": "c6423169583f31715cf0636954bad524e806848a5f2861fcea6794275f726ff0",
+      "size": 1146788,
+      "essential": true,
+      "priority": 3
+    },
+    {
+      "name": "bush.glb",
+      "url": "https://static.poly.pizza/5d3066f4-58ac-46d4-899c-39d9e566e9df.glb",
+      "sha256": "1e73125867d602884365e891158c4ed80772ea1a1ed764a5ae267f3687568d28",
+      "size": 164712,
+      "essential": false,
+      "priority": 4
+    },
+    {
+      "name": "fern.glb",
+      "url": "https://static.poly.pizza/f94d836f-4eb4-4db0-aa53-3ecdddffa527.glb",
+      "sha256": "800c02671b865fd3f524a58fa72b498185a8f43dfe627ef546092027ee73d468",
+      "size": 692724,
+      "essential": false,
+      "priority": 4
+    },
+    {
+      "name": "grass.glb",
+      "url": "https://static.poly.pizza/0a84d74b-eb09-4794-ad58-dd10eed6b11e.glb",
+      "sha256": "aaeb71f0d56dcd7b952ea9341d222ea3cd76525b6fc0afddf0a6321502ccaab5",
+      "size": 79796,
+      "essential": false,
+      "priority": 4
+    },
+    {
+      "name": "rock.glb",
+      "url": "https://static.poly.pizza/aaf0aaa7-c244-430a-908b-2ac57567d81c.glb",
+      "sha256": "c2ab966f16264b4e77de53b61a8a310028eb0a0a74ee40603dba7cf23ca3f322",
+      "size": 1060940,
+      "essential": false,
+      "priority": 4
+    }
+  ]
+}

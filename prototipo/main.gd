@@ -1,9 +1,91 @@
 extends Node3D
-## Eldoria — visual v2
-## Mapa + personagem principal, com assets reais CC0/MIT.
-## Sem loading bloqueante: terreno, herói jogável, câmera e HUD nascem
-## primeiro; modelos/texturas entram em segundo plano (res:// no build
-## completo, download com cache em user:// como fallback).
+## Eldoria — visual v3
+## Primeira abertura: tela de carregamento em tela cheia cobre o jogo até
+## os assets essenciais (personagem, árvores, ruínas, texturas do terreno)
+## estarem prontos — nada de cápsula azul em mapa vazio. Downloads em
+## paralelo (6 simultâneos), por prioridade, com progresso real em bytes.
+## Atualização de conteúdo sem reinstalar o APK: manifesto JSON versionado
+## no GitHub; só arquivos novos/alterados (sha256 diferente) baixam para
+## user://eldoria_content/. Assets embutidos em res:// com hash igual ao
+## do manifesto têm prioridade e não baixam nada. O restante (não
+## essencial) entra em segundo plano depois que o jogo abre.
+## Limite honesto: isto atualiza CONTEÚDO (modelos/texturas). Mudança de
+## código do jogo continua exigindo APK novo.
+
+signal loading_retry_requested
+
+## Arte da tela de carregamento desenhada com formas (sem depender de
+## nenhum asset baixado): céu em gradiente, lua, montanhas, rio e pinheiros.
+class LoadingArt:
+	extends Control
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		resized.connect(queue_redraw)
+	func _draw() -> void:
+		var w := size.x
+		var h := size.y
+		if w < 10.0 or h < 10.0:
+			return
+		# Céu: gradiente do azul-noite ao dourado do horizonte.
+		var top := Color(0.05, 0.10, 0.28)
+		var mid := Color(0.16, 0.34, 0.62)
+		var low := Color(0.98, 0.72, 0.42)
+		var bands := 48
+		for i in bands:
+			var t := float(i) / float(bands - 1)
+			var c := top.lerp(mid, clampf(t * 1.7, 0.0, 1.0)).lerp(low, clampf((t - 0.55) * 2.4, 0.0, 1.0))
+			draw_rect(Rect2(0, h * t, w, h / bands + 1.0), c)
+		# Estrelas (posições fixas pseudo-aleatórias).
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 4242
+		for i in 110:
+			var sx := rng.randf() * w
+			var sy := rng.randf() * h * 0.42
+			var a := clampf(1.0 - sy / (h * 0.42), 0.0, 1.0) * rng.randf_range(0.35, 0.95)
+			draw_circle(Vector2(sx, sy), rng.randf_range(1.0, 2.2), Color(1, 1, 1, a))
+		# Lua com halo.
+		var moon := Vector2(w * 0.80, h * 0.20)
+		draw_circle(moon, h * 0.085, Color(1.0, 0.95, 0.80, 0.18))
+		draw_circle(moon, h * 0.055, Color(1.0, 0.96, 0.85, 0.95))
+		draw_circle(moon + Vector2(h * 0.022, -h * 0.012), h * 0.047, Color(0.13, 0.27, 0.52, 0.85))
+		# Montanhas ao fundo e colinas.
+		var far := PackedVector2Array()
+		var peaks := [0.52, 0.34, 0.46, 0.28, 0.44, 0.36, 0.50, 0.40, 0.54]
+		for i in peaks.size():
+			far.append(Vector2(w * float(i) / float(peaks.size() - 1), h * peaks[i]))
+		far.append(Vector2(w, h))
+		far.append(Vector2(0, h))
+		draw_colored_polygon(far, Color(0.14, 0.24, 0.42, 0.92))
+		var near := PackedVector2Array()
+		var hills := [0.66, 0.58, 0.64, 0.56, 0.63, 0.59, 0.67]
+		for i in hills.size():
+			near.append(Vector2(w * float(i) / float(hills.size() - 1), h * hills[i]))
+		near.append(Vector2(w, h))
+		near.append(Vector2(0, h))
+		draw_colored_polygon(near, Color(0.10, 0.30, 0.22, 0.97))
+		# Rio serpenteando até o horizonte.
+		var river := PackedVector2Array([
+			Vector2(w * 0.44, h), Vector2(w * 0.50, h * 0.80), Vector2(w * 0.47, h * 0.68),
+			Vector2(w * 0.52, h * 0.60), Vector2(w * 0.55, h * 0.60), Vector2(w * 0.52, h * 0.70),
+			Vector2(w * 0.58, h * 0.82), Vector2(w * 0.64, h)])
+		draw_colored_polygon(river, Color(0.55, 0.78, 0.98, 0.75))
+		# Chão escuro na base (atrás da barra de progresso).
+		draw_rect(Rect2(0, h * 0.86, w, h * 0.14), Color(0.04, 0.10, 0.10, 0.88))
+		# Pinheiros em silhueta nas laterais.
+		for spec in [[0.06, 0.86, 0.30], [0.13, 0.88, 0.22], [0.02, 0.90, 0.18],
+				[0.94, 0.86, 0.30], [0.87, 0.88, 0.22], [0.98, 0.90, 0.18]]:
+			var bx: float = w * spec[0]
+			var by: float = h * spec[1]
+			var th: float = h * spec[2]
+			var tw := th * 0.34
+			var pine_col := Color(0.05, 0.16, 0.13, 0.98)
+			draw_rect(Rect2(bx - tw * 0.06, by - th * 0.18, tw * 0.12, th * 0.18), pine_col)
+			for layer in 3:
+				var ly := by - th * (0.14 + 0.26 * layer)
+				var lw := tw * (1.0 - 0.26 * layer)
+				draw_colored_polygon(PackedVector2Array([
+					Vector2(bx - lw * 0.5, ly), Vector2(bx + lw * 0.5, ly),
+					Vector2(bx, ly - th * 0.34)]), pine_col)
 
 const WORLD_SIZE := 360.0
 const GRID := 192
@@ -11,7 +93,60 @@ const SPAWN := Vector3(30.0, 0.0, 74.0)
 const RUINS := Vector3(-58.0, 0.0, 4.0)
 const BRIDGE_Z := 38.0
 const ASSET_DIR := "res://assets/visual/"
-const CACHE_DIR := "user://eldoria_visual_assets/"
+const CACHE_DIR := "user://eldoria_visual_assets/"  # cache legado (builds antigos)
+# --- Atualização de conteúdo (manifesto versionado no GitHub) ---
+# Troque a URL aqui se o manifesto mudar de lugar. Formato:
+# {"version": 1, "files": [{"name","url","sha256","size","essential","priority"}]}
+const MANIFEST_URL := "https://raw.githubusercontent.com/riancristofnacimentodejesus-pixel/Eldoria/main/content/manifest.json"
+const CONTENT_DIR := "user://eldoria_content/"
+const CONTENT_FILES_DIR := "user://eldoria_content/files/"
+const LOCAL_MANIFEST_PATH := "user://eldoria_content/manifest_local.json"
+const MAX_PARALLEL_DOWNLOADS := 6
+const MANIFEST_TIMEOUT_SEC := 6.0
+const DOWNLOAD_TIMEOUT_SEC := 60.0
+const DOWNLOAD_MAX_ATTEMPTS := 3
+# Camadas de colisão: 1=mundo sólido, 2=jogador, 4=objetos físicos, 8=água.
+const LAYER_WORLD := 1
+const LAYER_PLAYER := 2
+const LAYER_PROPS := 4
+const LAYER_WATER := 8
+const QUALITY_NAMES := ["Baixa", "Média", "Alta"]
+const SETTINGS_PATH := "user://eldoria_settings.cfg"
+const KAYKIT_BASE_URL := "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0/main/addons/kaykit_dungeon_remastered/Assets/gltf/"
+# Hashes/tamanhos dos assets embutidos neste APK: se o manifesto pedir o
+# mesmo hash, o arquivo embutido é usado e nada baixa. Se pedir hash
+# diferente, baixa a versão nova para o cache (que passa a ter prioridade).
+const EMBEDDED_ASSETS := {
+	"hero_male.glb": {"sha256": "3c56cfdc1027edd0e4059beaf25016de46dc1ffaa769d10b7037bdf0a23aa542", "size": 6499448, "essential": true, "priority": 0},
+	"hero_vivi.glb": {"sha256": "64c867167c73e62a6db23ea6d95dc02f809fe2296a47b6c4453c139d9bfc6d46", "size": 6152752, "essential": true, "priority": 0},
+	"pine.glb": {"sha256": "4902bbecd22a9503871f48e5815f33dd7d51f4077299c16e0dd968217e46d435", "size": 2228032, "essential": true, "priority": 1},
+	"tree_a.glb": {"sha256": "f38d3e28803609be98fc0fe2d3315f505ae2cd338168f12fec1f93299b4d39b6", "size": 2430844, "essential": true, "priority": 1},
+	"tree_b.glb": {"sha256": "2bbb3d68b88f9d05cddcc1d6d9cd1ec83c8652eda62bc26e973dee2b870415a9", "size": 2385192, "essential": true, "priority": 1},
+	"tree_c.glb": {"sha256": "b591827c6aad32ec9fd964d878f3925c302d2a144597f1d5e84068df99b880ba", "size": 2479888, "essential": true, "priority": 1},
+	"twisted_tree.glb": {"sha256": "01c7f5b15d1df6485fd90ce050b015a2023d2717f8c7c535dd12a91cd8a81c73", "size": 3075984, "essential": true, "priority": 1},
+	"barrel_large.glb": {"sha256": "9fae6a79056241baf253fe9272dc7a7ddb174e1caf153eb5013c58a596722148", "size": 44292, "essential": true, "priority": 2},
+	"chest.glb": {"sha256": "f72fd2201cd42ad399928a0b7bcc34d5b0e6d0624aeaf824fef81852109955f8", "size": 81412, "essential": true, "priority": 2},
+	"column.glb": {"sha256": "761adf0fcc1a86ab1c42740b7a8ad340d73982f94257e7892b2c7998f98c304e", "size": 20260, "essential": true, "priority": 2},
+	"stairs_wide.glb": {"sha256": "f3301f11a6bb6d9e64fbe625fbc2f0b61ba4f7e1de1ceba348d53c93325d4754", "size": 43372, "essential": true, "priority": 2},
+	"torch_lit.glb": {"sha256": "45fcfeb3b129722019d42aef0acae8f6c5f8f6dbdf5d3346ceea1f084b69b396", "size": 31244, "essential": true, "priority": 2},
+	"wall_arched.glb": {"sha256": "916a7d81b8d6ebddb069440a0f9ecb14c9c2a1e5cd7769acf2218d630bd56cb8", "size": 69124, "essential": true, "priority": 2},
+	"wall_broken.glb": {"sha256": "ee7598ef2b88aaeb7b61e46d5f1da1a059de3860b080b38b7a507ca2f461302c", "size": 69276, "essential": true, "priority": 2},
+	"wall_cracked.glb": {"sha256": "344fb9a709a51b7f04131fded75a5ad38e829d74fcf1784d848f3df0703f804c", "size": 138396, "essential": true, "priority": 2},
+	"cliff_side_diff.jpg": {"sha256": "5c6858541108fc34e5726ecf4d8d942d6301155c489e7341619260f2909570c5", "size": 859756, "essential": true, "priority": 3},
+	"cliff_side_nor_gl.jpg": {"sha256": "28583860810a7d6d8ffddeaaff463408fc580338fd5a92c67b058207e75375a3", "size": 1007837, "essential": true, "priority": 3},
+	"cobble_diff.jpg": {"sha256": "9e7ba40919fd1bb4b98397b9522de0e6e537be8ea4121344772238d63fe50fcc", "size": 742841, "essential": true, "priority": 3},
+	"cobble_nor.jpg": {"sha256": "f9721ccd828523edbb19b3f391ad706efe3f5fe142133ea9c137bfd2f7751cd9", "size": 1040297, "essential": true, "priority": 3},
+	"forest_ground_04_diff.jpg": {"sha256": "50a4dda30875020c64385261aa7e00e2155b592302fa6794165f58fae73cbd2c", "size": 1113899, "essential": true, "priority": 3},
+	"forest_ground_04_nor_gl.jpg": {"sha256": "9c3a0200e02ce40edffbbf9f5f623ef08ea9b1b7812b556182ec978f88887151", "size": 1326812, "essential": true, "priority": 3},
+	"leafy_grass_diff.jpg": {"sha256": "cfa40bc9d9417d1852db8753a8d5917f110c40101179f63543c382e39bc05e4a", "size": 1195394, "essential": true, "priority": 3},
+	"leafy_grass_nor_gl.jpg": {"sha256": "832328216adc0a7e1f70a31d5ee48c9ab7f2152d83816122736cf42ac4b2ebd6", "size": 1466049, "essential": true, "priority": 3},
+	"rock_face_03_diff.jpg": {"sha256": "ea48e0e47ad42c8bd312476178b1248ec66f0eb19156a26a1c222f2a40caaf2d", "size": 927082, "essential": true, "priority": 3},
+	"rock_face_03_nor_gl.jpg": {"sha256": "c6423169583f31715cf0636954bad524e806848a5f2861fcea6794275f726ff0", "size": 1146788, "essential": true, "priority": 3},
+	"bush.glb": {"sha256": "1e73125867d602884365e891158c4ed80772ea1a1ed764a5ae267f3687568d28", "size": 164712, "essential": false, "priority": 4},
+	"fern.glb": {"sha256": "800c02671b865fd3f524a58fa72b498185a8f43dfe627ef546092027ee73d468", "size": 692724, "essential": false, "priority": 4},
+	"grass.glb": {"sha256": "aaeb71f0d56dcd7b952ea9341d222ea3cd76525b6fc0afddf0a6321502ccaab5", "size": 79796, "essential": false, "priority": 4},
+	"rock.glb": {"sha256": "c2ab966f16264b4e77de53b61a8a310028eb0a0a74ee40603dba7cf23ca3f322", "size": 1060940, "essential": false, "priority": 4},
+}
 
 const ASSET_URLS := {
 	"tree_a.glb": "https://static.poly.pizza/2c5938cb-4005-4958-829b-e191be39b3b9.glb",
@@ -23,7 +158,10 @@ const ASSET_URLS := {
 	"fern.glb": "https://static.poly.pizza/f94d836f-4eb4-4db0-aa53-3ecdddffa527.glb",
 	"rock.glb": "https://static.poly.pizza/aaf0aaa7-c244-430a-908b-2ac57567d81c.glb",
 	"grass.glb": "https://static.poly.pizza/0a84d74b-eb09-4794-ad58-dd10eed6b11e.glb",
-	"paladin.glb": "https://assets.stoicsoft.com/1designtool/3d/models/paladin/a717b1868f/model.glb",
+	# Personagens anime VRoid CC0 otimizados, hospedados no repo em base64
+	# (o conector do GitHub só publica texto); o jogo decodifica ao baixar.
+	"hero_male.glb": "https://raw.githubusercontent.com/riancristofnacimentodejesus-pixel/Eldoria/main/content/files/hero_male.glb.b64",
+	"hero_vivi.glb": "https://raw.githubusercontent.com/riancristofnacimentodejesus-pixel/Eldoria/main/content/files/hero_vivi.glb.b64",
 	"leafy_grass_diff.jpg": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/leafy_grass/leafy_grass_diff_1k.jpg",
 	"leafy_grass_nor_gl.jpg": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/leafy_grass/leafy_grass_nor_gl_1k.jpg",
 	"forest_ground_04_diff.jpg": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/forest_ground_04/forest_ground_04_diff_1k.jpg",
@@ -73,7 +211,43 @@ var jump_queued := false
 var joy_base: Panel
 var joy_knob: Panel
 var status_label: Label
+var hud_layer: CanvasLayer
 var assets_ready := false
+var background_done := false
+var loading_active := true
+var loading_layer: CanvasLayer
+var loading_bar: ProgressBar
+var loading_stage_label: Label
+var loading_detail_label: Label
+var loading_error_label: Label
+var loading_retry_button: Button
+var manifest_url := MANIFEST_URL
+var ignore_embedded := false  # só p/ teste: simula APK sem assets embutidos
+var wait_background := false
+var fps_probe_sec := 0.0  # só p/ teste: screenshot espera o 2º plano
+var built_groups: Dictionary = {}
+var _dl_queue: Array = []
+var _dl_active: Dictionary = {}
+var _dl_failed: Array = []
+var _dl_retrying := 0
+var _dl_total_bytes := 0
+var _dl_done_bytes := 0
+var _dl_total_files := 0
+var _dl_done_files := 0
+var sun_light: DirectionalLight3D
+var quality := 1  # 0 Baixa, 1 Média (padrão), 2 Alta
+var quality_button: Button
+var fps_label: Label
+var cloud_nodes: Array = []
+var mmi_registry: Array = []  # {node, group, base_range, base_shadow, full_count}
+var tree_collider_positions: Array[Vector3] = []
+var prop_bodies: Array = []
+var swimming := false
+var swim_boost_timer := 0.0
+var in_shallow_water := false
+var _frame_times: Array[float] = []
+var _fps_log_timer := 0.0
+var _fps_label_timer := 0.0
 var shot_mode := ""
 var shot_out := ""
 var shot_frames := 0
@@ -82,6 +256,14 @@ var stone_material: StandardMaterial3D
 var cobble_material: StandardMaterial3D
 var crystal: MeshInstance3D
 var rock_texture: Texture2D
+var hero_is_female := false
+var hero_holder: Node3D
+var weapon_index := 0
+var weapon_names := ["Espada", "Magia", "Arco"]
+var weapon_label: Button
+var attack_timer := 0.0
+var projectiles: Array = []
+var slash_effect: MeshInstance3D
 
 func _init() -> void:
 	noise_a.seed = 12345
@@ -98,6 +280,20 @@ func _init() -> void:
 			shot_mode = arg.trim_prefix("--shot=")
 		elif arg.begins_with("--out="):
 			shot_out = arg.trim_prefix("--out=")
+		elif arg.begins_with("--manifest-url="):
+			manifest_url = arg.trim_prefix("--manifest-url=")
+		elif arg == "--ignore-embedded":
+			ignore_embedded = true
+		elif arg == "--wait-background":
+			wait_background = true
+		elif arg.begins_with("--fps-probe="):
+			fps_probe_sec = float(arg.trim_prefix("--fps-probe="))
+		elif arg.begins_with("--quality="):
+			var q := arg.trim_prefix("--quality=").to_lower()
+			quality = 0 if q == "baixa" else (2 if q == "alta" else 1)
+	var env_manifest := OS.get_environment("ELDORIA_MANIFEST_URL")
+	if env_manifest != "":
+		manifest_url = env_manifest
 
 func river_x(z: float) -> float:
 	return 23.0 * sin(z * 0.03) + 7.0 * sin(z * 0.012 + 1.7)
@@ -150,23 +346,36 @@ func path_mask(x: float, z: float) -> float:
 	return clampf(m, 0.0, 1.0)
 
 func _ready() -> void:
+	Engine.max_fps = 60
+	_load_settings()
+	if shot_mode == "heroine":
+		hero_is_female = true
 	DirAccess.make_dir_recursive_absolute(CACHE_DIR)
+	DirAccess.make_dir_recursive_absolute(CONTENT_FILES_DIR)
 	_build_environment()
 	_build_terrain()
 	_build_water()
 	_build_bridge_and_ruins_base()
 	_build_player()
 	_build_hud()
+	_apply_quality()
+	_build_loading_screen()
+	# Não renderiza o mundo 3D atrás da tela de carregamento: abertura mais
+	# rápida e download sem disputar CPU/GPU com a cena.
+	get_viewport().disable_3d = true
 	_load_assets_async()
+	if shot_mode == "loading":
+		_loading_shot()
 
 func _build_environment() -> void:
 	var sun := DirectionalLight3D.new()
+	sun_light = sun
 	sun.rotation_degrees = Vector3(-54.0, -38.0, 0.0)
 	sun.light_color = Color(1.0, 0.94, 0.84)
 	sun.light_energy = 1.45
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sun.directional_shadow_max_distance = 95.0
+	sun.directional_shadow_max_distance = 60.0  # preset Média; Alta=95, Baixa=sem sombra
 	sun.directional_shadow_split_1 = 0.22
 	add_child(sun)
 	var we := WorldEnvironment.new()
@@ -222,6 +431,7 @@ func _build_clouds() -> void:
 		mi.position = Vector3(rng.randf_range(-320, 320), rng.randf_range(115, 165), rng.randf_range(-340, 60))
 		mi.scale = Vector3(rng.randf_range(1.4, 2.4), 1.0, rng.randf_range(0.7, 1.1))
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		cloud_nodes.append(mi)
 		add_child(mi)
 
 func _terrain_shader() -> Shader:
@@ -340,6 +550,8 @@ func _build_terrain() -> void:
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
 	var body := StaticBody3D.new()
+	body.collision_layer = LAYER_WORLD
+	body.collision_mask = 0
 	var shape := CollisionShape3D.new()
 	var hm := HeightMapShape3D.new()
 	hm.map_width = GRID + 1
@@ -480,6 +692,32 @@ func _cylinder(parent: Node3D, pos: Vector3, radius: float, height: float, mat: 
 	parent.add_child(mi)
 	return mi
 
+## Colisores estáticos simples (caixa/cilindro): baratos e suficientes.
+func _static_body(parent: Node3D) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.collision_layer = LAYER_WORLD
+	body.collision_mask = 0
+	parent.add_child(body)
+	return body
+
+func _add_static_box(parent: Node3D, pos: Vector3, size: Vector3, rot := Vector3.ZERO) -> void:
+	var cs := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = size
+	cs.shape = bs
+	cs.position = pos
+	cs.rotation = rot
+	_static_body(parent).add_child(cs)
+
+func _add_static_cylinder(parent: Node3D, pos: Vector3, radius: float, height: float) -> void:
+	var cs := CollisionShape3D.new()
+	var cyl := CylinderShape3D.new()
+	cyl.radius = radius
+	cyl.height = height
+	cs.shape = cyl
+	cs.position = pos
+	_static_body(parent).add_child(cs)
+
 func _build_bridge_and_ruins_base() -> void:
 	stone_material = StandardMaterial3D.new()
 	stone_material.albedo_color = Color(1.05, 1.02, 0.96)
@@ -517,9 +755,8 @@ func _build_bridge_and_ruins_base() -> void:
 			stone.rotation.z = a - PI * 0.5
 	for xoff in [-10.8, 10.8]:
 		_box(bridge, Vector3(xoff, 1.05, 0), Vector3(3.4, 2.7, 6.0), stone_material)
-	# Colisão simples do tabuleiro em rampas.
-	var body := StaticBody3D.new()
-	bridge.add_child(body)
+	# Colisão simples do tabuleiro em rampas + guarda-corpos sólidos.
+	var body := _static_body(bridge)
 	for i in 5:
 		var t := (float(i) + 0.5) / 5.0
 		var x := lerpf(-length * 0.5, length * 0.5, t)
@@ -532,6 +769,14 @@ func _build_bridge_and_ruins_base() -> void:
 		cs.position = Vector3(x, y, 0)
 		cs.rotation.z = atan(slope)
 		body.add_child(cs)
+		for side in [-2.55, 2.55]:
+			var rail_cs := CollisionShape3D.new()
+			var rail_bs := BoxShape3D.new()
+			rail_bs.size = Vector3(length / 5.0 + 0.4, 1.05, 0.42)
+			rail_cs.shape = rail_bs
+			rail_cs.position = Vector3(x, y + 0.55, side)
+			rail_cs.rotation.z = atan(slope)
+			body.add_child(rail_cs)
 	# Plataforma circular das ruínas.
 	var ruins := Node3D.new()
 	ruins.position = Vector3(RUINS.x, 3.1, RUINS.z)
@@ -540,8 +785,15 @@ func _build_bridge_and_ruins_base() -> void:
 	_cylinder(ruins, Vector3(0, 0.28, 0), 13.5, 0.56, stone_material, 44)
 	_cylinder(ruins, Vector3(0, 0.68, 0), 10.8, 0.5, cobble_material, 40)
 	_cylinder(ruins, Vector3(0, 1.02, 0), 4.4, 0.42, stone_material, 32)
+	# Colisão da plataforma (com rampa de entrada pelo sul, lado do caminho)
+	# e do altar.
+	_add_static_cylinder(ruins, Vector3(0, 0.28, 0), 13.5, 0.56)
+	_add_static_cylinder(ruins, Vector3(0, 0.68, 0), 10.8, 0.5)
+	_add_static_box(ruins, Vector3(0, 0.05, 15.2), Vector3(4.2, 0.3, 4.6), Vector3(deg_to_rad(13.0), 0, 0))
+	_add_static_box(ruins, Vector3(0, 0.62, 11.9), Vector3(4.2, 0.3, 3.4), Vector3(deg_to_rad(11.0), 0, 0))
 	# Altar e cristal do Véu.
 	_box(ruins, Vector3(0, 1.55, 0), Vector3(2.5, 0.75, 1.5), stone_material)
+	_add_static_box(ruins, Vector3(0, 1.55, 0), Vector3(2.5, 0.75, 1.5))
 	crystal = MeshInstance3D.new()
 	var prism := PrismMesh.new()
 	prism.size = Vector3(0.85, 2.3, 0.85)
@@ -569,6 +821,9 @@ func _build_player() -> void:
 	player.position = Vector3(SPAWN.x, height_at(SPAWN.x, SPAWN.z) + 0.4, SPAWN.z)
 	player.floor_snap_length = 0.45
 	player.floor_max_angle = deg_to_rad(52.0)
+	player.collision_layer = LAYER_PLAYER
+	player.collision_mask = LAYER_WORLD | LAYER_PROPS
+	player.safe_margin = 0.08
 	var cs := CollisionShape3D.new()
 	var capsule := CapsuleShape3D.new()
 	capsule.radius = 0.38
@@ -638,6 +893,8 @@ func _panel_style(color: Color, radius := 18) -> StyleBoxFlat:
 
 func _build_hud() -> void:
 	var layer := CanvasLayer.new()
+	hud_layer = layer
+	layer.visible = false  # HUD só aparece quando o essencial estiver pronto
 	add_child(layer)
 	var root := Control.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -674,6 +931,43 @@ func _build_hud() -> void:
 	status_label.add_theme_constant_override("shadow_offset_x", 2)
 	status_label.add_theme_constant_override("shadow_offset_y", 2)
 	root.add_child(status_label)
+	var hero_btn := Button.new()
+	hero_btn.text = "Personagem: Mulher" if hero_is_female else "Personagem: Homem"
+	hero_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	hero_btn.position = Vector2(-238, 16)
+	hero_btn.custom_minimum_size = Vector2(220, 52)
+	hero_btn.add_theme_font_size_override("font_size", 19)
+	hero_btn.add_theme_stylebox_override("normal", _panel_style(Color(0.04, 0.1, 0.18, 0.62), 26))
+	hero_btn.pressed.connect(func() -> void:
+		hero_is_female = not hero_is_female
+		hero_btn.text = "Personagem: Mulher" if hero_is_female else "Personagem: Homem"
+		_build_hero_asset()
+	)
+	root.add_child(hero_btn)
+	quality_button = Button.new()
+	quality_button.text = "Qualidade: " + QUALITY_NAMES[quality]
+	quality_button.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	quality_button.position = Vector2(-238, 76)
+	quality_button.custom_minimum_size = Vector2(220, 48)
+	quality_button.add_theme_font_size_override("font_size", 18)
+	quality_button.add_theme_stylebox_override("normal", _panel_style(Color(0.04, 0.1, 0.18, 0.62), 24))
+	quality_button.pressed.connect(func() -> void:
+		quality = (quality + 1) % 3
+		_apply_quality()
+		_save_settings())
+	root.add_child(quality_button)
+	fps_label = Label.new()
+	fps_label.text = ""
+	fps_label.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	fps_label.position = Vector2(-238, 130)
+	fps_label.custom_minimum_size = Vector2(220, 28)
+	fps_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	fps_label.add_theme_font_size_override("font_size", 16)
+	fps_label.add_theme_color_override("font_color", Color(1, 1, 1, 0.85))
+	fps_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
+	fps_label.add_theme_constant_override("shadow_offset_x", 1)
+	fps_label.add_theme_constant_override("shadow_offset_y", 1)
+	root.add_child(fps_label)
 	joy_base = Panel.new()
 	joy_base.size = Vector2(150, 150)
 	joy_base.position = Vector2(34, 720 - 184)
@@ -686,17 +980,22 @@ func _build_hud() -> void:
 	_update_joy_visual()
 	var buttons := VBoxContainer.new()
 	buttons.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	buttons.position = Vector2(-178, -196)
+	buttons.position = Vector2(-178, -356)
 	buttons.add_theme_constant_override("separation", 12)
 	root.add_child(buttons)
-	for spec in [["PULAR", "jump"], ["CORRER", "run"]]:
+	for spec in [["ATACAR", "attack"], ["ARMA: Espada", "weapon"], ["PULAR", "jump"], ["CORRER", "run"]]:
 		var b := Button.new()
 		b.text = spec[0]
-		b.custom_minimum_size = Vector2(150, 72)
+		b.custom_minimum_size = Vector2(150, 64)
 		b.add_theme_font_size_override("font_size", 21)
 		b.add_theme_stylebox_override("normal", _panel_style(Color(0.04, 0.1, 0.18, 0.62), 36))
 		b.add_theme_stylebox_override("pressed", _panel_style(Color(0.16, 0.42, 0.8, 0.78), 36))
-		if spec[1] == "jump":
+		if spec[1] == "attack":
+			b.button_down.connect(func() -> void: _attack())
+		elif spec[1] == "weapon":
+			weapon_label = b
+			b.button_down.connect(func() -> void: _cycle_weapon())
+		elif spec[1] == "jump":
 			b.button_down.connect(func() -> void: jump_queued = true)
 		else:
 			b.button_down.connect(func() -> void: run_held = true)
@@ -710,6 +1009,8 @@ func _update_joy_visual() -> void:
 	joy_knob.position = base_pos + Vector2(44, 44) + joy_vec * 42.0
 
 func _unhandled_input(event: InputEvent) -> void:
+	if loading_active:
+		return
 	var viewport := get_viewport().get_visible_rect().size
 	if event is InputEventScreenTouch:
 		var t := event as InputEventScreenTouch
@@ -764,8 +1065,18 @@ func _input_vector() -> Vector2:
 		return v.normalized()
 	return joy_vec
 
+## Nível da água na posição (rio, lago, oceano); -999 se não há água.
+func water_level_at(x: float, z: float) -> float:
+	if absf(x - river_x(z)) < 4.6 and z < 138.0:
+		return 0.22 if z < 112.0 else lerpf(0.22, 0.05, _smoothstep(112.0, 140.0, z))
+	if Vector2((x - 74.0) / 28.0, (z + 30.0) / 20.0).length() < 1.0:
+		return 0.18
+	if z > 122.0 and height_at(x, z) < 0.25:
+		return 0.05
+	return -999.0
+
 func _physics_process(delta: float) -> void:
-	if player == null:
+	if player == null or loading_active:
 		return
 	var input := _input_vector()
 	var forward := Vector3(-sin(cam_yaw), 0, -cos(cam_yaw))
@@ -775,8 +1086,34 @@ func _physics_process(delta: float) -> void:
 		wish = wish.normalized()
 	var running := run_held or Input.is_key_pressed(KEY_SHIFT)
 	var speed := 8.6 if running else 5.2
+	# Água: raso freia (resistência); fundo vira nado com flutuação.
+	var water_y := water_level_at(player.global_position.x, player.global_position.z)
+	var depth := water_y - player.global_position.y if water_y > -100.0 else -1.0
+	in_shallow_water = depth > 0.12 and depth <= 0.62
+	if depth > 0.62:
+		swimming = true
+	elif swimming and (depth < 0.35 or (player.is_on_floor() and depth < 0.62)):
+		swimming = false
+	if swimming:
+		speed *= 0.85 if depth < 0.95 else 0.55  # perto da margem, sobe andando
+	elif in_shallow_water:
+		speed *= 0.62
 	var horizontal := wish * speed
-	if player.is_on_floor():
+	if swimming:
+		var float_y := water_y - 0.82  # peito na água, cabeça fora
+		swim_boost_timer = maxf(swim_boost_timer - delta, 0.0)
+		if jump_queued or Input.is_key_pressed(KEY_SPACE):
+			swim_boost_timer = 0.38  # impulso sustentado p/ subir/sair
+		# Ajuda a subir na margem: nadando contra a encosta rasa, sobe junto.
+		var ahead := player.global_position + facing * 1.3
+		if wish.length() > 0.1 and depth < 1.05 and height_at(ahead.x, ahead.z) > water_y - 0.6:
+			swim_boost_timer = maxf(swim_boost_timer, 0.2)
+		if swim_boost_timer > 0.0:
+			vel_y = 3.4
+		else:
+			# Flutuação com amortecimento: não afunda nem quica.
+			vel_y = clampf((float_y - player.global_position.y) * 3.2, -1.6, 1.9)
+	elif player.is_on_floor():
 		vel_y = -1.0
 		if jump_queued or Input.is_key_pressed(KEY_SPACE):
 			vel_y = 7.4
@@ -785,12 +1122,25 @@ func _physics_process(delta: float) -> void:
 	jump_queued = false
 	player.velocity = Vector3(horizontal.x, vel_y, horizontal.z)
 	player.move_and_slide()
+	# Empurrar objetos físicos leves (barris/caixas) andando contra eles.
+	for i in player.get_slide_collision_count():
+		var collision := player.get_slide_collision(i)
+		var collider := collision.get_collider()
+		if collider is RigidBody3D:
+			var push_dir := -collision.get_normal()
+			push_dir.y = 0.0
+			if push_dir.length() > 0.01 and horizontal.length() > 0.4:
+				(collider as RigidBody3D).apply_central_impulse(
+					push_dir.normalized() * 85.0 * delta * clampf(horizontal.length() / 5.2, 0.5, 1.6))
 	if player.global_position.y < -4.0:
 		player.global_position = Vector3(SPAWN.x, height_at(SPAWN.x, SPAWN.z) + 0.5, SPAWN.z)
 		vel_y = 0.0
 	move_speed_now = Vector2(player.velocity.x, player.velocity.z).length()
 	if wish.length() > 0.12:
 		facing = facing.slerp(wish.normalized(), clampf(delta * 10.0, 0.0, 1.0)).normalized()
+	var swim_tilt := -0.52 if swimming else 0.0
+	hero_visual.rotation.x = lerpf(hero_visual.rotation.x, swim_tilt, clampf(delta * 6.0, 0.0, 1.0))
+	hero_visual.position.y = lerpf(hero_visual.position.y, -0.18 if swimming else 0.0, clampf(delta * 6.0, 0.0, 1.0))
 	hero_visual.rotation.y = lerp_angle(hero_visual.rotation.y, atan2(facing.x, facing.z), clampf(delta * 12.0, 0.0, 1.0))
 	anim_time += delta * (1.0 + move_speed_now * 1.35)
 	_animate_hero(delta)
@@ -838,16 +1188,22 @@ func _setup_hero_bones(root: Node3D) -> void:
 	hero_bones.clear()
 	if hero_skeleton == null:
 		return
+	# Rig humanoide VRoid (J_Bip_*), com fallback para nomes Mixamo.
 	var wanted := {
-		"hips": "mixamorig_Hips", "spine": "mixamorig_Spine", "chest": "mixamorig_Spine1",
-		"head": "mixamorig_Head", "arm_l": "mixamorig_LeftArm", "arm_r": "mixamorig_RightArm",
-		"fore_l": "mixamorig_LeftForeArm", "fore_r": "mixamorig_RightForeArm",
-		"leg_l": "mixamorig_LeftUpLeg", "leg_r": "mixamorig_RightUpLeg",
-		"shin_l": "mixamorig_LeftLeg", "shin_r": "mixamorig_RightLeg",
-		"foot_l": "mixamorig_LeftFoot", "foot_r": "mixamorig_RightFoot",
+		"hips": ["J_Bip_C_Hips", "mixamorig_Hips"], "spine": ["J_Bip_C_Spine", "mixamorig_Spine"],
+		"chest": ["J_Bip_C_Chest", "mixamorig_Spine1"], "head": ["J_Bip_C_Head", "mixamorig_Head"],
+		"arm_l": ["J_Bip_L_UpperArm", "mixamorig_LeftArm"], "arm_r": ["J_Bip_R_UpperArm", "mixamorig_RightArm"],
+		"fore_l": ["J_Bip_L_LowerArm", "mixamorig_LeftForeArm"], "fore_r": ["J_Bip_R_LowerArm", "mixamorig_RightForeArm"],
+		"leg_l": ["J_Bip_L_UpperLeg", "mixamorig_LeftUpLeg"], "leg_r": ["J_Bip_R_UpperLeg", "mixamorig_RightUpLeg"],
+		"shin_l": ["J_Bip_L_LowerLeg", "mixamorig_LeftLeg"], "shin_r": ["J_Bip_R_LowerLeg", "mixamorig_RightLeg"],
+		"foot_l": ["J_Bip_L_Foot", "mixamorig_LeftFoot"], "foot_r": ["J_Bip_R_Foot", "mixamorig_RightFoot"],
 	}
 	for key in wanted:
-		var idx := hero_skeleton.find_bone(wanted[key])
+		var idx := -1
+		for bone_name in wanted[key]:
+			idx = hero_skeleton.find_bone(bone_name)
+			if idx >= 0:
+				break
 		if idx >= 0:
 			hero_bones[key] = idx
 			hero_rest[key] = hero_skeleton.get_bone_rest(idx)
@@ -877,15 +1233,22 @@ func _animate_hero(_delta: float) -> void:
 	var stride := sin(anim_time * 3.15)
 	var stride2 := cos(anim_time * 3.15)
 	var swing := stride * lerpf(0.04, 0.78, speed_factor)
+	var airborne := player != null and not player.is_on_floor() and not swimming
+	if airborne:
+		swing = 0.55 if vel_y > 0.0 else 0.25
 	var idle := sin(Time.get_ticks_msec() * 0.0016) * 0.025
 	_pose_bone("leg_l", Vector3.RIGHT, swing)
 	_pose_bone("leg_r", Vector3.RIGHT, -swing)
-	_pose_bone("shin_l", Vector3.RIGHT, maxf(-stride2, 0.0) * 0.72 * speed_factor + 0.03)
-	_pose_bone("shin_r", Vector3.RIGHT, maxf(stride2, 0.0) * 0.72 * speed_factor + 0.03)
+	var knee := 0.85 if airborne else 0.0
+	_pose_bone("shin_l", Vector3.RIGHT, maxf(-stride2, 0.0) * 0.72 * speed_factor + 0.03 + knee)
+	_pose_bone("shin_r", Vector3.RIGHT, maxf(stride2, 0.0) * 0.72 * speed_factor + 0.03 + knee * 0.6)
 	_pose_bone("foot_l", Vector3.RIGHT, -swing * 0.35)
 	_pose_bone("foot_r", Vector3.RIGHT, swing * 0.35)
-	_pose_bone_euler("arm_l", Vector3(-swing * 0.72 + idle, 0.0, -1.18))
-	_pose_bone_euler("arm_r", Vector3(swing * 0.72 - idle, 0.0, 1.18))
+	_pose_bone_euler("arm_l", Vector3(-swing * 0.72 + idle, 0.0, 1.18))
+	var attack_swing := 0.0
+	if attack_timer > 0.0:
+		attack_swing = sin((0.38 - attack_timer) / 0.38 * PI) * -1.9
+	_pose_bone_euler("arm_r", Vector3(swing * 0.72 - idle + attack_swing, 0.0, -1.18))
 	_pose_bone("fore_l", Vector3.RIGHT, -0.22 - maxf(stride, 0.0) * 0.35 * speed_factor)
 	_pose_bone("fore_r", Vector3.RIGHT, -0.22 - maxf(-stride, 0.0) * 0.35 * speed_factor)
 	_pose_bone("spine", Vector3.RIGHT, 0.05 + speed_factor * 0.12 + idle * 0.4)
@@ -898,79 +1261,500 @@ func _animate_hero(_delta: float) -> void:
 		hero_skeleton.set_bone_pose_position(idx, rest.origin + Vector3(0, bob, 0))
 		_pose_bone("hips", Vector3.UP, -stride * 0.06 * speed_factor)
 
+func get_fps_stats() -> Dictionary:
+	if _frame_times.is_empty():
+		return {"avg_fps": 0.0, "min_fps": 0.0, "draw_calls": 0, "primitives": 0}
+	var total := 0.0
+	var worst := 0.0
+	for t in _frame_times:
+		total += t
+		worst = maxf(worst, t)
+	return {
+		"avg_fps": _frame_times.size() / maxf(total, 0.001),
+		"min_fps": 1.0 / maxf(worst, 0.001),
+		"draw_calls": RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
+		"primitives": RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME),
+		"objects": RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_OBJECTS_IN_FRAME),
+	}
+
 func _process(_delta: float) -> void:
+	if assets_ready and _delta > 0.0:
+		_frame_times.append(_delta)
+		if _frame_times.size() > 600:
+			_frame_times.pop_front()
+		_fps_log_timer += _delta
+		_fps_label_timer += _delta
+		if _fps_label_timer > 0.5 and fps_label != null:
+			_fps_label_timer = 0.0
+			var s := get_fps_stats()
+			fps_label.text = "%d FPS" % int(round(float(s["avg_fps"])))
+		if _fps_log_timer > 10.0:
+			_fps_log_timer = 0.0
+			var s := get_fps_stats()
+			print("ELDORIA_FPS quality=", QUALITY_NAMES[quality],
+				" avg=", snappedf(float(s["avg_fps"]), 0.1),
+				" min=", snappedf(float(s["min_fps"]), 0.1),
+				" draw_calls=", s["draw_calls"], " primitives=", s["primitives"],
+				" objects=", s["objects"])
+	if attack_timer > 0.0:
+		attack_timer = maxf(attack_timer - _delta, 0.0)
+		if slash_effect != null:
+			slash_effect.visible = weapon_index == 0
+			slash_effect.rotation.y = hero_visual.rotation.y + (0.38 - attack_timer) * 7.0
+			slash_effect.global_position = player.global_position + Vector3(0, 1.25, 0) + facing * 1.15
+	elif slash_effect != null:
+		slash_effect.visible = false
+	for i in range(projectiles.size() - 1, -1, -1):
+		var pr: Dictionary = projectiles[i]
+		pr["life"] = float(pr["life"]) - _delta
+		var node := pr["node"] as Node3D
+		if float(pr["life"]) <= 0.0 or node == null:
+			if node != null:
+				node.queue_free()
+			projectiles.remove_at(i)
+			continue
+		var vel: Vector3 = pr["vel"]
+		if pr["kind"] == "arrow":
+			vel.y -= 7.0 * _delta
+			pr["vel"] = vel
+			node.look_at(node.global_position + vel, Vector3.UP)
+		node.global_position += vel * _delta
+		projectiles[i] = pr
+	if fps_probe_sec > 0.0 and assets_ready:
+		cam_yaw += _delta * 0.25
+	if loading_active:
+		_update_loading_progress()
 	if crystal != null:
 		crystal.rotation.y += _delta * 0.8
 		crystal.position.y = 3.15 + sin(Time.get_ticks_msec() * 0.0018) * 0.16
 	_update_joy_visual()
-	if shot_mode != "" and assets_ready:
+	if shot_mode != "" and shot_mode != "loading" and assets_ready and (not wait_background or background_done):
 		shot_frames += 1
 		_update_camera(0.0)
 		if shot_frames == 10:
 			_capture_shot()
 
 func _asset_path(file_name: String) -> String:
+	# Versão baixada/atualizada tem prioridade sobre a embutida no APK.
+	var content_path := CONTENT_FILES_DIR + file_name
+	if FileAccess.file_exists(content_path):
+		return content_path
 	var res_path := ASSET_DIR + file_name
-	if ResourceLoader.exists(res_path) or FileAccess.file_exists(res_path):
+	if not ignore_embedded and (ResourceLoader.exists(res_path) or FileAccess.file_exists(res_path)):
 		return res_path
 	var cache_path := CACHE_DIR + file_name
 	if FileAccess.file_exists(cache_path):
 		return cache_path
 	return ""
 
-func _download(url: String, dest: String) -> bool:
+# ================= Qualidade / otimização (Redmi A5 4 GB) =================
+# Baixa: sem sombras, menos grama/folhagem, desenho mais curto, render 75%.
+# Média (padrão): sombras curtas (60 m), vegetação reduzida, render 90%.
+# Alta: sombras 95 m, vegetação cheia, desenho longo, render 100%.
+# Árvores nunca somem por preset (têm colisão de tronco).
+
+func _load_settings() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(SETTINGS_PATH) == OK:
+		quality = clampi(int(cfg.get_value("video", "quality", quality)), 0, 2)
+
+func _save_settings() -> void:
+	var cfg := ConfigFile.new()
+	cfg.set_value("video", "quality", quality)
+	cfg.save(SETTINGS_PATH)
+
+func _density_factor(file_name: String) -> float:
+	if quality == 2:
+		return 1.0
+	match file_name:
+		"grass.glb": return 0.22 if quality == 0 else 0.5
+		"fern.glb": return 0.3 if quality == 0 else 0.6
+		"bush.glb": return 0.4 if quality == 0 else 0.7
+		"tree_b.glb": return 0.45 if quality == 0 else 0.75  # copa extra (canopy)
+		"rock.glb": return 0.7 if quality == 0 else 1.0
+		_: return 1.0  # árvores com colisão ficam todas
+
+func _apply_quality(log_it := true) -> void:
+	if quality_button != null:
+		quality_button.text = "Qualidade: " + QUALITY_NAMES[quality]
+	if sun_light != null:
+		sun_light.shadow_enabled = quality > 0
+		sun_light.directional_shadow_max_distance = 60.0 if quality == 1 else 95.0
+	var range_factor := 0.6 if quality == 0 else (1.0 if quality == 1 else 1.35)
+	for entry in mmi_registry:
+		var mmi := entry["node"] as MultiMeshInstance3D
+		if not is_instance_valid(mmi):
+			continue
+		mmi.visibility_range_end = float(entry["base_range"]) * range_factor
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON \
+			if quality > 0 and bool(entry["base_shadow"]) \
+			else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var is_canopy := mmi.multimesh != null and int(entry["full_count"]) > 200 and str(entry["file"]) == "tree_b.glb"
+		var factor := _density_factor(str(entry["file"])) if (is_canopy or str(entry["file"]) != "tree_b.glb") else 1.0
+		if mmi.multimesh != null:
+			mmi.multimesh.visible_instance_count = maxi(1, int(int(entry["full_count"]) * factor))
+	for i in cloud_nodes.size():
+		(cloud_nodes[i] as MeshInstance3D).visible = quality == 2 or i % 2 == 0
+	var vp := get_viewport()
+	if vp != null:
+		vp.scaling_3d_scale = 0.75 if quality == 0 else (0.9 if quality == 1 else 1.0)
+		vp.msaa_3d = Viewport.MSAA_DISABLED if quality == 0 else (Viewport.MSAA_2X if quality == 1 else Viewport.MSAA_4X)
+	if log_it:
+		print("ELDORIA_QUALITY ", QUALITY_NAMES[quality])
+
+# ================= Tela de carregamento =================
+
+func _build_loading_screen() -> void:
+	loading_layer = CanvasLayer.new()
+	loading_layer.layer = 100
+	add_child(loading_layer)
+	var root := Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_STOP  # bloqueia o jogo atrás
+	loading_layer.add_child(root)
+	var art := LoadingArt.new()
+	art.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.add_child(art)
+	var center := VBoxContainer.new()
+	center.set_anchors_preset(Control.PRESET_CENTER)
+	center.alignment = BoxContainer.ALIGNMENT_CENTER
+	center.add_theme_constant_override("separation", 10)
+	center.position = Vector2(-340, -230)
+	center.size = Vector2(680, 460)
+	root.add_child(center)
+	var title := Label.new()
+	title.text = "E L D O R I A"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var title_settings := LabelSettings.new()
+	title_settings.font_size = 76
+	title_settings.font_color = Color(1.0, 0.88, 0.55)
+	title_settings.outline_size = 10
+	title_settings.outline_color = Color(0.10, 0.06, 0.02, 0.85)
+	title_settings.shadow_color = Color(0, 0, 0, 0.6)
+	title_settings.shadow_offset = Vector2(3, 4)
+	title.label_settings = title_settings
+	center.add_child(title)
+	var subtitle := Label.new()
+	subtitle.text = "—  Vale do Véu  —"
+	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	subtitle.add_theme_font_size_override("font_size", 26)
+	subtitle.add_theme_color_override("font_color", Color(0.92, 0.96, 1.0, 0.95))
+	subtitle.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
+	subtitle.add_theme_constant_override("shadow_offset_x", 2)
+	subtitle.add_theme_constant_override("shadow_offset_y", 2)
+	center.add_child(subtitle)
+	var spacer := Control.new()
+	spacer.custom_minimum_size = Vector2(1, 150)
+	center.add_child(spacer)
+	loading_stage_label = Label.new()
+	loading_stage_label.text = "Verificando atualizações…"
+	loading_stage_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	loading_stage_label.add_theme_font_size_override("font_size", 23)
+	loading_stage_label.add_theme_color_override("font_color", Color.WHITE)
+	loading_stage_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
+	loading_stage_label.add_theme_constant_override("shadow_offset_x", 2)
+	loading_stage_label.add_theme_constant_override("shadow_offset_y", 2)
+	center.add_child(loading_stage_label)
+	loading_bar = ProgressBar.new()
+	loading_bar.min_value = 0
+	loading_bar.max_value = 100
+	loading_bar.value = 0
+	loading_bar.show_percentage = false
+	loading_bar.custom_minimum_size = Vector2(620, 26)
+	loading_bar.add_theme_stylebox_override("background", _panel_style(Color(0.02, 0.05, 0.10, 0.85), 13))
+	loading_bar.add_theme_stylebox_override("fill", _panel_style(Color(0.98, 0.76, 0.30, 1.0), 13))
+	center.add_child(loading_bar)
+	loading_detail_label = Label.new()
+	loading_detail_label.text = ""
+	loading_detail_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	loading_detail_label.add_theme_font_size_override("font_size", 19)
+	loading_detail_label.add_theme_color_override("font_color", Color(0.90, 0.95, 1.0, 0.95))
+	loading_detail_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
+	loading_detail_label.add_theme_constant_override("shadow_offset_x", 1)
+	loading_detail_label.add_theme_constant_override("shadow_offset_y", 1)
+	center.add_child(loading_detail_label)
+	loading_error_label = Label.new()
+	loading_error_label.visible = false
+	loading_error_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	loading_error_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	loading_error_label.add_theme_font_size_override("font_size", 21)
+	loading_error_label.add_theme_color_override("font_color", Color(1.0, 0.80, 0.72))
+	loading_error_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
+	loading_error_label.add_theme_constant_override("shadow_offset_x", 2)
+	loading_error_label.add_theme_constant_override("shadow_offset_y", 2)
+	center.add_child(loading_error_label)
+	loading_retry_button = Button.new()
+	loading_retry_button.text = "Tentar de novo"
+	loading_retry_button.visible = false
+	loading_retry_button.custom_minimum_size = Vector2(300, 64)
+	loading_retry_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	loading_retry_button.add_theme_font_size_override("font_size", 24)
+	loading_retry_button.add_theme_stylebox_override("normal", _panel_style(Color(0.55, 0.36, 0.08, 0.95), 32))
+	loading_retry_button.add_theme_stylebox_override("pressed", _panel_style(Color(0.85, 0.58, 0.14, 1.0), 32))
+	loading_retry_button.pressed.connect(func() -> void:
+		loading_retry_button.visible = false
+		loading_error_label.visible = false
+		loading_retry_requested.emit())
+	center.add_child(loading_retry_button)
+
+func _set_loading_stage(text: String) -> void:
+	if loading_stage_label != null:
+		loading_stage_label.text = text
+	print("ELDORIA_LOADING ", text)
+
+func _priority_stage_text(priority: int) -> String:
+	match priority:
+		0: return "Chamando o personagem…"
+		1: return "Plantando a floresta do Vale do Véu…"
+		2: return "Levantando as ruínas antigas…"
+		3: return "Pintando o chão, as pedras e os caminhos…"
+		_: return "Espalhando os detalhes do vale…"
+
+func _update_loading_progress() -> void:
+	if loading_bar == null or not loading_active:
+		return
+	if _dl_total_bytes <= 0:
+		return
+	var in_flight := 0
+	var current_priority := 99
+	for http in _dl_active:
+		var item: Dictionary = _dl_active[http]
+		var got := (http as HTTPRequest).get_downloaded_bytes()
+		in_flight += mini(got, int(item.get("size", got)))
+		current_priority = mini(current_priority, int(item.get("priority", 4)))
+	if current_priority == 99 and not _dl_queue.is_empty():
+		current_priority = int((_dl_queue[0] as Dictionary).get("priority", 4))
+	var done := mini(_dl_done_bytes + in_flight, _dl_total_bytes)
+	# Download ocupa 0–90% da barra; os 10% finais são a montagem do mundo.
+	var frac := float(done) / float(_dl_total_bytes)
+	loading_bar.value = frac * 90.0
+	loading_detail_label.text = "%d%%  •  %.1f MB de %.1f MB  •  %d de %d arquivos" % [
+		int(round(frac * 100.0)), done / 1048576.0, _dl_total_bytes / 1048576.0,
+		_dl_done_files, _dl_total_files]
+	if current_priority != 99:
+		loading_stage_label.text = _priority_stage_text(current_priority)
+
+func _show_loading_error(message: String) -> void:
+	_set_loading_stage("Não consegui preparar o Vale do Véu")
+	loading_error_label.text = message
+	loading_error_label.visible = true
+	loading_retry_button.visible = true
+	print("ELDORIA_LOADING_ERROR ", message)
+
+func _finish_loading_screen() -> void:
+	loading_bar.value = 100.0
+	loading_detail_label.text = "100%"
+	_set_loading_stage("Entrando no Vale do Véu…")
+	await get_tree().create_timer(0.35).timeout
+	loading_active = false
+	get_viewport().disable_3d = false
+	if hud_layer != null:
+		hud_layer.visible = true
+	var tween := create_tween()
+	tween.tween_property(loading_layer, "offset:y", -40.0, 0.45)
+	# CanvasLayer não tem modulate: some de uma vez após o deslize curto.
+	await tween.finished
+	loading_layer.visible = false
+	loading_layer.queue_free()
+	loading_layer = null
+
+func _loading_shot() -> void:
+	await get_tree().create_timer(2.2).timeout
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_capture_shot()
+
+# ================= Manifesto / atualização de conteúdo =================
+
+func _fallback_url(file_name: String) -> String:
+	if ASSET_URLS.has(file_name):
+		return ASSET_URLS[file_name]
+	if file_name in KAYKIT_FILES:
+		return KAYKIT_BASE_URL + file_name.replace(".glb", ".gltf.glb")
+	return ""
+
+func _fallback_manifest() -> Dictionary:
+	var files: Array = []
+	for file_name in EMBEDDED_ASSETS:
+		var meta: Dictionary = EMBEDDED_ASSETS[file_name]
+		files.append({
+			"name": file_name, "url": _fallback_url(file_name),
+			"sha256": meta["sha256"], "size": meta["size"],
+			"essential": meta["essential"], "priority": meta["priority"]})
+	return {"version": 0, "files": files}
+
+func _read_local_manifest() -> Dictionary:
+	if not FileAccess.file_exists(LOCAL_MANIFEST_PATH):
+		return {}
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(LOCAL_MANIFEST_PATH))
+	if parsed is Dictionary and (parsed as Dictionary).has("files"):
+		return parsed
+	return {}
+
+func _fetch_remote_manifest() -> Dictionary:
 	var http := HTTPRequest.new()
-	http.timeout = 90.0
+	http.timeout = MANIFEST_TIMEOUT_SEC
+	http.use_threads = true
 	add_child(http)
-	var err := http.request(url)
+	var err := http.request(manifest_url)
 	if err != OK:
 		http.queue_free()
-		return false
+		print("ELDORIA_CONTENT manifest fetch failed err=", err)
+		return {}
 	var result: Array = await http.request_completed
 	http.queue_free()
 	if result[0] != HTTPRequest.RESULT_SUCCESS or int(result[1]) != 200:
-		return false
-	var body: PackedByteArray = result[3]
-	if body.size() < 1024:
-		return false
-	var file := FileAccess.open(dest, FileAccess.WRITE)
-	if file == null:
-		return false
-	file.store_buffer(body)
-	file.close()
-	return true
+		print("ELDORIA_CONTENT manifest fetch failed result=", result[0], " code=", result[1])
+		return {}
+	var parsed: Variant = JSON.parse_string((result[3] as PackedByteArray).get_string_from_utf8())
+	if parsed is Dictionary and (parsed as Dictionary).get("files") is Array:
+		return parsed
+	print("ELDORIA_CONTENT manifest invalid")
+	return {}
 
-func _ensure_assets() -> void:
-	var missing: Array[String] = []
-	for file_name in ASSET_URLS:
-		if _asset_path(file_name) == "":
-			missing.append(file_name)
-	var kaykit_missing := false
-	for file_name in KAYKIT_FILES:
-		if _asset_path(file_name) == "":
-			kaykit_missing = true
-	var total := missing.size() + (1 if kaykit_missing else 0)
-	var done := 0
-	for file_name in missing:
-		status_label.text = "Baixando o Vale do Véu… %d/%d" % [done, total]
-		await _download(ASSET_URLS[file_name], CACHE_DIR + file_name)
-		done += 1
-	if kaykit_missing:
-		status_label.text = "Baixando as ruínas antigas…"
-		var zip_path := CACHE_DIR + "kaykit_dungeon.zip"
-		if await _download(KAYKIT_ZIP_URL, zip_path):
-			var zip := ZIPReader.new()
-			if zip.open(zip_path) == OK:
-				for member in zip.get_files():
-					var base := member.get_file()
-					var normalized := base.replace(".gltf.glb", ".glb")
-					if normalized in KAYKIT_FILES:
-						var data := zip.read_file(member)
-						var out := FileAccess.open(CACHE_DIR + normalized, FileAccess.WRITE)
-						if out != null:
-							out.store_buffer(data)
-							out.close()
-				zip.close()
+func _save_local_manifest(manifest: Dictionary) -> void:
+	DirAccess.make_dir_recursive_absolute(CONTENT_DIR)
+	var file := FileAccess.open(LOCAL_MANIFEST_PATH, FileAccess.WRITE)
+	if file != null:
+		file.store_string(JSON.stringify(manifest, "\t"))
+		file.close()
+
+func _file_sha256(path: String) -> String:
+	if not FileAccess.file_exists(path):
+		return ""
+	return FileAccess.get_sha256(path).to_lower()
+
+## Decide o que precisa baixar. Zero download quando: cache já tem o hash
+## do manifesto, ou o asset embutido no APK tem o mesmo hash do manifesto.
+func _plan_downloads(manifest: Dictionary) -> Dictionary:
+	var essential: Array = []
+	var background: Array = []
+	var satisfied := 0
+	for raw in manifest.get("files", []):
+		if not (raw is Dictionary):
+			continue
+		var entry: Dictionary = raw
+		var file_name := str(entry.get("name", "")).get_file()
+		if file_name == "" or file_name != str(entry.get("name", "")):
+			continue  # nome inválido / tentativa de caminho: ignora
+		var meta: Dictionary = EMBEDDED_ASSETS.get(file_name, {})
+		var sha := str(entry.get("sha256", meta.get("sha256", ""))).to_lower()
+		var size := int(entry.get("size", meta.get("size", 0)))
+		var is_essential := bool(entry.get("essential", meta.get("essential", true)))
+		var priority := int(entry.get("priority", meta.get("priority", 3 if is_essential else 4)))
+		var url := str(entry.get("url", ""))
+		if url == "":
+			url = _fallback_url(file_name)
+		var item := {"name": file_name, "url": url, "sha256": sha, "size": size,
+			"essential": is_essential, "priority": priority, "attempts": 0}
+		if _file_sha256(CONTENT_FILES_DIR + file_name) == sha and sha != "":
+			satisfied += 1
+			continue
+		if not ignore_embedded and sha != "" and str(meta.get("sha256", "")) == sha \
+				and (ResourceLoader.exists(ASSET_DIR + file_name) or FileAccess.file_exists(ASSET_DIR + file_name)):
+			satisfied += 1  # embutido no APK e atualizado: zero download
+			continue
+		if _file_sha256(CACHE_DIR + file_name) == sha and sha != "":
+			satisfied += 1
+			continue
+		if url == "":
+			continue
+		if is_essential:
+			essential.append(item)
+		else:
+			background.append(item)
+	var by_priority := func(a: Dictionary, b: Dictionary) -> bool:
+		if int(a["priority"]) != int(b["priority"]):
+			return int(a["priority"]) < int(b["priority"])
+		return int(a["size"]) > int(b["size"])
+	essential.sort_custom(by_priority)
+	background.sort_custom(by_priority)
+	return {"essential": essential, "background": background, "satisfied": satisfied}
+
+# ================= Downloads paralelos com progresso real =================
+
+func _download_queue(items: Array) -> Array:
+	_dl_queue = items.duplicate()
+	_dl_active.clear()
+	_dl_failed.clear()
+	_dl_retrying = 0
+	_dl_total_files = items.size()
+	_dl_done_files = 0
+	_dl_total_bytes = 0
+	_dl_done_bytes = 0
+	for item in items:
+		_dl_total_bytes += maxi(int((item as Dictionary).get("size", 0)), 1)
+	while not _dl_queue.is_empty() or not _dl_active.is_empty() or _dl_retrying > 0:
+		while _dl_active.size() < MAX_PARALLEL_DOWNLOADS and not _dl_queue.is_empty():
+			_start_download(_dl_queue.pop_front())
+		await get_tree().process_frame
+	return _dl_failed.duplicate()
+
+func _start_download(item: Dictionary) -> void:
+	DirAccess.make_dir_recursive_absolute(CONTENT_FILES_DIR)
+	var part_path := CONTENT_FILES_DIR + str(item["name"]) + ".part"
+	var http := HTTPRequest.new()
+	http.timeout = DOWNLOAD_TIMEOUT_SEC
+	http.use_threads = true
+	http.download_chunk_size = 262144
+	http.download_file = ProjectSettings.globalize_path(part_path)
+	add_child(http)
+	_dl_active[http] = item
+	http.request_completed.connect(_on_download_completed.bind(http))
+	var err := http.request(str(item["url"]))
+	if err != OK:
+		_on_download_completed(HTTPRequest.RESULT_CANT_CONNECT, 0, PackedStringArray(), PackedByteArray(), http)
+
+func _on_download_completed(result: int, code: int, _headers: PackedStringArray, _body: PackedByteArray, http: HTTPRequest) -> void:
+	if not _dl_active.has(http):
+		return
+	var item: Dictionary = _dl_active[http]
+	_dl_active.erase(http)
+	http.queue_free()
+	var file_name := str(item["name"])
+	var part_path := CONTENT_FILES_DIR + file_name + ".part"
+	var dest_path := CONTENT_FILES_DIR + file_name
+	var ok := result == HTTPRequest.RESULT_SUCCESS and code == 200 and FileAccess.file_exists(part_path)
+	if ok:
+		var f := FileAccess.open(part_path, FileAccess.READ)
+		ok = f != null and f.get_length() > 1024
+		if f != null:
+			f.close()
+	if ok and str(item["url"]).ends_with(".b64"):
+		# Conteúdo hospedado em base64 no repo: decodifica e só então valida.
+		var decoded := Marshalls.base64_to_raw(FileAccess.get_file_as_string(part_path))
+		ok = decoded.size() > 1024
+		if ok:
+			var out := FileAccess.open(part_path, FileAccess.WRITE)
+			ok = out != null
+			if ok:
+				out.store_buffer(decoded)
+				out.close()
+	if ok and str(item["sha256"]) != "":
+		ok = _file_sha256(part_path) == str(item["sha256"])
+	if ok:
+		if FileAccess.file_exists(dest_path):
+			DirAccess.remove_absolute(dest_path)
+		ok = DirAccess.rename_absolute(part_path, dest_path) == OK
+	if ok:
+		_dl_done_bytes += maxi(int(item["size"]), 1)
+		_dl_done_files += 1
+		print("ELDORIA_CONTENT downloaded ", file_name, " bytes=", item["size"])
+		return
+	if FileAccess.file_exists(part_path):
+		DirAccess.remove_absolute(part_path)
+	item["attempts"] = int(item["attempts"]) + 1
+	print("ELDORIA_CONTENT download failed ", file_name, " attempt=", item["attempts"],
+		" result=", result, " code=", code)
+	if int(item["attempts"]) < DOWNLOAD_MAX_ATTEMPTS:
+		_dl_retrying += 1
+		await get_tree().create_timer(1.0 * int(item["attempts"])).timeout
+		_dl_retrying -= 1
+		_dl_queue.push_front(item)
+	else:
+		_dl_done_bytes += maxi(int(item["size"]), 1)
+		_dl_done_files += 1
+		_dl_failed.append(item)
 
 func _load_texture(file_name: String) -> Texture2D:
 	var path := _asset_path(file_name)
@@ -983,6 +1767,10 @@ func _load_texture(file_name: String) -> Texture2D:
 	var image := Image.load_from_file(path)
 	if image == null:
 		return null
+	# Teto de 1K: textura maior que isso só pesa no Redmi A5.
+	if image.get_width() > 1024 or image.get_height() > 1024:
+		var scale := 1024.0 / float(maxi(image.get_width(), image.get_height()))
+		image.resize(int(image.get_width() * scale), int(image.get_height() * scale), Image.INTERPOLATE_LANCZOS)
 	image.generate_mipmaps()
 	return ImageTexture.create_from_image(image)
 
@@ -1150,7 +1938,12 @@ func _scatter_multimesh(file_name: String, transforms: Array[Transform3D], visib
 			mmi.visibility_range_end = visibility_end
 			mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mmi.set_meta("group", file_name)
 			add_child(mmi)
+			mmi_registry.append({"node": mmi, "file": file_name,
+				"base_range": visibility_end, "base_shadow": shadows,
+				"full_count": list.size()})
+	_apply_quality(false)
 
 func _valid_scatter(x: float, z: float, allow_steep := false) -> bool:
 	var h := height_at(x, z)
@@ -1167,6 +1960,10 @@ func _valid_scatter(x: float, z: float, allow_steep := false) -> bool:
 	if absf(z - BRIDGE_Z) < 5.0 and absf(x - river_x(BRIDGE_Z)) < 18.0:
 		return false
 	if path_mask(x, z) > 0.25:
+		return false
+	if Vector2(x - 94.0, z - 66.0).length() < 24.0:
+		return false
+	if Vector2(x + 40.0, z - 88.0).length() < 22.0:
 		return false
 	if not allow_steep:
 		var slope := absf(height_at(x + 2.0, z) - height_at(x - 2.0, z)) + absf(height_at(x, z + 2.0) - height_at(x, z - 2.0))
@@ -1211,38 +2008,91 @@ func _make_transforms(count: int, min_scale: float, max_scale: float, seed_value
 		result.append(Transform3D(basis, Vector3(x, height_at(x, z) - 0.12, z)))
 	return result
 
-func _build_vegetation() -> void:
-	# Árvores reais detalhadas; escalas conferidas pelos bounds dos GLBs.
-	_scatter_multimesh("tree_a.glb", _make_transforms(92, 1.25, 2.0, 101, true), 230.0, true, Color(0.82, 0.98, 0.8))
-	_scatter_multimesh("tree_b.glb", _make_transforms(84, 1.25, 1.95, 202, true), 230.0, true, Color(0.85, 1.0, 0.82))
-	_scatter_multimesh("tree_c.glb", _make_transforms(66, 1.2, 1.9, 303, true), 225.0, true, Color(0.8, 0.97, 0.78))
-	_scatter_multimesh("pine.glb", _make_transforms(54, 1.2, 1.95, 404, true), 240.0, true, Color(0.78, 0.95, 0.8))
-	_scatter_multimesh("bush.glb", _make_transforms(64, 0.75, 1.5, 505, false), 120.0, true)
-	_scatter_multimesh("fern.glb", _make_transforms(300, 0.32, 0.58, 606, false), 82.0, false)
-	_scatter_multimesh("grass.glb", _make_transforms(1450, 0.75, 1.45, 707, false), 72.0, false)
-	_scatter_multimesh("rock.glb", _make_transforms(52, 0.32, 0.95, 808, false), 165.0, true)
+func _scatter_group(key: String, file_name: String, transforms: Array[Transform3D],
+		visibility_end: float, shadows: bool, tint := Color.WHITE, only_material := "") -> void:
+	if built_groups.has(key) or _asset_path(file_name) == "":
+		return
+	built_groups[key] = true
+	_scatter_multimesh(file_name, transforms, visibility_end, shadows, tint, only_material)
+
+## Troncos sólidos: um corpo estático com um cilindro por árvore.
+func _add_trunk_colliders(transforms: Array[Transform3D], radius_factor := 0.30) -> void:
+	var body := _static_body(self)
+	for xf in transforms:
+		var s := xf.basis.get_scale().x
+		var cs := CollisionShape3D.new()
+		var cyl := CylinderShape3D.new()
+		cyl.radius = clampf(radius_factor * s, 0.28, 0.62)
+		cyl.height = 4.0
+		cs.shape = cyl
+		cs.position = xf.origin + Vector3(0, 1.8, 0)
+		body.add_child(cs)
+		tree_collider_positions.append(xf.origin)
+
+func _add_rock_colliders(transforms: Array[Transform3D]) -> void:
+	var body := _static_body(self)
+	for xf in transforms:
+		var s := xf.basis.get_scale().x
+		if s < 0.62:
+			continue  # pedra pequena: passa por cima, sem colisor
+		var cs := CollisionShape3D.new()
+		var cyl := CylinderShape3D.new()
+		cyl.radius = clampf(0.62 * s, 0.32, 0.7)
+		cyl.height = clampf(1.5 * s, 0.7, 1.6)
+		cs.shape = cyl
+		cs.position = xf.origin + Vector3(0, cyl.height * 0.32, 0)
+		body.add_child(cs)
+
+## Árvores (essencial): o vale já abre com floresta de verdade.
+func _build_vegetation_essential() -> void:
+	for spec in [["tree_a", "tree_a.glb", 92, 1.25, 2.0, 101, Color(0.82, 0.98, 0.8)],
+			["tree_b", "tree_b.glb", 84, 1.25, 1.95, 202, Color(0.85, 1.0, 0.82)],
+			["tree_c", "tree_c.glb", 66, 1.2, 1.9, 303, Color(0.8, 0.97, 0.78)],
+			["pine", "pine.glb", 54, 1.2, 1.95, 404, Color(0.78, 0.95, 0.8)]]:
+		if built_groups.has(spec[0]) or _asset_path(spec[1]) == "":
+			continue
+		var transforms := _make_transforms(spec[2], spec[3], spec[4], spec[5], true)
+		_scatter_group(spec[0], spec[1], transforms, 175.0, true, spec[6])
+		_add_trunk_colliders(transforms)
 	# Massa de copa escura entre as árvores detalhadas: fecha a floresta
 	# como na foto-conceito sem multiplicar árvores caras.
-	var canopy := _make_transforms(240, 1.5, 2.3, 1111, true)
-	for i in canopy.size():
-		var xf := canopy[i]
-		xf.origin.y += 0.4
-		canopy[i] = xf
-	_scatter_multimesh("tree_b.glb", canopy, 190.0, true, Color(0.58, 0.88, 0.58), "leaves")
+	if not built_groups.has("canopy") and _asset_path("tree_b.glb") != "":
+		var canopy := _make_transforms(240, 1.5, 2.3, 1111, true)
+		for i in canopy.size():
+			var xf := canopy[i]
+			xf.origin.y += 0.4
+			canopy[i] = xf
+		_scatter_group("canopy", "tree_b.glb", canopy, 140.0, true, Color(0.58, 0.88, 0.58), "leaves")
 	# Árvore ancestral torta junto às ruínas, como referência visual do Ryan.
-	_place_asset("twisted_tree.glb", Vector3(RUINS.x - 19.0, height_at(RUINS.x - 19.0, RUINS.z - 13.0) - 0.15, RUINS.z - 13.0), 13.5, 0.7)
-	_place_asset("twisted_tree.glb", Vector3(48.0, height_at(48.0, 58.0) - 0.15, 58.0), 11.5, 2.4)
+	if not built_groups.has("twisted_ruins") and _asset_path("twisted_tree.glb") != "":
+		built_groups["twisted_ruins"] = true
+		_place_asset("twisted_tree.glb", Vector3(RUINS.x - 19.0, height_at(RUINS.x - 19.0, RUINS.z - 13.0) - 0.15, RUINS.z - 13.0), 13.5, 0.7)
+		_add_static_cylinder(self, Vector3(RUINS.x - 19.0, height_at(RUINS.x - 19.0, RUINS.z - 13.0) + 1.8, RUINS.z - 13.0), 0.75, 4.0)
+		_place_asset("twisted_tree.glb", Vector3(48.0, height_at(48.0, 58.0) - 0.15, 58.0), 11.5, 2.4)
+		_add_static_cylinder(self, Vector3(48.0, height_at(48.0, 58.0) + 1.8, 58.0), 0.7, 4.0)
+
+## Detalhes (2º plano): entram quando baixarem, sem travar a abertura.
+func _build_vegetation_background() -> void:
+	_scatter_group("bush", "bush.glb", _make_transforms(64, 0.75, 1.5, 505, false), 85.0, false)
+	_scatter_group("fern", "fern.glb", _make_transforms(300, 0.32, 0.58, 606, false), 60.0, false)
+	_scatter_group("grass", "grass.glb", _make_transforms(1450, 0.75, 1.45, 707, false), 50.0, false)
+	if not built_groups.has("rock") and _asset_path("rock.glb") != "":
+		var rock_transforms := _make_transforms(52, 0.32, 0.95, 808, false)
+		_scatter_group("rock", "rock.glb", rock_transforms, 120.0, true)
+		_add_rock_colliders(rock_transforms)
 	# Rochas grandes nas margens do rio, lago e oceano.
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 909
-	var shore: Array[Transform3D] = []
-	for i in 90:
-		var z := rng.randf_range(-120.0, 118.0)
-		var side := -1.0 if rng.randf() < 0.5 else 1.0
-		var x := river_x(z) + side * rng.randf_range(5.2, 8.5)
-		var s := rng.randf_range(0.28, 0.85)
-		shore.append(Transform3D(Basis(Vector3.UP, rng.randf_range(0, TAU)).scaled(Vector3.ONE * s), Vector3(x, maxf(height_at(x, z), 0.05) - 0.18, z)))
-	_scatter_multimesh("rock.glb", shore, 170.0, true)
+	if not built_groups.has("shore_rocks") and _asset_path("rock.glb") != "":
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 909
+		var shore: Array[Transform3D] = []
+		for i in 90:
+			var z := rng.randf_range(-120.0, 118.0)
+			var side := -1.0 if rng.randf() < 0.5 else 1.0
+			var x := river_x(z) + side * rng.randf_range(5.2, 8.5)
+			var s := rng.randf_range(0.28, 0.85)
+			shore.append(Transform3D(Basis(Vector3.UP, rng.randf_range(0, TAU)).scaled(Vector3.ONE * s), Vector3(x, maxf(height_at(x, z), 0.05) - 0.18, z)))
+		_scatter_group("shore_rocks", "rock.glb", shore, 120.0, true)
+		_add_rock_colliders(shore)
 
 func _build_ruins_assets() -> void:
 	var ruins := get_node_or_null("Ruins") as Node3D
@@ -1254,12 +2104,17 @@ func _build_ruins_assets() -> void:
 		var pos := Vector3(cos(a) * 9.2, 0.92, sin(a) * 9.2)
 		var h: float = 5.8 if i not in [2, 6, 8] else [3.1, 4.2, 2.4][[2, 6, 8].find(i)]
 		_place_asset("column.glb", pos, h, -a, ruins)
+		_add_static_cylinder(ruins, pos + Vector3(0, h * 0.5, 0), 0.58, h)
 	# Paredes arqueadas e quebradas atrás do altar.
 	_place_asset("wall_arched.glb", Vector3(-6.8, 0.92, -7.4), 5.4, 0.55, ruins)
 	_place_asset("wall_arched.glb", Vector3(0.0, 0.92, -9.6), 6.0, 0.0, ruins)
 	_place_asset("wall_broken.glb", Vector3(7.0, 0.92, -7.2), 4.4, -0.55, ruins)
 	_place_asset("wall_cracked.glb", Vector3(-9.8, 0.92, 1.5), 4.8, PI * 0.5, ruins)
 	_place_asset("wall_broken.glb", Vector3(9.8, 0.92, 2.2), 3.8, -PI * 0.5, ruins)
+	for wall_spec in [[Vector3(-6.8, 0.92, -7.4), 0.55], [Vector3(0.0, 0.92, -9.6), 0.0],
+			[Vector3(7.0, 0.92, -7.2), -0.55], [Vector3(-9.8, 0.92, 1.5), PI * 0.5],
+			[Vector3(9.8, 0.92, 2.2), -PI * 0.5]]:
+		_add_static_box(ruins, wall_spec[0] + Vector3(0, 2.2, 0), Vector3(4.4, 4.6, 0.8), Vector3(0, wall_spec[1], 0))
 	_place_asset("stairs_wide.glb", Vector3(0.0, 0.15, 14.8), 1.15, PI, ruins)
 	_place_asset("chest.glb", Vector3(3.4, 1.22, 2.8), 0.85, -0.5, ruins)
 	_place_asset("barrel_large.glb", Vector3(-4.4, 1.22, 3.4), 1.05, 0.3, ruins)
@@ -1272,40 +2127,317 @@ func _build_ruins_assets() -> void:
 			holder.rotation.z = PI * 0.5
 
 func _build_hero_asset() -> bool:
-	var scene := _load_glb_scene("paladin.glb")
+	var scene := _load_glb_scene("hero_vivi.glb" if hero_is_female else "hero_male.glb")
 	if scene == null:
 		return false
 	if fallback_visual != null:
 		fallback_visual.queue_free()
 		fallback_visual = null
+	if hero_holder != null:
+		hero_holder.queue_free()
 	var holder := Node3D.new()
-	holder.name = "Paladin"
+	hero_holder = holder
+	holder.name = "Vivi" if hero_is_female else "HeroiMoletom"
 	hero_visual.add_child(holder)
 	holder.add_child(scene)
 	var aabb := _node_aabb(scene)
 	if aabb.size.y > 0.001:
-		var s := 1.88 / aabb.size.y
+		var s := (1.62 if hero_is_female else 1.72) / aabb.size.y
 		scene.scale = Vector3.ONE * s
 		scene.position = Vector3(-aabb.get_center().x * s, -aabb.position.y * s, -aabb.get_center().z * s)
 	_setup_hero_bones(scene)
 	_animate_hero(0.0)
 	return hero_skeleton != null
 
+func _cycle_weapon() -> void:
+	weapon_index = (weapon_index + 1) % weapon_names.size()
+	if weapon_label != null:
+		weapon_label.text = "ARMA: " + weapon_names[weapon_index]
+	status_label.modulate.a = 1.0
+	status_label.text = "Arma: " + weapon_names[weapon_index]
+
+func _attack() -> void:
+	if attack_timer > 0.08:
+		return
+	attack_timer = 0.38
+	if weapon_index == 0:
+		if slash_effect == null:
+			slash_effect = MeshInstance3D.new()
+			var torus := TorusMesh.new()
+			torus.inner_radius = 0.85
+			torus.outer_radius = 1.25
+			torus.rings = 24
+			torus.ring_segments = 6
+			slash_effect.mesh = torus
+			var m := StandardMaterial3D.new()
+			m.albedo_color = Color(0.65, 0.9, 1.0, 0.55)
+			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			m.emission_enabled = true
+			m.emission = Color(0.4, 0.8, 1.0)
+			m.emission_energy_multiplier = 1.8
+			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			slash_effect.material_override = m
+			add_child(slash_effect)
+		return
+	var node := MeshInstance3D.new()
+	var start := player.global_position + Vector3(0, 1.45, 0) + facing * 0.8
+	if weapon_index == 1:
+		var sphere := SphereMesh.new()
+		sphere.radius = 0.24
+		sphere.height = 0.48
+		sphere.radial_segments = 16
+		sphere.rings = 8
+		node.mesh = sphere
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color(0.45, 0.75, 1.0)
+		m.emission_enabled = true
+		m.emission = Color(0.2, 0.55, 1.0)
+		m.emission_energy_multiplier = 3.2
+		node.material_override = m
+		var light := OmniLight3D.new()
+		light.light_color = Color(0.35, 0.65, 1.0)
+		light.light_energy = 1.4
+		light.omni_range = 6.0
+		node.add_child(light)
+		node.global_position = start
+		add_child(node)
+		projectiles.append({"node": node, "vel": facing * 24.0 + Vector3.UP * 1.2, "life": 2.4, "kind": "magic"})
+	else:
+		var shaft := CylinderMesh.new()
+		shaft.top_radius = 0.025
+		shaft.bottom_radius = 0.025
+		shaft.height = 0.95
+		shaft.radial_segments = 8
+		node.mesh = shaft
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color(0.55, 0.38, 0.2)
+		node.material_override = m
+		node.rotation.x = PI * 0.5
+		var holder := Node3D.new()
+		holder.add_child(node)
+		holder.global_position = start
+		add_child(holder)
+		holder.look_at(start + facing, Vector3.UP)
+		projectiles.append({"node": holder, "vel": facing * 30.0 + Vector3.UP * 2.4, "life": 2.6, "kind": "arrow"})
+
+func _build_settlement() -> void:
+	# Castelo a leste e vila a sudoeste: cidade + castelo + praia no mesmo mapa.
+	var wood := StandardMaterial3D.new()
+	wood.albedo_color = Color(0.62, 0.46, 0.3)
+	wood.roughness = 0.9
+	var roof := StandardMaterial3D.new()
+	roof.albedo_color = Color(0.16, 0.3, 0.72)
+	roof.roughness = 0.65
+	var wall_mat := StandardMaterial3D.new()
+	wall_mat.albedo_color = Color(0.94, 0.88, 0.76)
+	wall_mat.roughness = 0.92
+	var castle := Node3D.new()
+	var cx := 94.0
+	var cz := 66.0
+	castle.position = Vector3(cx, height_at(cx, cz), cz)
+	add_child(castle)
+	_box(castle, Vector3(0, 4.2, 0), Vector3(15, 8.4, 12), stone_material)
+	_add_static_box(castle, Vector3(0, 4.2, 0), Vector3(15, 8.4, 12))
+	_box(castle, Vector3(0, 9.4, 0), Vector3(9, 2.2, 8), stone_material)
+	for offset in [Vector2(-8.5, -6.5), Vector2(8.5, -6.5), Vector2(-8.5, 6.5), Vector2(8.5, 6.5)]:
+		_cylinder(castle, Vector3(offset.x, 6.0, offset.y), 2.6, 12.0, stone_material, 20)
+		_add_static_cylinder(castle, Vector3(offset.x, 6.0, offset.y), 2.6, 12.0)
+		var cone := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.05
+		cm.bottom_radius = 3.3
+		cm.height = 4.2
+		cm.radial_segments = 20
+		cm.material = roof
+		cone.mesh = cm
+		cone.position = Vector3(offset.x, 14.1, offset.y)
+		castle.add_child(cone)
+	_box(castle, Vector3(0, 2.4, 6.15), Vector3(3.2, 4.8, 0.35), wood)
+	for wx in [-4.5, 0.0, 4.5]:
+		_box(castle, Vector3(wx, 6.4, 6.12), Vector3(1.0, 1.7, 0.22), roof)
+	var village := Node3D.new()
+	village.position = Vector3(-40.0, 0, 88.0)
+	add_child(village)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 2026
+	for i in 9:
+		var hx := rng.randf_range(-15.0, 15.0)
+		var hz := rng.randf_range(-12.0, 12.0)
+		var house := Node3D.new()
+		house.position = Vector3(hx, height_at(-40.0 + hx, 88.0 + hz), hz)
+		house.rotation.y = rng.randf_range(-0.5, 0.5)
+		village.add_child(house)
+		var w := rng.randf_range(4.2, 6.2)
+		_box(house, Vector3(0, 1.7, 0), Vector3(w, 3.4, 4.4), wall_mat)
+		_add_static_box(house, Vector3(0, 1.7, 0), Vector3(w, 3.4, 4.4))
+		var prism := MeshInstance3D.new()
+		var pm := PrismMesh.new()
+		pm.size = Vector3(w + 0.7, 2.1, 5.1)
+		pm.material = wood
+		prism.mesh = pm
+		prism.position.y = 4.45
+		house.add_child(prism)
+		_box(house, Vector3(0, 1.15, 2.26), Vector3(1.0, 2.3, 0.16), wood)
+		_box(house, Vector3(-w * 0.28, 2.0, 2.26), Vector3(0.85, 0.85, 0.14), roof)
+	# Praia ao sul: palmeiras tortas, rochas e baú do tesouro.
+	_place_asset("twisted_tree.glb", Vector3(-24.0, height_at(-24.0, 104.0) - 0.1, 104.0), 10.5, 1.2)
+	_place_asset("twisted_tree.glb", Vector3(38.0, height_at(38.0, 106.0) - 0.1, 106.0), 9.5, -0.6)
+	_place_asset("chest.glb", Vector3(8.0, height_at(8.0, 108.0) + 0.05, 108.0), 0.9, 0.4)
+	_add_static_box(self, Vector3(8.0, height_at(8.0, 108.0) + 0.45, 108.0), Vector3(1.1, 0.9, 0.8), Vector3(0, 0.4, 0))
+
+## Objetos leves físicos: barris e caixas que o personagem empurra andando.
+func _build_props() -> void:
+	if built_groups.has("props"):
+		return
+	built_groups["props"] = true
+	var wood := StandardMaterial3D.new()
+	wood.albedo_color = Color(0.58, 0.42, 0.26)
+	wood.roughness = 0.9
+	var phys := PhysicsMaterial.new()
+	phys.friction = 0.85
+	phys.rough = true
+	phys.bounce = 0.05
+	var spots := [
+		{"kind": "barrel", "pos": Vector3(SPAWN.x + 3.2, 0, SPAWN.z - 2.5)},
+		{"kind": "crate", "pos": Vector3(SPAWN.x + 4.6, 0, SPAWN.z - 1.2)},
+		{"kind": "barrel", "pos": Vector3(-36.0, 0, 84.0)},
+		{"kind": "crate", "pos": Vector3(-34.5, 0, 85.5)},
+		{"kind": "barrel", "pos": Vector3(86.0, 0, 76.0)},
+	]
+	for spot in spots:
+		var pos: Vector3 = spot["pos"]
+		pos.y = height_at(pos.x, pos.z) + 0.75
+		var body := RigidBody3D.new()
+		body.mass = 7.0 if spot["kind"] == "barrel" else 9.0
+		body.physics_material_override = phys
+		body.linear_damp = 0.35
+		body.angular_damp = 1.6
+		body.continuous_cd = 1  # CCD cast ray: não atravessa parede em alta velocidade
+		body.collision_layer = LAYER_PROPS
+		body.collision_mask = LAYER_WORLD | LAYER_PLAYER | LAYER_PROPS
+		body.position = pos
+		body.rotation.y = randf_range(0.0, TAU)
+		var cs := CollisionShape3D.new()
+		if spot["kind"] == "barrel":
+			var cyl := CylinderShape3D.new()
+			cyl.radius = 0.36
+			cyl.height = 1.0
+			cs.shape = cyl
+			var visual := _load_glb_scene("barrel_large.glb")
+			if visual != null:
+				var aabb := _node_aabb(visual)
+				if aabb.size.y > 0.001:
+					var s := 1.05 / aabb.size.y
+					visual.scale = Vector3.ONE * s
+					visual.position = Vector3(-aabb.get_center().x * s, -0.52 - aabb.position.y * s, -aabb.get_center().z * s)
+				body.add_child(visual)
+			else:
+				_cylinder(body, Vector3.ZERO, 0.36, 1.0, wood, 16)
+		else:
+			var bs := BoxShape3D.new()
+			bs.size = Vector3(0.85, 0.85, 0.85)
+			cs.shape = bs
+			_box(body, Vector3.ZERO, Vector3(0.85, 0.85, 0.85), wood)
+			_box(body, Vector3(0, 0, 0.44), Vector3(0.92, 0.14, 0.05), wood)
+			_box(body, Vector3(0, 0, -0.44), Vector3(0.92, 0.14, 0.05), wood)
+		body.add_child(cs)
+		add_child(body)
+		prop_bodies.append(body)
+	print("ELDORIA_PROPS ", prop_bodies.size())
+
 func _load_assets_async() -> void:
+	var t0 := Time.get_ticks_msec()
 	await get_tree().process_frame
-	await _ensure_assets()
-	status_label.text = "Vestindo o vale com floresta e pedra…"
-	await get_tree().process_frame
-	_apply_textures()
-	_build_hero_asset()
-	await get_tree().process_frame
-	_build_vegetation()
-	_build_ruins_assets()
+	var background_items: Array = []
+	var manifest: Dictionary = {}
+	# Tenta até o essencial estar pronto; falha mostra erro + "Tentar de
+	# novo" na tela de carregamento — nunca abre mapa vazio jogável.
+	while true:
+		_set_loading_stage("Verificando atualizações…")
+		loading_bar.value = 0
+		loading_detail_label.text = ""
+		var local_manifest := _read_local_manifest()
+		manifest = await _fetch_remote_manifest()
+		var remote_ok := not manifest.is_empty()
+		if not remote_ok:
+			# Offline/sem manifesto: usa o último manifesto salvo ou a lista
+			# embutida. Se já houver cache/assets embutidos, abre normal.
+			manifest = local_manifest if not local_manifest.is_empty() else _fallback_manifest()
+		print("ELDORIA_CONTENT manifest version=", manifest.get("version", "?"),
+			" remote=", remote_ok, " local_version=", local_manifest.get("version", "none"))
+		var plan := _plan_downloads(manifest)
+		background_items = plan["background"]
+		var essential_items: Array = plan["essential"]
+		print("ELDORIA_CONTENT plan satisfied=", plan["satisfied"],
+			" essential_downloads=", essential_items.size(),
+			" background_downloads=", background_items.size())
+		var failed: Array = []
+		if not essential_items.is_empty():
+			failed = await _download_queue(essential_items)
+		if not failed.is_empty():
+			var names: Array[String] = []
+			for item in failed:
+				names.append(str((item as Dictionary)["name"]))
+			_show_loading_error("Faltaram arquivos essenciais (%s). Confira sua internet e tente de novo — seu progresso já baixado fica guardado." % ", ".join(names))
+			await loading_retry_requested
+			continue
+		# Montagem do mundo (90–100% da barra).
+		loading_bar.value = 92.0
+		_set_loading_stage("Vestindo o vale com floresta e pedra…")
+		await get_tree().process_frame
+		_apply_textures()
+		if not _build_hero_asset():
+			# Personagem não montou: apaga a cópia baixada e tenta de novo.
+			var hero_name := "hero_vivi.glb" if hero_is_female else "hero_male.glb"
+			if FileAccess.file_exists(CONTENT_FILES_DIR + hero_name):
+				DirAccess.remove_absolute(CONTENT_FILES_DIR + hero_name)
+			_show_loading_error("O personagem não carregou direito. Toque em Tentar de novo para baixar outra vez.")
+			await loading_retry_requested
+			continue
+		loading_bar.value = 96.0
+		await get_tree().process_frame
+		_build_vegetation_essential()
+		_build_ruins_assets()
+		_build_settlement()
+		_build_vegetation_background()  # o que já estiver presente entra já
+		_build_props()
+		_apply_quality()
+		break
+	if not manifest.is_empty() and int(manifest.get("version", 0)) > 0:
+		_save_local_manifest(manifest)
 	assets_ready = true
+	print("ELDORIA_READY essential ready, background pending=", background_items.size(),
+		" elapsed_ms=", Time.get_ticks_msec() - t0)
+	await _finish_loading_screen()
 	status_label.text = "Vale do Véu"
+	status_label.modulate.a = 1.0
 	var tween := create_tween()
 	tween.tween_interval(2.6)
 	tween.tween_property(status_label, "modulate:a", 0.0, 0.8)
+	# Restante em segundo plano: jogador já está no mundo.
+	if not background_items.is_empty():
+		var bg_failed := await _download_queue(background_items)
+		_build_vegetation_background()
+		_apply_textures()
+		if not bg_failed.is_empty():
+			print("ELDORIA_CONTENT background failed=", bg_failed.size())
+			status_label.modulate.a = 1.0
+			status_label.text = "Alguns detalhes do vale não baixaram; tento de novo na próxima abertura."
+			var t2 := create_tween()
+			t2.tween_interval(3.5)
+			t2.tween_property(status_label, "modulate:a", 0.0, 0.8)
+	background_done = true
+	print("ELDORIA_BACKGROUND_DONE elapsed_ms=", Time.get_ticks_msec() - t0)
+	if fps_probe_sec > 0.0:
+		_frame_times.clear()
+		await get_tree().create_timer(fps_probe_sec).timeout
+		var s := get_fps_stats()
+		print("ELDORIA_FPS_PROBE quality=", QUALITY_NAMES[quality],
+			" avg=", snappedf(float(s["avg_fps"]), 0.1),
+			" min=", snappedf(float(s["min_fps"]), 0.1),
+			" draw_calls=", s["draw_calls"], " primitives=", s["primitives"],
+			" objects=", s["objects"])
+		get_tree().quit()
 
 func _capture_shot() -> void:
 	var image := get_viewport().get_texture().get_image()
@@ -1313,5 +2445,8 @@ func _capture_shot() -> void:
 	if out == "":
 		out = "user://eldoria-shot-%s.png" % shot_mode
 	var err := image.save_png(out)
-	print("ELDORIA_SHOT ", shot_mode, " ", out, " err=", err, " size=", image.get_size())
+	var st := get_fps_stats()
+	print("ELDORIA_SHOT ", shot_mode, " ", out, " err=", err, " size=", image.get_size(),
+		" quality=", QUALITY_NAMES[quality], " avg_fps=", snappedf(float(st["avg_fps"]), 0.1),
+		" draw_calls=", st["draw_calls"], " primitives=", st["primitives"], " objects=", st["objects"])
 	get_tree().quit()
