@@ -185,6 +185,12 @@ const LIFE_ASSET_URLS := {
 	"footstep_grass_2.ogg": "https://raw.githubusercontent.com/riancristofnacimentodejesus-pixel/Eldoria/main/content/files/footstep_grass_2.ogg.b64",
 }
 const EXPANSION_ASSET_URLS := {
+	"npc_sakurada.glb": "https://raw.githubusercontent.com/riancristofnacimentodejesus-pixel/Eldoria/main/content/files/npc_sakurada.glb.gz.b64",
+	"npc_shino.glb": "https://raw.githubusercontent.com/riancristofnacimentodejesus-pixel/Eldoria/main/content/files/npc_shino.glb.gz.b64",
+	"npc_shibu.glb": "https://raw.githubusercontent.com/riancristofnacimentodejesus-pixel/Eldoria/main/content/files/npc_shibu.glb.gz.b64",
+	"npc_vita.glb": "https://raw.githubusercontent.com/riancristofnacimentodejesus-pixel/Eldoria/main/content/files/npc_vita.glb.gz.b64",
+	"npc_victoria.glb": "https://raw.githubusercontent.com/riancristofnacimentodejesus-pixel/Eldoria/main/content/files/npc_victoria.glb.gz.b64",
+	"npc_hair_female.glb": "https://raw.githubusercontent.com/riancristofnacimentodejesus-pixel/Eldoria/main/content/files/npc_hair_female.glb.gz.b64",
 	"mob_horse.glb": "https://static.poly.pizza/d37dbc87-ca61-4b2c-a2da-d2f0c4240bef.glb",
 	"mob_deer.glb": "https://static.poly.pizza/a9c69fbc-bf7c-4585-9a49-a82e0be1ac6b.glb",
 	"mob_fox.glb": "https://static.poly.pizza/e18e86df-1692-48d8-ac6e-1e25ab4ad574.glb",
@@ -404,7 +410,8 @@ func path_mask(x: float, z: float) -> float:
 	return clampf(m, 0.0, 1.0)
 
 func _ready() -> void:
-	Engine.max_fps = 60
+	Engine.max_fps = 30
+	Engine.physics_ticks_per_second = 30
 	_load_settings()
 	if shot_mode == "heroine":
 		hero_is_female = true
@@ -1174,7 +1181,7 @@ func _physics_process(delta: float) -> void:
 	var speed := 8.6 if running else 5.2
 	if mounted == "horse":
 		speed = 14.5 if running else 9.0
-	speed *= speed_mult
+	speed *= speed_mult * (1.0 + int(skills.get("velocidade", 0)) * 0.06)
 	if mounted == "boat":
 		if wish.length() > 0.12:
 			boat_yaw = lerp_angle(boat_yaw, atan2(wish.x, wish.z), clampf(delta * 1.6, 0.0, 1.0))
@@ -1376,10 +1383,10 @@ func _hero_anim_update(delta: float) -> void:
 		spd = 1.0
 	elif move_speed_now > 6.4:
 		want = "Run"
-		spd = clampf(move_speed_now / 8.6, 0.75, 1.7)
+		spd = clampf(move_speed_now / 7.6, 0.8, 1.45)
 	elif move_speed_now > 0.4:
 		want = "Walk"
-		spd = clampf(move_speed_now / 5.2, 0.7, 1.5)
+		spd = clampf(move_speed_now / 4.4, 0.75, 1.4)
 	if hero_anim_state != want:
 		hero_anim_state = want
 		var anim := hero_anim.get_animation(want)
@@ -1516,6 +1523,15 @@ func _process(_delta: float) -> void:
 			_fps_label_timer = 0.0
 			var s := get_fps_stats()
 			fps_label.text = "%d FPS" % int(round(float(s["avg_fps"])))
+		if _fps_log_timer > 2.0 and _frame_times.size() > 40:
+			# Resolução dinâmica: segura o FPS sem sumir detalhe nenhum.
+			var avg := get_fps_stats()["avg_fps"]
+			var vp2 := get_viewport()
+			var cap := 0.55 if quality == 0 else (0.75 if quality == 1 else 1.0)
+			if avg < 24.0 and vp2.scaling_3d_scale > 0.42:
+				vp2.scaling_3d_scale = maxf(vp2.scaling_3d_scale - 0.07, 0.42)
+			elif avg > 29.0 and vp2.scaling_3d_scale < cap:
+				vp2.scaling_3d_scale = minf(vp2.scaling_3d_scale + 0.05, cap)
 		if _fps_log_timer > 10.0:
 			_fps_log_timer = 0.0
 			var s := get_fps_stats()
@@ -1601,7 +1617,7 @@ func _apply_quality(log_it := true) -> void:
 		quality_button.text = "Qualidade: " + QUALITY_NAMES[quality]
 	if sun_light != null:
 		sun_light.shadow_enabled = quality > 0
-		sun_light.directional_shadow_max_distance = 42.0 if quality == 1 else 80.0
+		sun_light.directional_shadow_max_distance = 36.0 if quality == 1 else 70.0
 	var range_factor := 0.82 if quality == 0 else (1.0 if quality == 1 else 1.35)
 	for entry in mmi_registry:
 		var mmi := entry["node"] as MultiMeshInstance3D
@@ -1620,6 +1636,7 @@ func _apply_quality(log_it := true) -> void:
 	var vp := get_viewport()
 	if vp != null:
 		vp.scaling_3d_scale = 0.55 if quality == 0 else (0.75 if quality == 1 else 1.0)
+		Engine.max_fps = [30, 45, 60][quality]  # teto estável: menos calor, FPS firme no Redmi
 		vp.msaa_3d = Viewport.MSAA_DISABLED if quality < 2 else Viewport.MSAA_2X
 	if rain_particles != null:
 		rain_particles.amount = [220, 550, 1100][quality]
@@ -2312,10 +2329,11 @@ func _build_vegetation_essential() -> void:
 
 ## Detalhes (2º plano): entram quando baixarem, sem travar a abertura.
 func _build_vegetation_background() -> void:
-	_scatter_group("bush", "bush.glb", _make_transforms(64, 0.75, 1.5, 505, false), 85.0, false)
-	_scatter_group("fern", "fern.glb", _make_transforms(300, 0.32, 0.58, 606, false), 60.0, false)
-	_scatter_group("grass", "grass.glb", _make_transforms(1450, 0.16, 0.34, 707, false), 50.0, false)
-	_scatter_group("flowers", "flower_red.glb", _make_transforms(320, 0.22, 0.42, 1212, false), 55.0, false)
+	_scatter_group("bush", "bush.glb", _make_transforms(64, 0.5, 1.0, 505, false), 85.0, false)
+	_scatter_group("fern", "fern.glb", _make_transforms(300, 0.20, 0.38, 606, false), 60.0, false)
+	_scatter_group("grass", "grass.glb", _make_transforms(1450, 0.09, 0.20, 707, false), 50.0, false)
+	# Flor em tamanho natural: ~10-19 cm de altura, proporcional ao herói de 1,72 m.
+	_scatter_group("flowers", "flower_red.glb", _make_transforms(420, 0.15, 0.29, 1212, false), 55.0, false)
 	if not built_groups.has("rock") and _asset_path("rock.glb") != "":
 		var rock_transforms := _make_transforms(52, 0.32, 0.95, 808, false)
 		_scatter_group("rock", "rock.glb", rock_transforms, 120.0, true)
@@ -2490,25 +2508,18 @@ func _build_settlement() -> void:
 	add_child(village)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 2026
+	var house_store: Dictionary = {}
 	for i in 9:
 		var hx := rng.randf_range(-15.0, 15.0)
 		var hz := rng.randf_range(-12.0, 12.0)
-		var house := Node3D.new()
-		house.position = Vector3(hx, height_at(-40.0 + hx, 88.0 + hz), hz)
-		house.rotation.y = rng.randf_range(-0.5, 0.5)
-		village.add_child(house)
-		var w := rng.randf_range(4.2, 6.2)
-		_box(house, Vector3(0, 1.7, 0), Vector3(w, 3.4, 4.4), wall_mat)
-		_add_static_box(house, Vector3(0, 1.7, 0), Vector3(w, 3.4, 4.4))
-		var prism := MeshInstance3D.new()
-		var pm := PrismMesh.new()
-		pm.size = Vector3(w + 0.7, 2.1, 5.1)
-		pm.material = wood
-		prism.mesh = pm
-		prism.position.y = 4.45
-		house.add_child(prism)
-		_box(house, Vector3(0, 1.15, 2.26), Vector3(1.0, 2.3, 0.16), wood)
-		_box(house, Vector3(-w * 0.28, 2.0, 2.26), Vector3(0.85, 0.85, 0.14), roof)
+		var w := rng.randf_range(4.6, 6.4)
+		var d := rng.randf_range(4.2, 5.6)
+		var floors := 1 + (1 if rng.randf() < 0.35 else 0)
+		var origin := Vector3(hx, height_at(-40.0 + hx, 88.0 + hz) - 0.25, hz)
+		var rot_y := rng.randf_range(-0.5, 0.5)
+		_build_house_detailed(house_store, rng, origin, rot_y, w, d, floors, false)
+		_add_static_box(village, origin + Vector3(0, 1.7 * floors, 0), Vector3(w, 3.4 * floors, d), Vector3(0, rot_y, 0))
+	_flush_parts(village, house_store, "vila_casas")
 	# Praia ao sul: palmeiras tortas, rochas e baú do tesouro.
 	_place_asset("twisted_tree.glb", Vector3(-24.0, height_at(-24.0, 104.0) - 0.1, 104.0), 10.5, 1.2)
 	_place_asset("twisted_tree.glb", Vector3(38.0, height_at(38.0, 106.0) - 0.1, 106.0), 9.5, -0.6)
@@ -3025,7 +3036,6 @@ var chunk_timer := 0.0
 var expansion_built := false
 var npcs: Array = []  # dados de 100 NPCs únicos da cidade
 var npc_pool: Array = []  # nós ativos (pool por proximidade)
-var npc_impostors: MultiMeshInstance3D
 var npc_timer := 0.0
 var mobs: Array = []
 var mob_scene_cache: Dictionary = {}
@@ -3038,7 +3048,7 @@ var boat_pos := Vector3(18.0, 0.0, 138.0)
 var boat_yaw := 0.0
 var boat_speed := 0.0
 var items: Array = []
-var inventory := {"moedas": 0, "pocoes": 0, "macas": 0, "cristais": 0}
+var inventory := {"moedas": 0, "pocoes": 0, "macas": 0, "cristais": 0, "madeira": 0, "ferro": 0, "couro": 0, "erva": 0}
 var talk_button: Button
 var mount_button: Button
 var dialogue_panel: PanelContainer
@@ -3265,6 +3275,271 @@ func _scatter_chunk_vegetation(root: Node3D, cx: int, cz: int) -> void:
 		for t in transforms:
 			_add_static_cylinder(root, t.origin + Vector3(0, 2.2, 0), 0.42, 4.4)
 
+# ---------- Casas coloridas, variadas e detalhadas ----------
+# Peças de todas as casas são fundidas por material (SurfaceTool): a cidade
+# ganha centenas de detalhes sem virar centenas de draw calls no Redmi A5.
+# Detalhe continua em qualquer qualidade; o preset fraco só baixa
+# resolução/sombra, nunca some com cor, janela, varanda ou floreira.
+const HOUSE_PALETTES := [
+	[Color(0.98, 0.90, 0.74), Color(0.72, 0.25, 0.16), Color(0.10, 0.45, 0.48), Color(0.55, 0.20, 0.14)],
+	[Color(0.99, 0.78, 0.62), Color(0.78, 0.36, 0.20), Color(0.16, 0.36, 0.68), Color(0.20, 0.30, 0.58)],
+	[Color(0.78, 0.92, 0.80), Color(0.36, 0.24, 0.16), Color(0.85, 0.45, 0.20), Color(0.62, 0.28, 0.16)],
+	[Color(0.86, 0.80, 0.98), Color(0.42, 0.26, 0.62), Color(0.98, 0.78, 0.30), Color(0.48, 0.30, 0.70)],
+	[Color(0.99, 0.88, 0.52), Color(0.12, 0.48, 0.52), Color(0.78, 0.30, 0.22), Color(0.14, 0.42, 0.46)],
+	[Color(0.99, 0.76, 0.82), Color(0.62, 0.24, 0.38), Color(0.30, 0.62, 0.55), Color(0.55, 0.22, 0.36)],
+	[Color(0.72, 0.86, 0.99), Color(0.18, 0.34, 0.72), Color(0.98, 0.62, 0.24), Color(0.20, 0.38, 0.66)],
+	[Color(0.99, 0.70, 0.54), Color(0.55, 0.30, 0.18), Color(0.18, 0.55, 0.45), Color(0.66, 0.30, 0.20)],
+	[Color(0.82, 0.90, 0.68), Color(0.30, 0.48, 0.28), Color(0.80, 0.42, 0.20), Color(0.38, 0.52, 0.30)],
+	[Color(0.66, 0.92, 0.90), Color(0.14, 0.42, 0.58), Color(0.95, 0.55, 0.25), Color(0.16, 0.48, 0.52)],
+	[Color(0.97, 0.84, 0.68), Color(0.30, 0.55, 0.38), Color(0.72, 0.28, 0.42), Color(0.34, 0.50, 0.34)],
+	[Color(0.92, 0.72, 0.95), Color(0.50, 0.30, 0.55), Color(0.25, 0.65, 0.70), Color(0.58, 0.34, 0.62)],
+	[Color(0.99, 0.94, 0.84), Color(0.20, 0.52, 0.62), Color(0.85, 0.38, 0.24), Color(0.22, 0.46, 0.56)],
+	[Color(0.88, 0.68, 0.52), Color(0.48, 0.22, 0.16), Color(0.30, 0.58, 0.42), Color(0.52, 0.26, 0.18)],
+	[Color(0.76, 0.84, 0.99), Color(0.62, 0.34, 0.20), Color(0.95, 0.75, 0.28), Color(0.66, 0.38, 0.22)],
+	[Color(0.99, 0.82, 0.58), Color(0.24, 0.44, 0.34), Color(0.68, 0.30, 0.55), Color(0.28, 0.48, 0.38)],
+]
+var house_palette_cursor := 0
+
+func _queue_mesh(store: Dictionary, mat: Material, mesh: Mesh, xform: Transform3D) -> void:
+	if not store.has(mat):
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		store[mat] = st
+	(store[mat] as SurfaceTool).append_from(mesh, 0, xform)
+
+func _queue_box(store: Dictionary, mat: Material, base: Transform3D, pos: Vector3, size: Vector3, rot := Vector3.ZERO) -> void:
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	_queue_mesh(store, mat, mesh, base * Transform3D(Basis.from_euler(rot), pos))
+
+func _queue_cylinder(store: Dictionary, mat: Material, base: Transform3D, pos: Vector3, radius: float, height: float, segments := 14, top_radius := -1.0, rot := Vector3.ZERO) -> void:
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = radius if top_radius < 0.0 else top_radius
+	mesh.bottom_radius = radius
+	mesh.height = height
+	mesh.radial_segments = segments
+	_queue_mesh(store, mat, mesh, base * Transform3D(Basis.from_euler(rot), pos))
+
+func _queue_sphere(store: Dictionary, mat: Material, base: Transform3D, pos: Vector3, radius: float, squash := 1.0) -> void:
+	var mesh := SphereMesh.new()
+	mesh.radius = radius
+	mesh.height = radius * 2.0
+	mesh.radial_segments = 12
+	mesh.rings = 8
+	var xf := base * Transform3D(Basis.from_scale(Vector3(1.0, squash, 1.0)), pos)
+	_queue_mesh(store, mat, mesh, xf)
+
+func _queue_prism(store: Dictionary, mat: Material, base: Transform3D, pos: Vector3, size: Vector3, rot := Vector3.ZERO) -> void:
+	var mesh := PrismMesh.new()
+	mesh.size = size
+	_queue_mesh(store, mat, mesh, base * Transform3D(Basis.from_euler(rot), pos))
+
+func _flush_parts(parent: Node3D, store: Dictionary, prefix: String) -> int:
+	var count := 0
+	for mat in store:
+		var mi := MeshInstance3D.new()
+		mi.name = prefix + "_" + str(count)
+		mi.mesh = (store[mat] as SurfaceTool).commit()
+		mi.material_override = mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		parent.add_child(mi)
+		count += 1
+	return count
+
+func _house_window(store: Dictionary, base: Transform3D, center: Vector3, rot_y: float, trim: Material, shutter: Material, flower: Color, rng: RandomNumberGenerator, with_flowers: bool) -> void:
+	var frame := base * Transform3D(Basis(Vector3.UP, rot_y), center)
+	var glass := _mat(Color(0.55, 0.78, 0.95), 0.18, 0.35)
+	var warm := _mat(Color(1.0, 0.80, 0.42), 0.3, 0.75)
+	_queue_box(store, trim, frame, Vector3(0, 0, 0.02), Vector3(1.06, 1.34, 0.14))
+	_queue_box(store, warm if rng.randf() < 0.45 else glass, frame, Vector3(0, 0, 0.08), Vector3(0.88, 1.16, 0.10))
+	_queue_box(store, trim, frame, Vector3(0, 0, 0.15), Vector3(0.09, 1.16, 0.06))
+	_queue_box(store, trim, frame, Vector3(0, 0, 0.15), Vector3(0.88, 0.09, 0.06))
+	_queue_box(store, trim, frame, Vector3(0, -0.74, 0.12), Vector3(1.24, 0.14, 0.30))
+	# Venezianas coloridas abertas, com ripas.
+	for side in [-1.0, 1.0]:
+		var sx := side * 0.78
+		_queue_box(store, shutter, frame, Vector3(sx, 0, 0.10), Vector3(0.42, 1.28, 0.07), Vector3(0, side * 0.22, 0))
+		for r in 4:
+			_queue_box(store, shutter, frame, Vector3(sx, -0.45 + r * 0.3, 0.16), Vector3(0.36, 0.07, 0.04), Vector3(0, side * 0.22, 0))
+	if with_flowers:
+		_queue_box(store, _mat(Color(0.42, 0.28, 0.17), 0.9), frame, Vector3(0, -0.92, 0.24), Vector3(1.05, 0.24, 0.34))
+		for i in 6:
+			var fx := -0.42 + i * 0.17
+			_queue_sphere(store, _mat(Color(0.24, 0.55, 0.28), 0.95), frame, Vector3(fx, -0.76, 0.26), 0.11, 0.75)
+			_queue_sphere(store, _mat(flower, 0.65), frame, Vector3(fx + 0.05, -0.68, 0.32), 0.075, 0.8)
+
+## Constrói uma casa detalhada e única na origem local (frente = +Z).
+## Retorna a altura total. Colisão é responsabilidade do chamador.
+func _build_house_detailed(store: Dictionary, rng: RandomNumberGenerator, origin: Vector3, rot_y: float, w: float, d: float, floors: int, is_shop: bool) -> float:
+	house_palette_cursor += 1
+	var pal: Array = HOUSE_PALETTES[(house_palette_cursor * 7 + rng.randi_range(0, 5)) % HOUSE_PALETTES.size()]
+	var wall_col: Color = pal[0]
+	var roof_col: Color = pal[1]
+	var trim_col: Color = pal[2]
+	var door_col: Color = pal[3]
+	var wall := _mat(wall_col, 0.92)
+	var wall_upper := _mat(wall_col.lightened(0.10) if rng.randf() < 0.5 else wall_col.darkened(0.07), 0.92)
+	var roof := _mat(roof_col, 0.72)
+	var roof_dark := _mat(roof_col.darkened(0.22), 0.78)
+	var trim := _mat(trim_col, 0.82)
+	var door_mat := _mat(door_col, 0.8)
+	var wood := _mat(Color(0.45, 0.30, 0.18), 0.9)
+	var wood_dark := _mat(Color(0.34, 0.22, 0.13), 0.92)
+	var cream := _mat(Color(0.99, 0.96, 0.88), 0.88)
+	var gold := _mat(Color(0.95, 0.72, 0.25), 0.35, 0.25)
+	var flower_cols := [Color(0.95, 0.30, 0.38), Color(0.98, 0.72, 0.22), Color(0.75, 0.42, 0.95), Color(0.98, 0.55, 0.72), Color(0.45, 0.75, 0.98)]
+	var flower: Color = flower_cols[rng.randi_range(0, flower_cols.size() - 1)]
+	var base := Transform3D(Basis(Vector3.UP, rot_y), origin)
+	var floor_h := 3.25
+	var hh := floor_h * floors
+	var style := rng.randi_range(0, 4)
+	# Fundação de pedra texturizada + degrau de entrada.
+	_queue_box(store, stone_material, base, Vector3(0, 0.32, 0), Vector3(w + 0.45, 0.65, d + 0.45))
+	_queue_box(store, stone_material, base, Vector3(0, 0.16, d * 0.5 + 0.55), Vector3(1.9, 0.32, 0.9))
+	# Corpo: térreo e andares com leve avanço/recuo (variação de formato).
+	_queue_box(store, wall, base, Vector3(0, floor_h * 0.5 + 0.35, 0), Vector3(w, floor_h, d))
+	for f in range(1, floors):
+		var inset := rng.randf_range(-0.22, 0.30)
+		_queue_box(store, wall_upper, base, Vector3(0, 0.35 + floor_h * f + floor_h * 0.5, 0), Vector3(w + inset, floor_h, d + inset * 0.7))
+		_queue_box(store, trim, base, Vector3(0, 0.35 + floor_h * f, 0), Vector3(w + 0.28, 0.24, d + 0.28))
+	# Cantos de pedra/madeira e vigas enxaimel frente, fundo e laterais.
+	for cx in [-w * 0.5, w * 0.5]:
+		for cz in [-d * 0.5, d * 0.5]:
+			_queue_box(store, wood_dark, base, Vector3(cx, hh * 0.5 + 0.3, cz), Vector3(0.30, hh, 0.30))
+	for f in floors:
+		var y0 := 0.35 + floor_h * f
+		for zside in [-1.0, 1.0]:
+			_queue_box(store, wood, base, Vector3(0, y0 + 0.18, zside * (d * 0.5 + 0.04)), Vector3(w, 0.20, 0.10))
+			_queue_box(store, wood, base, Vector3(0, y0 + floor_h - 0.18, zside * (d * 0.5 + 0.04)), Vector3(w, 0.20, 0.10))
+			for vx in [-w * 0.32, 0.0, w * 0.32]:
+				_queue_box(store, wood, base, Vector3(vx, y0 + floor_h * 0.5, zside * (d * 0.5 + 0.04)), Vector3(0.18, floor_h - 0.3, 0.10))
+			# Diagonais enxaimel alternadas.
+			var diag_rot := 0.62 if (f + (1 if zside > 0.0 else 0)) % 2 == 0 else -0.62
+			_queue_box(store, wood, base, Vector3(-w * 0.16, y0 + floor_h * 0.5, zside * (d * 0.5 + 0.05)), Vector3(0.16, floor_h * 0.92, 0.09), Vector3(0, 0, diag_rot))
+			_queue_box(store, wood, base, Vector3(w * 0.16, y0 + floor_h * 0.5, zside * (d * 0.5 + 0.05)), Vector3(0.16, floor_h * 0.92, 0.09), Vector3(0, 0, -diag_rot))
+	# Porta detalhada: moldura, painéis, maçaneta, luminária ao lado.
+	var door_x := rng.randf_range(-w * 0.22, w * 0.22)
+	_queue_box(store, cream, base, Vector3(door_x, 1.62, d * 0.5 + 0.05), Vector3(1.42, 2.85, 0.16))
+	_queue_box(store, door_mat, base, Vector3(door_x, 1.58, d * 0.5 + 0.12), Vector3(1.16, 2.62, 0.14))
+	_queue_box(store, door_mat, base, Vector3(door_x, 2.18, d * 0.5 + 0.20), Vector3(0.82, 0.92, 0.06))
+	_queue_box(store, door_mat, base, Vector3(door_x, 1.02, d * 0.5 + 0.20), Vector3(0.82, 1.05, 0.06))
+	_queue_sphere(store, gold, base, Vector3(door_x + 0.42, 1.55, d * 0.5 + 0.28), 0.09)
+	_queue_box(store, wood_dark, base, Vector3(door_x + 0.95, 2.55, d * 0.5 + 0.22), Vector3(0.12, 0.5, 0.12))
+	_queue_sphere(store, _mat(Color(1.0, 0.78, 0.38), 0.3, 1.5), base, Vector3(door_x + 0.95, 2.28, d * 0.5 + 0.30), 0.17)
+	# Janelas em todos os andares e lados (frente completa, fundo/laterais variadas).
+	for f in floors:
+		var wy := 0.35 + floor_h * f + 1.95
+		var front_xs := [-w * 0.32, w * 0.32]
+		if f > 0:
+			front_xs.append(0.0)
+		for wx in front_xs:
+			if f == 0 and absf(wx - door_x) < 1.25:
+				continue
+			_house_window(store, base, Vector3(wx, wy, d * 0.5 + 0.03), 0.0, cream, trim, flower, rng, rng.randf() < 0.75)
+		for wx in [-w * 0.3, w * 0.3]:
+			_house_window(store, base, Vector3(wx, wy, -d * 0.5 - 0.03), PI, cream, trim, flower, rng, rng.randf() < 0.4)
+		for side in [-1.0, 1.0]:
+			if rng.randf() < 0.82:
+				_house_window(store, base, Vector3(side * (w * 0.5 + 0.03), wy, rng.randf_range(-d * 0.22, d * 0.22)), side * PI * 0.5, cream, trim, flower, rng, rng.randf() < 0.45)
+	# Varanda no andar de cima em parte das casas.
+	if floors > 1 and rng.randf() < 0.62:
+		var by := 0.35 + floor_h + 0.08
+		_queue_box(store, wood, base, Vector3(0, by, d * 0.5 + 0.72), Vector3(w * 0.72, 0.18, 1.45))
+		for px in [-w * 0.34, w * 0.34]:
+			_queue_cylinder(store, wood_dark, base, Vector3(px, by - 1.55, d * 0.5 + 1.32), 0.11, 3.1, 10)
+		_queue_box(store, trim, base, Vector3(0, by + 0.92, d * 0.5 + 1.40), Vector3(w * 0.72, 0.12, 0.12))
+		var balusters := int(w * 2.2)
+		for i in balusters + 1:
+			var bx := lerpf(-w * 0.35, w * 0.35, float(i) / float(maxi(balusters, 1)))
+			_queue_box(store, trim, base, Vector3(bx, by + 0.48, d * 0.5 + 1.40), Vector3(0.09, 0.82, 0.09))
+		for i in 5:
+			var fx := lerpf(-w * 0.28, w * 0.28, float(i) / 4.0)
+			_queue_sphere(store, _mat(Color(0.26, 0.56, 0.30), 0.95), base, Vector3(fx, by + 0.28, d * 0.5 + 1.28), 0.16, 0.8)
+			_queue_sphere(store, _mat(flower, 0.65), base, Vector3(fx + 0.08, by + 0.42, d * 0.5 + 1.34), 0.10, 0.85)
+	# Toldo listrado de loja / alpendre de casa.
+	if is_shop or rng.randf() < 0.45:
+		var awn_w := w * (0.82 if is_shop else 0.46)
+		var awn_x := 0.0 if is_shop else door_x
+		for i in 7:
+			var stripe_mat := trim if i % 2 == 0 else cream
+			var sx := awn_x + lerpf(-awn_w * 0.5, awn_w * 0.5, (float(i) + 0.5) / 7.0)
+			_queue_box(store, stripe_mat, base, Vector3(sx, 3.18, d * 0.5 + 0.85), Vector3(awn_w / 7.0 + 0.03, 0.10, 1.85), Vector3(0.30, 0, 0))
+		for px in [-awn_w * 0.48, awn_w * 0.48]:
+			_queue_cylinder(store, wood_dark, base, Vector3(awn_x + px, 1.45, d * 0.5 + 1.55), 0.09, 2.9, 10)
+	if is_shop:
+		# Vitrine larga + placa pendurada (o nome vai em Label3D no chamador).
+		_queue_box(store, cream, base, Vector3(-w * 0.27, 1.55, d * 0.5 + 0.06), Vector3(w * 0.36, 2.15, 0.16))
+		_queue_box(store, _mat(Color(0.62, 0.85, 0.98), 0.16, 0.4), base, Vector3(-w * 0.27, 1.55, d * 0.5 + 0.14), Vector3(w * 0.32, 1.95, 0.10))
+		_queue_cylinder(store, wood_dark, base, Vector3(w * 0.42, 3.55, d * 0.5 + 0.75), 0.07, 1.5, 8, -1.0, Vector3(PI * 0.5, 0, 0))
+		_queue_box(store, wood, base, Vector3(w * 0.42, 2.95, d * 0.5 + 1.35), Vector3(1.25, 0.85, 0.10))
+		_queue_box(store, trim, base, Vector3(w * 0.42, 2.95, d * 0.5 + 1.42), Vector3(1.05, 0.65, 0.06))
+	# Telhado variado: duas águas, mansarda, plano com platibanda ou torre.
+	var roof_y := 0.35 + hh
+	var roof_h := rng.randf_range(2.1, 3.4)
+	if style == 2:
+		_queue_box(store, roof, base, Vector3(0, roof_y + 0.22, 0), Vector3(w + 0.7, 0.45, d + 0.7))
+		_queue_box(store, trim, base, Vector3(0, roof_y + 0.58, d * 0.5 + 0.28), Vector3(w + 0.7, 0.35, 0.18))
+		_queue_box(store, trim, base, Vector3(0, roof_y + 0.58, -d * 0.5 - 0.28), Vector3(w + 0.7, 0.35, 0.18))
+		_queue_box(store, wall_upper, base, Vector3(-w * 0.22, roof_y + 1.05, -d * 0.12), Vector3(w * 0.42, 1.25, d * 0.45))
+		_queue_prism(store, roof_dark, base, Vector3(-w * 0.22, roof_y + 2.05, -d * 0.12), Vector3(w * 0.52, 0.85, d * 0.55))
+		roof_h = 2.5
+	else:
+		_queue_prism(store, roof, base, Vector3(0, roof_y + roof_h * 0.5, 0), Vector3(w + 1.15, roof_h, d + 1.15))
+		if style == 1:
+			_queue_prism(store, roof_dark, base, Vector3(0, roof_y + roof_h + 0.42, 0), Vector3(w * 0.58, 0.95, d + 0.75))
+			roof_h += 0.9
+		# Cumeeira, beirais e fileiras de telha nas duas águas.
+		_queue_cylinder(store, roof_dark, base, Vector3(0, roof_y + roof_h + 0.05, 0), 0.17, d + 1.25, 10, -1.0, Vector3(PI * 0.5, 0, 0))
+		for side in [-1.0, 1.0]:
+			_queue_box(store, trim, base, Vector3(side * (w * 0.5 + 0.55), roof_y + 0.10, 0), Vector3(0.20, 0.28, d + 1.2))
+			for r in 4:
+				var t := 0.18 + r * 0.22
+				_queue_box(store, roof_dark, base, Vector3(side * (w * 0.5 + 0.55) * (1.0 - t), roof_y + roof_h * t + 0.06, 0), Vector3(0.34, 0.10, d + 1.05), Vector3(0, 0, side * atan2(roof_h, w * 0.5)))
+		# Águas-furtadas (janelinhas no telhado).
+		if style in [0, 3] and rng.randf() < 0.75:
+			for dx in [-w * 0.27, w * 0.27]:
+				_queue_box(store, wall, base, Vector3(dx, roof_y + roof_h * 0.42, d * 0.30), Vector3(1.05, 1.25, 1.15))
+				_queue_prism(store, roof_dark, base, Vector3(dx, roof_y + roof_h * 0.42 + 0.85, d * 0.30), Vector3(1.35, 0.62, 1.4))
+				_house_window(store, base, Vector3(dx, roof_y + roof_h * 0.42, d * 0.30 + 0.60), 0.0, cream, trim, flower, rng, false)
+	if style == 4:
+		# Torre de canto com telhado cônico (variação de silhueta).
+		var tx := w * 0.5 - 0.35
+		var tz := d * 0.5 - 0.35
+		_queue_cylinder(store, wall_upper, base, Vector3(tx, hh * 0.62, tz), 1.25, hh + 1.6, 18)
+		_queue_cylinder(store, trim, base, Vector3(tx, hh + 1.35, tz), 1.42, 0.30, 18)
+		_queue_cylinder(store, roof, base, Vector3(tx, hh + 2.85, tz), 1.62, 2.9, 18, 0.05)
+		_queue_sphere(store, gold, base, Vector3(tx, hh + 4.45, tz), 0.20)
+		_house_window(store, base, Vector3(tx, hh * 0.72, tz + 1.22), 0.0, cream, trim, flower, rng, true)
+		roof_h = maxf(roof_h, 4.6)
+	# Chaminé de pedra com chapéu.
+	if rng.randf() < 0.8:
+		var chx := rng.randf_range(-w * 0.32, w * 0.32)
+		_queue_box(store, stone_material, base, Vector3(chx, roof_y + roof_h * 0.72, -d * 0.18), Vector3(0.85, 2.3, 0.85))
+		_queue_box(store, roof_dark, base, Vector3(chx, roof_y + roof_h * 0.72 + 1.28, -d * 0.18), Vector3(1.12, 0.28, 1.12))
+		_queue_cylinder(store, _mat(Color(0.72, 0.38, 0.28), 0.85), base, Vector3(chx, roof_y + roof_h * 0.72 + 1.62, -d * 0.18), 0.30, 0.45, 12)
+	# Jardim da frente: cerca baixa, arbustos floridos, caixas e barril.
+	if rng.randf() < 0.78:
+		for i in 9:
+			var fx := lerpf(-w * 0.52, w * 0.52, float(i) / 8.0)
+			if absf(fx - door_x) < 1.0:
+				continue
+			_queue_box(store, cream, base, Vector3(fx, 0.48, d * 0.5 + 2.05), Vector3(0.14, 0.95, 0.14))
+			_queue_prism(store, cream, base, Vector3(fx, 1.02, d * 0.5 + 2.05), Vector3(0.20, 0.22, 0.20))
+		_queue_box(store, cream, base, Vector3(-w * 0.30, 0.62, d * 0.5 + 2.05), Vector3(w * 0.42, 0.12, 0.10))
+		_queue_box(store, cream, base, Vector3(w * 0.30, 0.62, d * 0.5 + 2.05), Vector3(w * 0.42, 0.12, 0.10))
+	for i in 4:
+		var bx := rng.randf_range(-w * 0.48, w * 0.48)
+		if absf(bx - door_x) < 1.2:
+			bx += 1.8
+		_queue_sphere(store, _mat(Color(0.22, 0.52, 0.28).lightened(rng.randf_range(0.0, 0.18)), 0.95), base, Vector3(bx, 0.55, d * 0.5 + rng.randf_range(0.75, 1.35)), rng.randf_range(0.42, 0.68), 0.82)
+		for j in 4:
+			_queue_sphere(store, _mat(flower, 0.65), base, Vector3(bx + rng.randf_range(-0.4, 0.4), rng.randf_range(0.72, 1.05), d * 0.5 + rng.randf_range(0.95, 1.55)), 0.09, 0.85)
+	if rng.randf() < 0.55:
+		_queue_cylinder(store, wood, base, Vector3(-w * 0.42, 0.62, d * 0.5 + 0.85), 0.42, 1.05, 14)
+		_queue_cylinder(store, wood_dark, base, Vector3(-w * 0.42, 0.95, d * 0.5 + 0.85), 0.45, 0.12, 14)
+		_queue_box(store, wood, base, Vector3(w * 0.42, 0.45, d * 0.5 + 0.85), Vector3(0.85, 0.85, 0.85), Vector3(0, rng.randf_range(-0.3, 0.3), 0))
+	return roof_y + roof_h
+
 # ---------- Cidade: Lume do Porto (1ª do Continente Normal) ----------
 func _sign(parent: Node3D, pos: Vector3, text: String, color := Color(1.0, 0.92, 0.7)) -> void:
 	var label := Label3D.new()
@@ -3284,12 +3559,12 @@ func _build_city() -> void:
 	add_child(city)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 34034
-	var roof_colors := [Color(0.62, 0.22, 0.16), Color(0.16, 0.3, 0.62), Color(0.2, 0.45, 0.3), Color(0.55, 0.36, 0.18), Color(0.42, 0.2, 0.5)]
-	var wall_colors := [Color(0.94, 0.88, 0.76), Color(0.9, 0.8, 0.66), Color(0.84, 0.76, 0.7), Color(0.96, 0.9, 0.82)]
 	var shops := ["Estalagem do Farol", "Ferreiro Brasa Viva", "Mercado das Marés", "Alquimia da Lume", "Pão & Mel", "Tecidos da Aurora", "Armas do Porto", "Ervas da Serra", "Joias do Véu", "Mapas & Rotas", "Couro & Sela", "Vinhos da Colina"]
 	var shop_i := 0
 	var buildings := 0
-	# Grade de ruas: quarteirões de 26 m, praça no centro.
+	var house_store: Dictionary = {}
+	# Grade de ruas: quarteirões de 26 m, praça no centro. Cada casa com
+	# cor, formato, andares, varanda, chaminé e floreiras próprios.
 	for gx in range(-3, 4):
 		for gz in range(-3, 4):
 			if gx == 0 and gz == 0:
@@ -3304,31 +3579,19 @@ func _build_city() -> void:
 				var hz := bz + (rng.randf_range(-6.0, 6.0) if per_block == 2 else 0.0)
 				var w := rng.randf_range(6.0, 9.5)
 				var d := rng.randf_range(5.5, 8.5)
-				var floors := 1 + (1 if rng.randf() < 0.45 else 0)
-				var hh := 3.3 * floors
-				var house := Node3D.new()
-				house.position = Vector3(hx, 3.0, hz)
-				house.rotation.y = [0.0, PI * 0.5, PI, -PI * 0.5][rng.randi_range(0, 3)] + rng.randf_range(-0.04, 0.04)
-				city.add_child(house)
-				_box(house, Vector3(0, hh * 0.5, 0), Vector3(w, hh, d), _mat(wall_colors[rng.randi_range(0, wall_colors.size() - 1)], 0.92))
-				_add_static_box(house, Vector3(0, hh * 0.5, 0), Vector3(w, hh, d))
-				# Vigas de madeira (enxaimel) e telhado.
-				for vx in [-w * 0.48, 0.0, w * 0.48]:
-					_box(house, Vector3(vx, hh * 0.5, d * 0.5 + 0.03), Vector3(0.22, hh, 0.1), _mat(Color(0.4, 0.27, 0.16), 0.9))
-				var prism := MeshInstance3D.new()
-				var pm := PrismMesh.new()
-				pm.size = Vector3(w + 1.0, rng.randf_range(2.0, 3.0), d + 1.0)
-				pm.material = _mat(roof_colors[rng.randi_range(0, roof_colors.size() - 1)], 0.7)
-				prism.mesh = pm
-				prism.position.y = hh + pm.size.y * 0.5
-				house.add_child(prism)
-				_box(house, Vector3(0, 1.25, d * 0.5 + 0.06), Vector3(1.15, 2.5, 0.14), _mat(Color(0.36, 0.23, 0.13), 0.9))
-				for wx in [-w * 0.3, w * 0.3]:
-					_box(house, Vector3(wx, hh * 0.62, d * 0.5 + 0.05), Vector3(0.95, 1.15, 0.1), _mat(Color(1.0, 0.82, 0.45), 0.35, 0.55))
+				var floors := 1 + (1 if rng.randf() < 0.45 else 0) + (1 if rng.randf() < 0.12 else 0)
+				var rot_y: float = [0.0, PI * 0.5, PI, -PI * 0.5][rng.randi_range(0, 3)] + rng.randf_range(-0.04, 0.04)
+				var is_shop := shop_i < shops.size() and (gx + gz) % 2 == 0 and b == 0
+				var origin := Vector3(hx, 2.75, hz)
+				var total_h := _build_house_detailed(house_store, rng, origin, rot_y, w, d, floors, is_shop)
+				_add_static_box(city, origin + Vector3(0, total_h * 0.42, 0), Vector3(w, total_h * 0.84, d), Vector3(0, rot_y, 0))
 				buildings += 1
-				if shop_i < shops.size() and (gx + gz) % 2 == 0 and b == 0:
-					_sign(house, Vector3(0, hh + 0.4, d * 0.5 + 0.7), shops[shop_i])
+				if is_shop:
+					var front := Vector3(sin(rot_y), 0, cos(rot_y))
+					_sign(city, origin + front * (d * 0.5 + 1.6) + Vector3(0, 4.1, 0), shops[shop_i])
 					shop_i += 1
+	var house_draws := _flush_parts(city, house_store, "cidade_casas")
+	print("ELDORIA_HOUSES buildings=", buildings, " draw_calls_casas=", house_draws)
 	# Praça: fonte, poço, bancas de mercado, lampiões.
 	var plaza := Node3D.new()
 	plaza.position = Vector3(CITY_CENTER.x, 3.0, CITY_CENTER.z)
@@ -3348,7 +3611,7 @@ func _build_city() -> void:
 		for px in [-1.55, 1.55]:
 			_cylinder(stall, Vector3(px, 1.5, 0.7), 0.07, 3.0, _mat(Color(0.4, 0.27, 0.16)), 8)
 			_cylinder(stall, Vector3(px, 1.5, -0.7), 0.07, 3.0, _mat(Color(0.4, 0.27, 0.16)), 8)
-		var awn := _box(stall, Vector3(0, 3.05, 0), Vector3(3.9, 0.12, 2.4), _mat(roof_colors[i % roof_colors.size()], 0.8))
+		var awn := _box(stall, Vector3(0, 3.05, 0), Vector3(3.9, 0.12, 2.4), _mat(HOUSE_PALETTES[i % HOUSE_PALETTES.size()][1], 0.8))
 		awn.rotation.x = 0.16
 		for c in 5:
 			var crate_col: Color = [Color(0.85, 0.3, 0.2), Color(0.95, 0.7, 0.2), Color(0.4, 0.75, 0.3), Color(0.7, 0.4, 0.85)][(i + c) % 4]
@@ -3399,99 +3662,81 @@ func _build_city() -> void:
 	print("ELDORIA_CITY buildings=", buildings, " shops=", shop_i)
 
 # ---------- NPCs únicos (100 na cidade, pool por proximidade) ----------
-func _npc_humanoid(data: Dictionary) -> Node3D:
-	var root := Node3D.new()
-	var s := float(data["scale"])
-	root.scale = Vector3.ONE * s
-	var skin := _mat(data["skin"], 0.7)
-	var cloth := _mat(data["cloth"], 0.88)
-	var pants := _mat(data["pants"], 0.9)
-	var hair_m := _mat(data["hair"], 0.92)
-	var dress := bool(data["dress"])
-	# Pernas com pivô no quadril (balançam ao andar).
-	var legs: Array = []
-	for side in [-1.0, 1.0]:
-		var hip := Node3D.new()
-		hip.position = Vector3(side * 0.13, 0.92, 0)
-		root.add_child(hip)
-		if dress:
-			_cylinder(hip, Vector3(0, -0.42, 0), 0.11, 0.84, skin, 10)
-		else:
-			_cylinder(hip, Vector3(0, -0.42, 0), 0.13, 0.84, pants, 10)
-		_box(hip, Vector3(0, -0.88, 0.07), Vector3(0.17, 0.1, 0.3), _mat(Color(0.3, 0.2, 0.13), 0.9))
-		legs.append(hip)
-	if dress:
-		var skirt := MeshInstance3D.new()
-		var cm := CylinderMesh.new()
-		cm.top_radius = 0.24
-		cm.bottom_radius = 0.46
-		cm.height = 0.85
-		cm.radial_segments = 16
-		cm.material = cloth
-		skirt.mesh = cm
-		skirt.position.y = 0.98
-		root.add_child(skirt)
-	_cylinder(root, Vector3(0, 1.28, 0), 0.27, 0.78, cloth, 14)
-	_box(root, Vector3(0, 1.02, 0), Vector3(0.5, 0.12, 0.5), _mat(Color(0.35, 0.22, 0.12), 0.9))
-	var arms: Array = []
-	for side in [-1.0, 1.0]:
-		var shoulder := Node3D.new()
-		shoulder.position = Vector3(side * 0.34, 1.58, 0)
-		root.add_child(shoulder)
-		_cylinder(shoulder, Vector3(0, -0.3, 0), 0.1, 0.62, cloth, 10)
-		var hand := MeshInstance3D.new()
-		var hm2 := SphereMesh.new()
-		hm2.radius = 0.09
-		hm2.height = 0.18
-		hm2.radial_segments = 10
-		hm2.rings = 6
-		hm2.material = skin
-		hand.mesh = hm2
-		hand.position.y = -0.66
-		shoulder.add_child(hand)
-		arms.append(shoulder)
-	var head := MeshInstance3D.new()
-	var sm := SphereMesh.new()
-	sm.radius = 0.21
-	sm.height = 0.44
-	sm.radial_segments = 16
-	sm.rings = 10
-	sm.material = skin
-	head.mesh = sm
-	head.position.y = 1.88
-	root.add_child(head)
-	# Cabelo / chapéu / barba: cada NPC com sua cara.
-	var hair_style := int(data["hair_style"])
-	if hair_style == 0:
-		var cap := MeshInstance3D.new()
-		var cm2 := SphereMesh.new()
-		cm2.radius = 0.225
-		cm2.height = 0.3
-		cm2.radial_segments = 16
-		cm2.rings = 8
-		cm2.material = hair_m
-		cap.mesh = cm2
-		cap.position = Vector3(0, 1.99, -0.02)
-		root.add_child(cap)
-	elif hair_style == 1:
-		_cylinder(root, Vector3(0, 2.06, 0), 0.34, 0.07, _mat(data["hat"], 0.85), 16)
-		_cylinder(root, Vector3(0, 2.2, 0), 0.2, 0.24, _mat(data["hat"], 0.85), 14)
-	elif hair_style == 2:
-		var hood := MeshInstance3D.new()
-		var cm3 := CylinderMesh.new()
-		cm3.top_radius = 0.05
-		cm3.bottom_radius = 0.3
-		cm3.height = 0.55
-		cm3.radial_segments = 14
-		cm3.material = cloth
-		hood.mesh = cm3
-		hood.position.y = 2.02
-		root.add_child(hood)
+# NPCs anime detalhados: amostras VRoid CC0 (pixiv) variadas, mesma
+# qualidade dos heróis — nada de cápsula/low poly. Cada NPC combina modelo,
+# tintura de roupa/cabelo/pele/olhos, escala, nome, função e fala próprios.
+const NPC_MODELS_MALE := ["hero_male_anim.glb", "npc_sakurada.glb"]
+const NPC_MODELS_FEMALE := ["hero_vivi_anim.glb", "npc_shino.glb", "npc_shibu.glb", "npc_vita.glb", "npc_victoria.glb", "npc_hair_female.glb"]
+var npc_scene_cache: Dictionary = {}
+
+func _npc_tint_material(mat: Material, data: Dictionary) -> Material:
+	if not (mat is StandardMaterial3D):
+		return mat
+	var mname := mat.resource_name.to_lower()
+	var tint := Color.WHITE
+	if mname.contains("_hair"):
+		tint = (data["hair"] as Color).lerp(Color.WHITE, 0.30) * 1.25
+	elif mname.contains("_cloth"):
+		tint = (data["cloth"] as Color).lerp(Color.WHITE, 0.38) * 1.30
+	elif mname.contains("_skin"):
+		tint = (data["skin"] as Color).lerp(Color.WHITE, 0.45) * 1.18
+	elif mname.contains("eyeiris"):
+		tint = (data["eye"] as Color).lerp(Color.WHITE, 0.25) * 1.35
 	else:
-		_box(root, Vector3(0, 1.72, -0.14), Vector3(0.34, 0.62, 0.16), hair_m)  # cabelo longo
-		_cylinder(root, Vector3(0, 2.02, 0), 0.22, 0.16, hair_m, 14)
-	if bool(data["beard"]):
-		_box(root, Vector3(0, 1.7, 0.15), Vector3(0.26, 0.34, 0.12), hair_m)
+		return mat
+	var dup := (mat as StandardMaterial3D).duplicate() as StandardMaterial3D
+	dup.albedo_color = dup.albedo_color * tint
+	return dup
+
+func _npc_anime_body(data: Dictionary) -> Node3D:
+	var file_name := str(data["model"])
+	var model: Node3D = null
+	if npc_scene_cache.has(file_name):
+		model = (npc_scene_cache[file_name] as Node3D).duplicate() as Node3D
+	else:
+		var fresh := _load_glb_scene(file_name)
+		if fresh == null:
+			# Modelo ainda baixando em segundo plano: sem corpo feio de
+			# reserva — o pool tenta de novo quando o arquivo chegar.
+			return null
+		npc_scene_cache[file_name] = fresh
+		model = fresh.duplicate() as Node3D
+	if model == null:
+		return null
+	var root := Node3D.new()
+	root.add_child(model)
+	var aabb := _node_aabb(model)
+	if aabb.size.y > 0.001:
+		var target_h := (1.62 if bool(data["dress"]) else 1.72) * float(data["scale"])
+		var s := target_h / aabb.size.y
+		model.scale = Vector3.ONE * s
+		model.position = Vector3(-aabb.get_center().x * s, -aabb.position.y * s, -aabb.get_center().z * s)
+	# Tintura única + sem sombra nos NPCs (proteção do Redmi A5).
+	var stack: Array[Node] = [model]
+	while not stack.is_empty():
+		var node: Node = stack.pop_back()
+		if node is MeshInstance3D:
+			var mi := node as MeshInstance3D
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			if mi.mesh != null:
+				for surf in mi.mesh.get_surface_count():
+					var mat := mi.mesh.surface_get_material(surf)
+					if mat != null:
+						mi.set_surface_override_material(surf, _npc_tint_material(mat, data))
+		for child in node.get_children():
+			stack.append(child)
+	var ap := _find_anim_player(model)
+	if ap != null:
+		root.set_meta("anim", ap)
+		root.set_meta("anim_state", "")
+		for anim_name in ["Idle", "Walk"]:
+			if ap.has_animation(anim_name):
+				var anim := ap.get_animation(anim_name)
+				if anim != null:
+					anim.loop_mode = Animation.LOOP_LINEAR
+		ap.play("Idle", 0.2)
+		if ap.has_animation("Idle"):
+			ap.seek(fmod(float(data["phase"]), maxf(ap.get_animation("Idle").length, 0.1)), true)
 	var label := Label3D.new()
 	label.text = str(data["name"]) + "\n" + str(data["role"])
 	label.font_size = 40
@@ -3500,11 +3745,10 @@ func _npc_humanoid(data: Dictionary) -> Node3D:
 	label.outline_size = 8
 	label.outline_modulate = Color(0, 0, 0, 0.75)
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	label.position.y = 2.45
+	label.position.y = 2.35 * float(data["scale"])
 	root.add_child(label)
-	root.set_meta("legs", legs)
-	root.set_meta("arms", arms)
 	return root
+
 
 func _build_npcs() -> void:
 	var firsts := ["Aldo", "Bia", "Caio", "Dora", "Enzo", "Fefa", "Gael", "Hilda", "Ivo", "Jade", "Kaique", "Lia", "Milo", "Nina", "Otto", "Pietra", "Ravi", "Sofia", "Téo", "Uma", "Vera", "Wagner", "Ximena", "Yuri", "Zeca", "Alice", "Bruno", "Cecília", "Dante", "Elisa", "Fábio", "Gabi", "Heitor", "Íris", "Jonas", "Kira", "Lucas", "Marta", "Natan", "Olga", "Paulo", "Queila", "Rosa", "Samuel", "Tânia", "Uelton", "Valéria", "Wesley", "Yasmin", "Zilda"]
@@ -3564,24 +3808,16 @@ func _build_npcs() -> void:
 			"hat": cloths[rng.randi_range(0, cloths.size() - 1)],
 			"hair_style": rng.randi_range(0, 3), "beard": rng.randf() < 0.28,
 			"dress": rng.randf() < 0.42, "scale": rng.randf_range(0.9, 1.08),
+			"eye": [Color(0.25, 0.45, 0.85), Color(0.3, 0.65, 0.4), Color(0.55, 0.35, 0.2), Color(0.6, 0.4, 0.8), Color(0.85, 0.6, 0.25)][rng.randi_range(0, 4)],
 			"node": null,
 		})
-	# Impostores baratos para os NPCs longe (todos os 100 existem na cidade;
-	# só os próximos viram corpo completo — sem pesar no Redmi).
-	var cap := CapsuleMesh.new()
-	cap.radius = 0.32
-	cap.height = 1.75
-	cap.radial_segments = 10
-	cap.rings = 5
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
-	mm.mesh = cap
-	mm.instance_count = npcs.size()
-	npc_impostors = MultiMeshInstance3D.new()
-	npc_impostors.multimesh = mm
-	npc_impostors.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(npc_impostors)
+	# Modelo anime por NPC: 8 bases VRoid CC0 + tintura única de
+	# roupa/cabelo/pele/olhos = nenhum NPC igual ao outro.
+	for i in npcs.size():
+		var n: Dictionary = npcs[i]
+		var pool: Array = NPC_MODELS_FEMALE if bool(n["dress"]) else NPC_MODELS_MALE
+		n["model"] = pool[(i * 5 + 2) % pool.size()]
+		npcs[i] = n
 	print("ELDORIA_NPCS total=", npcs.size(), " unique_names=", used_names.size())
 
 func _update_npcs(delta: float) -> void:
@@ -3616,29 +3852,25 @@ func _update_npcs(delta: float) -> void:
 	if npc_timer <= 0.0:
 		npc_timer = 0.8
 		_refresh_npc_pool()
-	# Anima corpos ativos + impostores.
-	var t := Time.get_ticks_msec() * 0.001
+	# Anima corpos ativos com Idle/Walk de verdade (sem cápsula longe:
+	# NPC fora do raio simplesmente ainda não entrou em cena).
 	for i in npcs.size():
 		var n: Dictionary = npcs[i]
+		if n["node"] == null or not is_instance_valid(n["node"]):
+			continue
 		var pos: Vector3 = n["pos"]
 		var moving := float(n["wait"]) <= 0.0
-		if n["node"] != null and is_instance_valid(n["node"]):
-			var node := n["node"] as Node3D
-			node.global_position = pos
-			node.rotation.y = lerp_angle(node.rotation.y, float(n.get("yaw", 0.0)), clampf(delta * 6.0, 0.0, 1.0))
-			var swing := sin(t * 6.5 + float(n["phase"])) * (0.55 if moving else 0.04)
-			var legs: Array = node.get_meta("legs")
-			var arms: Array = node.get_meta("arms")
-			(legs[0] as Node3D).rotation.x = swing
-			(legs[1] as Node3D).rotation.x = -swing
-			(arms[0] as Node3D).rotation.x = -swing * 0.8
-			(arms[1] as Node3D).rotation.x = swing * 0.8
-			node.position.y = pos.y + absf(sin(t * 6.5 + float(n["phase"]))) * (0.05 if moving else 0.0)
-		if npc_impostors != null:
-			var show := n["node"] == null
-			var basis := Basis(Vector3.UP, float(n.get("yaw", 0.0))).scaled(Vector3.ONE * (float(n["scale"]) if show else 0.001))
-			npc_impostors.multimesh.set_instance_transform(i, Transform3D(basis, pos + Vector3(0, 0.92, 0)))
-			npc_impostors.multimesh.set_instance_color(i, n["cloth"])
+		var node := n["node"] as Node3D
+		node.global_position = pos
+		node.rotation.y = lerp_angle(node.rotation.y, float(n.get("yaw", 0.0)), clampf(delta * 6.0, 0.0, 1.0))
+		if node.has_meta("anim"):
+			var ap := node.get_meta("anim") as AnimationPlayer
+			var want := "Walk" if moving else "Idle"
+			if ap != null and str(node.get_meta("anim_state")) != want and ap.has_animation(want):
+				node.set_meta("anim_state", want)
+				ap.play(want, 0.25)
+			if ap != null:
+				ap.speed_scale = clampf(float(n["speed"]) / 2.1, 0.55, 1.0) if moving else 1.0
 
 func _refresh_npc_pool() -> void:
 	if player == null:
@@ -3647,7 +3879,7 @@ func _refresh_npc_pool() -> void:
 	for i in npcs.size():
 		order.append([player.global_position.distance_squared_to(npcs[i]["pos"]), i])
 	order.sort_custom(func(a: Array, b: Array) -> bool: return float(a[0]) < float(b[0]))
-	var active_max := 28
+	var active_max := [10, 14, 18][quality]
 	nearest_npc = {}
 	for rank in order.size():
 		var i: int = order[rank][1]
@@ -3655,13 +3887,14 @@ func _refresh_npc_pool() -> void:
 		var dist := sqrt(float(order[rank][0]))
 		if rank == 0 and dist < 4.0:
 			nearest_npc = n
-		var should := rank < active_max and dist < 95.0
+		var should := rank < active_max and dist < [70.0, 85.0, 100.0][quality]
 		if should and n["node"] == null:
-			var node := _npc_humanoid(n)
-			node.global_position = n["pos"]
-			add_child(node)
-			n["node"] = node
-			npcs[i] = n
+			var node := _npc_anime_body(n)
+			if node != null:
+				node.global_position = n["pos"]
+				add_child(node)
+				n["node"] = node
+				npcs[i] = n
 		elif not should and n["node"] != null:
 			if is_instance_valid(n["node"]):
 				(n["node"] as Node3D).queue_free()
@@ -3905,19 +4138,15 @@ func _expansion_attack() -> void:
 		if d < best_d and to.normalized().dot(facing) > 0.35:
 			best = m
 			best_d = d
+	if not boss.is_empty() and float(boss.get("hp", 0.0)) > 0.0:
+		var to_boss: Vector3 = (boss["pos"] as Vector3) - player.global_position
+		if to_boss.length() < best_d + 2.5 and to_boss.normalized().dot(facing) > 0.2:
+			_damage_boss([18.0, 26.0, 22.0][weapon_index] * dmg_mult)
+			return
 	if best.is_empty():
 		return
-	var dmg: float = [18.0, 26.0, 22.0][weapon_index]
-	best["hp"] = float(best["hp"]) - dmg
-	_spawn_damage_number((best["pos"] as Vector3) + Vector3(0, 1.5, 0), int(dmg), false)
-	if float(best["hp"]) <= 0.0:
-		best["dead"] = 14.0
-		inventory["moedas"] = int(inventory["moedas"]) + randi_range(2, 7)
-		_show_status("Você derrotou um %s! +%d moedas" % [_mob_name(best["kind"]), randi_range(2, 7)])
-		_update_inventory_label()
-	for i in mobs.size():
-		if mobs[i]["node"] == best["node"]:
-			mobs[i] = best
+	var dmg: float = [18.0, 26.0, 22.0][weapon_index] * dmg_mult
+	_damage_mob(best, dmg)
 
 func _mob_name(kind: String) -> String:
 	return {"deer": "cervo", "rabbit": "coelho", "fox": "raposa", "sheep": "ovelha", "chicken": "galinha", "wolf": "lobo"}.get(kind, kind)
@@ -3957,9 +4186,9 @@ func _build_locomotion_and_items() -> void:
 	# Itens coletáveis espalhados (moedas, poções, maçãs, cristais).
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 555
-	var kinds := ["moedas", "pocoes", "macas", "cristais"]
-	var cols := {"moedas": Color(1.0, 0.8, 0.2), "pocoes": Color(0.9, 0.25, 0.4), "macas": Color(0.85, 0.15, 0.15), "cristais": Color(0.45, 0.8, 1.0)}
-	for i in 42:
+	var kinds := ["moedas", "pocoes", "macas", "cristais", "madeira", "ferro", "erva"]
+	var cols := {"moedas": Color(1.0, 0.8, 0.2), "pocoes": Color(0.9, 0.25, 0.4), "macas": Color(0.85, 0.15, 0.15), "cristais": Color(0.45, 0.8, 1.0), "madeira": Color(0.55, 0.38, 0.22), "ferro": Color(0.62, 0.66, 0.72), "erva": Color(0.3, 0.8, 0.4)}
+	for i in 64:
 		var kind: String = kinds[i % kinds.size()]
 		var pos: Vector3
 		if i < 22:
@@ -4063,7 +4292,9 @@ func _build_expansion_hud() -> void:
 func _talk_to_npc() -> void:
 	if nearest_npc.is_empty():
 		return
-	dialogue_label.text = "%s (%s)\n“%s”\n— %s, que %s." % [nearest_npc["name"], nearest_npc["role"], nearest_npc["line"], nearest_npc["name"], nearest_npc["trait"]]
+	dialogue_label.text = "%s (%s)\n“%s”\n— %s, que %s." % [nearest_npc["name"], nearest_npc["role"], nearest_npc["line"], nearest_npc["name"], nearest_npc["trait"]] + _talk_quest_shop()
+	if nearest_npc["role"] in ["Mercador", "Padeira", "Ferreiro", "Alquimista", "Tecelã", "Ourives"]:
+		_open_shop()
 	dialogue_panel.visible = true
 	var tw := create_tween()
 	tw.tween_interval(5.5)
@@ -4111,6 +4342,7 @@ func _update_expansion(delta: float) -> void:
 	_update_chunks(delta)
 	_update_npcs(delta)
 	_update_mobs(delta)
+	_update_rpg(delta)
 	var t := Time.get_ticks_msec() * 0.001
 	# Itens girando/flutuando e coleta por proximidade.
 	for i in range(items.size() - 1, -1, -1):
@@ -4124,7 +4356,7 @@ func _update_expansion(delta: float) -> void:
 		if player.global_position.distance_to(it["pos"]) < 1.7:
 			var kind: String = it["kind"]
 			inventory[kind] = int(inventory[kind]) + (randi_range(3, 9) if kind == "moedas" else 1)
-			_show_status("Pegou: " + {"moedas": "moedas 🪙", "pocoes": "poção 🧪", "macas": "maçã 🍎", "cristais": "cristal do Véu 💎"}[kind])
+			_show_status("Pegou: " + {"moedas": "moedas 🪙", "pocoes": "poção 🧪", "macas": "maçã 🍎", "cristais": "cristal do Véu 💎", "madeira": "madeira 🪵", "ferro": "ferro ⛏️", "erva": "erva 🌿"}.get(kind, kind))
 			_update_inventory_label()
 			node.queue_free()
 			items.remove_at(i)
@@ -4183,6 +4415,9 @@ func _build_expansion() -> void:
 	_build_locomotion_and_items()
 	_build_expansion_hud()
 	_build_chat()
+	_rpg_panel_build()
+	_build_boss()
+	_load_progress()
 	# Chunks iniciais ao redor do spawn e da cidade (sem esperar andar).
 	chunk_timer = 0.0
 	_update_chunks(0.0)
@@ -4247,7 +4482,10 @@ var chat_panel: PanelContainer
 var chat_history: Label
 var chat_input: LineEdit
 var chat_lines: Array[String] = []
-var admin_unlocked := false
+# Fase de criação: comandos livres (pedido do Ryan). Na versão
+# final/online volta a sequência secreta — basta trocar para false.
+const DEV_ADMIN_FREE := true
+var admin_unlocked := DEV_ADMIN_FREE
 var admin_seq: Array[String] = []
 var admin_seq_time := 0.0
 var fly_mode := false
@@ -4280,11 +4518,21 @@ func _build_chat() -> void:
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 8)
 	chat_panel.add_child(vb)
+	var header := HBoxContainer.new()
+	vb.add_child(header)
 	var title := Label.new()
 	title.text = "Chat de Eldoria"
 	title.add_theme_font_size_override("font_size", 20)
 	title.add_theme_color_override("font_color", Color(1.0, 0.9, 0.62))
-	vb.add_child(title)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(title)
+	var close_btn := Button.new()
+	close_btn.text = "✕"
+	close_btn.custom_minimum_size = Vector2(56, 48)
+	close_btn.add_theme_font_size_override("font_size", 24)
+	close_btn.add_theme_stylebox_override("normal", _panel_style(Color(0.55, 0.16, 0.16, 0.9), 14))
+	close_btn.pressed.connect(func() -> void: _close_chat())
+	header.add_child(close_btn)
 	chat_history = Label.new()
 	chat_history.custom_minimum_size = Vector2(490, 300)
 	chat_history.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -4306,7 +4554,13 @@ func _build_chat() -> void:
 	send.add_theme_font_size_override("font_size", 18)
 	send.pressed.connect(func() -> void: _chat_send())
 	row.add_child(send)
-	_chat_receive("Sistema", "Bem-vindo a Eldoria! Toque em FALAR perto de um NPC ou explore a cidade a leste.")
+	_chat_receive("Sistema", "Bem-vindo a Eldoria! Comandos livres nesta fase de criação — digite /help. Feche no ✕.")
+
+func _close_chat() -> void:
+	if chat_panel != null:
+		chat_panel.visible = false
+	if chat_input != null:
+		chat_input.release_focus()
 
 func _chat_receive(author: String, text: String) -> void:
 	chat_lines.append(author + ": " + text)
@@ -4335,7 +4589,7 @@ func _chat_command(text: String) -> void:
 	# Ordem exata; qualquer erro reinicia a sequência.
 	var secret := ["/play", "/play1", "/adm", "/play day", "/eldoria"]
 	var full := text.strip_edges().to_lower()
-	if full == secret[admin_seq.size()]:
+	if not DEV_ADMIN_FREE and full == secret[admin_seq.size()]:
 		admin_seq.append(full)
 		if admin_seq.size() == secret.size():
 			admin_unlocked = true
@@ -4343,7 +4597,7 @@ func _chat_command(text: String) -> void:
 			_chat_receive("Sistema", "👑 Modo admin desbloqueado. Comandos: /voar /tp /tempo /clima /vida /mana /velocidade /invencivel /spawn")
 		return  # silencioso durante a sequência
 	admin_seq.clear()
-	if full in secret:
+	if not DEV_ADMIN_FREE and full in secret:
 		# Errou a ordem, mas recomeça se for o primeiro comando.
 		if full == secret[0]:
 			admin_seq.append(full)
@@ -4465,12 +4719,8 @@ func _chat_command(text: String) -> void:
 				_chat_receive("Admin", "Uso: /item moeda|pocao|maca|cristal [qtd]")
 		"/xp":
 			var gain := int(parts[1]) if parts.size() > 1 else 50
-			xp_value += gain
-			while xp_value >= level_value * 100:
-				xp_value -= level_value * 100
-				level_value += 1
-				_show_banner("⭐ Nível %d!" % level_value)
-			_chat_receive("Admin", "⭐ +%d XP — nível %d (%d/%d)" % [gain, level_value, xp_value, level_value * 100])
+			_gain_xp(gain)
+			_chat_receive("Admin", "⭐ +%d XP — nível %d (%d/%d)" % [gain, level_value, xp_value, level_value * 120])
 		"/curar":
 			hp_value = 100.0
 			mp_value = 100.0
@@ -4505,7 +4755,7 @@ func _chat_command(text: String) -> void:
 		"/ban":
 			_chat_receive("Admin", "🔨 Ban registrado para quando o online abrir: " + (parts[1] if parts.size() > 1 else "?"))
 		"/clear":
-			inventory = {"moedas": 0, "pocoes": 0, "macas": 0, "cristais": 0}
+			inventory = {"moedas": 0, "pocoes": 0, "macas": 0, "cristais": 0, "madeira": 0, "ferro": 0, "couro": 0, "erva": 0}
 			_update_inventory_label()
 			_chat_receive("Admin", "🧹 Inventário limpo")
 		"/fill":
@@ -4611,3 +4861,423 @@ func _update_muse(delta: float) -> void:
 	var target := player.global_position + Vector3(-facing.z, 0, facing.x) * 1.1 + Vector3(0, 2.05 + sin(Time.get_ticks_msec() * 0.003) * 0.14, 0)
 	muse_companion.global_position = muse_companion.global_position.lerp(target, clampf(delta * 3.2, 0.0, 1.0))
 	muse_companion.rotation.y += delta * 1.4
+
+# ---------- Sistemas RPG: mochila, nível/XP, missões, lojas,
+# habilidades/magias, criação de itens/armas, chefão e salvar ----------
+const SAVE_PATH := "user://eldoria_save.cfg"
+var skill_points := 0
+var skills := {"forca": 0, "magia": 0, "vitalidade": 0, "velocidade": 0}
+var dmg_mult := 1.0
+var crafted: Array[String] = []
+var quest: Dictionary = {}
+var kills_by_kind: Dictionary = {}
+var boss: Dictionary = {}
+var save_timer := 0.0
+var rpg_panel: PanelContainer
+var rpg_box: VBoxContainer
+var rpg_title: Label
+
+func _inv(key: String) -> int:
+	return int(inventory.get(key, 0))
+
+func _gain_xp(amount: int) -> void:
+	xp_value += amount
+	var need := level_value * 120
+	while xp_value >= need:
+		xp_value -= need
+		level_value += 1
+		skill_points += 1
+		need = level_value * 120
+		_show_banner("⭐ Nível %d! +1 ponto de habilidade (mochila 🎒)" % level_value)
+		hp_value = 100.0
+		mp_value = 100.0
+	_show_status("+%d XP — nível %d (%d/%d)" % [amount, level_value, xp_value, need])
+	_save_progress()
+
+func _save_progress() -> void:
+	var cfg := ConfigFile.new()
+	for key in inventory:
+		cfg.set_value("inv", key, int(inventory[key]))
+	cfg.set_value("hero", "level", level_value)
+	cfg.set_value("hero", "xp", xp_value)
+	cfg.set_value("hero", "skill_points", skill_points)
+	cfg.set_value("hero", "dmg_mult", dmg_mult)
+	cfg.set_value("hero", "crafted", crafted)
+	for key in skills:
+		cfg.set_value("skills", key, int(skills[key]))
+	if not quest.is_empty():
+		for key in quest:
+			cfg.set_value("quest", key, quest[key])
+	if player != null:
+		cfg.set_value("hero", "pos", player.global_position)
+	cfg.save(SAVE_PATH)
+
+func _load_progress() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(SAVE_PATH) != OK:
+		return
+	for key in inventory:
+		inventory[key] = int(cfg.get_value("inv", key, inventory[key]))
+	level_value = int(cfg.get_value("hero", "level", 1))
+	xp_value = int(cfg.get_value("hero", "xp", 0))
+	skill_points = int(cfg.get_value("hero", "skill_points", 0))
+	dmg_mult = float(cfg.get_value("hero", "dmg_mult", 1.0))
+	crafted.assign(cfg.get_value("hero", "crafted", []))
+	for key in skills:
+		skills[key] = int(cfg.get_value("skills", key, 0))
+	if cfg.has_section("quest"):
+		quest = {}
+		for key in cfg.get_section_keys("quest"):
+			quest[key] = cfg.get_value("quest", key)
+	var pos: Vector3 = cfg.get_value("hero", "pos", Vector3.ZERO)
+	if player != null and pos != Vector3.ZERO and shot_mode == "":
+		player.global_position = pos + Vector3(0, 0.6, 0)
+	_update_inventory_label()
+	_show_status("Progresso carregado — nível %d ⭐" % level_value)
+
+func _rpg_panel_build() -> void:
+	if hud_layer == null or rpg_panel != null:
+		return
+	var root := hud_layer.get_child(0) as Control
+	var btn := Button.new()
+	btn.text = "🎒 MOCHILA"
+	btn.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	btn.position = Vector2(18, 258)
+	btn.custom_minimum_size = Vector2(170, 52)
+	btn.add_theme_font_size_override("font_size", 19)
+	btn.add_theme_stylebox_override("normal", _panel_style(Color(0.16, 0.10, 0.04, 0.72), 26))
+	btn.pressed.connect(func() -> void: _open_backpack())
+	root.add_child(btn)
+	var spell_btn := Button.new()
+	spell_btn.text = "🔥 MAGIA"
+	spell_btn.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	spell_btn.position = Vector2(18, 320)
+	spell_btn.custom_minimum_size = Vector2(170, 52)
+	spell_btn.add_theme_font_size_override("font_size", 19)
+	spell_btn.add_theme_stylebox_override("normal", _panel_style(Color(0.35, 0.10, 0.30, 0.72), 26))
+	spell_btn.pressed.connect(func() -> void: _cast_spell())
+	root.add_child(spell_btn)
+	rpg_panel = PanelContainer.new()
+	rpg_panel.set_anchors_preset(Control.PRESET_CENTER)
+	rpg_panel.position = Vector2(-330, -330)
+	rpg_panel.custom_minimum_size = Vector2(660, 660)
+	rpg_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.04, 0.05, 0.10, 0.94), 20))
+	rpg_panel.visible = false
+	root.add_child(rpg_panel)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 8)
+	rpg_panel.add_child(vb)
+	var header := HBoxContainer.new()
+	vb.add_child(header)
+	rpg_title = Label.new()
+	rpg_title.add_theme_font_size_override("font_size", 24)
+	rpg_title.add_theme_color_override("font_color", Color(1.0, 0.9, 0.62))
+	rpg_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(rpg_title)
+	var close_btn := Button.new()
+	close_btn.text = "✕"
+	close_btn.custom_minimum_size = Vector2(56, 48)
+	close_btn.add_theme_font_size_override("font_size", 24)
+	close_btn.add_theme_stylebox_override("normal", _panel_style(Color(0.55, 0.16, 0.16, 0.9), 14))
+	close_btn.pressed.connect(func() -> void: rpg_panel.visible = false)
+	header.add_child(close_btn)
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(620, 560)
+	vb.add_child(scroll)
+	rpg_box = VBoxContainer.new()
+	rpg_box.add_theme_constant_override("separation", 7)
+	rpg_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(rpg_box)
+
+func _rpg_label(text: String, size := 19) -> void:
+	var l := Label.new()
+	l.text = text
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size = Vector2(600, 0)
+	l.add_theme_font_size_override("font_size", size)
+	rpg_box.add_child(l)
+
+func _rpg_button(text: String, action: Callable) -> void:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = Vector2(600, 50)
+	b.add_theme_font_size_override("font_size", 18)
+	b.add_theme_stylebox_override("normal", _panel_style(Color(0.10, 0.16, 0.28, 0.9), 14))
+	b.pressed.connect(action)
+	rpg_box.add_child(b)
+
+func _rpg_clear() -> void:
+	for child in rpg_box.get_children():
+		child.queue_free()
+
+func _open_backpack() -> void:
+	_rpg_panel_build()
+	if rpg_panel == null:
+		return
+	rpg_title.text = "🎒 Mochila — nível %d ⭐ (%d/%d XP)" % [level_value, xp_value, level_value * 120]
+	_rpg_clear()
+	_rpg_label("🪙 %d moedas   🧪 %d poções   🍎 %d maçãs   💎 %d cristais" % [_inv("moedas"), _inv("pocoes"), _inv("macas"), _inv("cristais")])
+	_rpg_label("Materiais: 🪵 %d madeira   ⛏️ %d ferro   🐺 %d couro   🌿 %d ervas" % [_inv("madeira"), _inv("ferro"), _inv("couro"), _inv("erva")])
+	if not crafted.is_empty():
+		_rpg_label("Equipamentos criados: " + ", ".join(crafted))
+	if not quest.is_empty():
+		_rpg_label("📜 Missão: %s (%d/%d) — volte a %s" % [quest["text"], _quest_progress(), int(quest["need"]), quest["giver"]])
+	_rpg_button("Usar poção 🧪 (+60 vida)", func() -> void:
+		if _inv("pocoes") > 0:
+			inventory["pocoes"] = _inv("pocoes") - 1
+			hp_value = minf(hp_value + 60.0, 100.0 + int(skills["vitalidade"]) * 12.0)
+			_update_inventory_label(); _save_progress(); _open_backpack())
+	_rpg_button("Comer maçã 🍎 (+25 vida)", func() -> void:
+		if _inv("macas") > 0:
+			inventory["macas"] = _inv("macas") - 1
+			hp_value = minf(hp_value + 25.0, 100.0 + int(skills["vitalidade"]) * 12.0)
+			_update_inventory_label(); _save_progress(); _open_backpack())
+	_rpg_label("— Árvore de habilidades (pontos: %d) —" % skill_points, 21)
+	var skill_info := {
+		"forca": "💪 Força — +12% dano por nível",
+		"magia": "🔮 Magia — desbloqueia magias (2: Bola de Fogo, 4: Raio do Véu, difícil!)",
+		"vitalidade": "❤️ Vitalidade — +12 vida máxima por nível",
+		"velocidade": "💨 Velocidade — +6% velocidade por nível",
+	}
+	for key in skill_info:
+		var k: String = key
+		var cost := int(skills[k]) + 1  # cada nível custa mais: upar é difícil
+		_rpg_button("%s [nível %d] — subir custa %d ponto(s)" % [skill_info[k], int(skills[k]), cost], func() -> void:
+			if skill_points >= cost:
+				skill_points -= cost
+				skills[k] = int(skills[k]) + 1
+				if k == "forca":
+					dmg_mult += 0.12
+				_show_banner("Habilidade %s nível %d!" % [k, int(skills[k])])
+				_save_progress(); _open_backpack()
+			else:
+				_show_status("Pontos insuficientes — suba de nível derrotando criaturas e missões."))
+	_rpg_label("— Criar itens e armas (materiais) —", 21)
+	_rpg_button("⚔️ Espada de Ferro (3 ferro + 2 madeira) — +35% dano", func() -> void: _craft("Espada de Ferro", {"ferro": 3, "madeira": 2}, 0.35))
+	_rpg_button("🏹 Arco Reforçado (4 madeira + 2 couro) — +25% dano", func() -> void: _craft("Arco Reforçado", {"madeira": 4, "couro": 2}, 0.25))
+	_rpg_button("🛡️ Armadura de Couro (5 couro) — vida máxima +30", func() -> void: _craft("Armadura de Couro", {"couro": 5}, 0.0))
+	_rpg_button("🧪 Poção de Vida (2 ervas)", func() -> void: _craft("Poção de Vida", {"erva": 2}, 0.0))
+	_rpg_button("💾 Salvar progresso agora", func() -> void:
+		_save_progress()
+		_show_status("Progresso salvo! 💾"))
+	rpg_panel.visible = true
+
+func _craft(item_name: String, cost: Dictionary, dmg_bonus: float) -> void:
+	for key in cost:
+		if _inv(key) < int(cost[key]):
+			_show_status("Faltam materiais para %s." % item_name)
+			return
+	for key in cost:
+		inventory[key] = _inv(key) - int(cost[key])
+	if item_name == "Poção de Vida":
+		inventory["pocoes"] = _inv("pocoes") + 1
+	else:
+		if item_name not in crafted:
+			crafted.append(item_name)
+		dmg_mult += dmg_bonus
+		if item_name == "Armadura de Couro":
+			skills["vitalidade"] = int(skills["vitalidade"]) + 2
+	_show_banner("Criado: %s! 🔨" % item_name)
+	_gain_xp(15)
+	_update_inventory_label()
+	_save_progress()
+	_open_backpack()
+
+func _cast_spell() -> void:
+	var magia := int(skills["magia"])
+	if magia >= 4 and mp_value >= 35.0:
+		mp_value -= 35.0
+		_show_banner("⚡ RAIO DO VÉU!")
+		_spell_hit(90.0 * dmg_mult, 30.0)
+	elif magia >= 2 and mp_value >= 20.0:
+		mp_value -= 20.0
+		_show_banner("🔥 Bola de Fogo!")
+		_spell_hit(55.0 * dmg_mult, 26.0)
+	elif magia >= 1 and mp_value >= 15.0:
+		mp_value -= 15.0
+		hp_value = minf(hp_value + 45.0, 100.0 + int(skills["vitalidade"]) * 12.0)
+		_show_banner("💚 Cura do Véu!")
+	else:
+		_show_status("Magia fraca ainda: suba 🔮 Magia na mochila (nível 1 cura, 2 fogo, 4 raio).")
+
+func _spell_hit(dmg: float, reach: float) -> void:
+	weapon_index = 1
+	attack_timer = 0.4
+	var best: Dictionary = {}
+	var best_d := reach
+	for i in mobs.size():
+		var m: Dictionary = mobs[i]
+		if float(m["dead"]) > 0.0:
+			continue
+		var d := player.global_position.distance_to(m["pos"])
+		if d < best_d:
+			best = m
+			best_d = d
+	if not boss.is_empty() and float(boss.get("hp", 0.0)) > 0.0:
+		if player.global_position.distance_to(boss["pos"]) < best_d:
+			_damage_boss(dmg)
+			return
+	if best.is_empty():
+		_show_status("A magia voou… nenhum alvo perto.")
+		return
+	_damage_mob(best, dmg)
+
+func _damage_mob(m: Dictionary, dmg: float) -> void:
+	m["hp"] = float(m["hp"]) - dmg
+	_spawn_damage_number((m["pos"] as Vector3) + Vector3(0, 1.5, 0), int(dmg), dmg > 40.0)
+	if float(m["hp"]) <= 0.0 and float(m["dead"]) <= 0.0:
+		m["dead"] = 14.0
+		var kind: String = m["kind"]
+		kills_by_kind[kind] = int(kills_by_kind.get(kind, 0)) + 1
+		var coins := randi_range(2, 7)
+		inventory["moedas"] = _inv("moedas") + coins
+		var drop := {"wolf": "couro", "deer": "couro", "sheep": "couro", "rabbit": "erva", "chicken": "erva", "fox": "couro"}.get(kind, "")
+		if drop != "":
+			inventory[drop] = _inv(drop) + 1
+		_show_status("Derrotou %s! +%d moedas, +1 %s" % [_mob_name(kind), coins, drop])
+		_gain_xp({"wolf": 35, "fox": 25, "deer": 18, "sheep": 12, "rabbit": 10, "chicken": 8}.get(kind, 12))
+		_update_inventory_label()
+	for i in mobs.size():
+		if mobs[i]["node"] == m["node"]:
+			mobs[i] = m
+
+func _quest_progress() -> int:
+	if quest.is_empty():
+		return 0
+	if str(quest.get("kind", "")) == "kill":
+		return int(kills_by_kind.get(str(quest["target"]), 0)) - int(quest.get("start", 0))
+	return _inv(str(quest.get("target", ""))) - int(quest.get("start", 0))
+
+func _talk_quest_shop() -> String:
+	# Retorna texto extra de missão/loja ao falar com o NPC.
+	var role: String = nearest_npc["role"]
+	var giver: String = nearest_npc["name"]
+	if not quest.is_empty() and str(quest.get("giver", "")) == giver:
+		if _quest_progress() >= int(quest["need"]):
+			var reward := int(quest["reward"])
+			inventory["moedas"] = _inv("moedas") + reward
+			quest = {}
+			_update_inventory_label()
+			_gain_xp(60)
+			return "\n📜 Missão completa! +%d moedas e +60 XP. Obrigado, herói!" % reward
+		return "\n📜 Sua missão: %s (%d/%d)." % [quest["text"], _quest_progress(), int(quest["need"])]
+	if quest.is_empty():
+		var options := [
+			{"kind": "kill", "target": "wolf", "need": 3, "text": "Derrote 3 lobos da floresta", "reward": 80},
+			{"kind": "kill", "target": "fox", "need": 2, "text": "Derrote 2 raposas", "reward": 60},
+			{"kind": "collect", "target": "cristais", "need": 3, "text": "Junte 3 cristais do Véu", "reward": 90},
+			{"kind": "collect", "target": "erva", "need": 4, "text": "Colha 4 ervas (coelhos/galinhas e itens no mapa)", "reward": 55},
+			{"kind": "collect", "target": "couro", "need": 4, "text": "Traga 4 couros de animais", "reward": 70},
+		]
+		var pick: Dictionary = options[abs(hash(giver + role)) % options.size()]
+		quest = pick.duplicate()
+		quest["giver"] = giver
+		quest["start"] = int(kills_by_kind.get(str(pick["target"]), 0)) if pick["kind"] == "kill" else _inv(str(pick["target"]))
+		_save_progress()
+		return "\n📜 Nova missão de %s: %s. Recompensa: %d moedas." % [giver, pick["text"], int(pick["reward"])]
+	return "\n📜 (Você já tem uma missão de %s.)" % str(quest.get("giver", ""))
+
+func _open_shop() -> void:
+	_rpg_panel_build()
+	if rpg_panel == null:
+		return
+	rpg_title.text = "🛒 Loja de %s — 🪙 %d" % [nearest_npc["name"], _inv("moedas")]
+	_rpg_clear()
+	var goods := [
+		["🧪 Poção de Vida", "pocoes", 15], ["🍎 Maçã", "macas", 5],
+		["🪵 Madeira", "madeira", 4], ["⛏️ Ferro", "ferro", 12], ["🌿 Erva", "erva", 6],
+	]
+	for g in goods:
+		var item_name: String = g[0]
+		var key: String = g[1]
+		var price: int = g[2]
+		_rpg_button("Comprar %s — %d moedas" % [item_name, price], func() -> void:
+			if _inv("moedas") >= price:
+				inventory["moedas"] = _inv("moedas") - price
+				inventory[key] = _inv(key) + 1
+				_update_inventory_label(); _save_progress(); _open_shop()
+			else:
+				_show_status("Moedas insuficientes."))
+	var sells := [["💎 Cristal do Véu", "cristais", 20], ["🐺 Couro", "couro", 8], ["🍎 Maçã", "macas", 2], ["🌿 Erva", "erva", 3]]
+	for g in sells:
+		var item_name: String = g[0]
+		var key: String = g[1]
+		var price: int = g[2]
+		_rpg_button("Vender %s (você tem %d) — +%d moedas" % [item_name, _inv(key), price], func() -> void:
+			if _inv(key) > 0:
+				inventory[key] = _inv(key) - 1
+				inventory["moedas"] = _inv("moedas") + price
+				_update_inventory_label(); _save_progress(); _open_shop())
+	rpg_panel.visible = true
+
+# ---------- Chefão do vale ----------
+func _build_boss() -> void:
+	var node := _mob_visual("wolf", Color(0.25, 0.18, 0.38))
+	if node == null:
+		return
+	node.scale = Vector3.ONE * 2.7
+	var pos := Vector3(RUINS.x + 26.0, 0, RUINS.z + 18.0)
+	pos.y = ground_height_at(pos.x, pos.z)
+	node.global_position = pos
+	add_child(node)
+	_sign(node, Vector3(0, 2.6, 0), "👑 GUARDIÃO DO VÉU — chefão do vale", Color(1.0, 0.55, 0.5))
+	boss = {"node": node, "pos": pos, "home": pos, "hp": 950.0, "max_hp": 950.0, "dead": 0.0, "attack_cd": 0.0, "yaw": 0.0}
+
+func _damage_boss(dmg: float) -> void:
+	if boss.is_empty() or float(boss["hp"]) <= 0.0:
+		return
+	boss["hp"] = float(boss["hp"]) - dmg
+	_spawn_damage_number((boss["pos"] as Vector3) + Vector3(0, 4.2, 0), int(dmg), true)
+	_show_status("👑 Guardião do Véu: %d/%d de vida" % [maxi(int(boss["hp"]), 0), int(boss["max_hp"])])
+	if float(boss["hp"]) <= 0.0:
+		boss["dead"] = 180.0
+		(boss["node"] as Node3D).rotation.z = PI * 0.5
+		inventory["moedas"] = _inv("moedas") + 350
+		inventory["cristais"] = _inv("cristais") + 5
+		_show_banner("👑 CHEFÃO DERROTADO! +350 moedas, +5 cristais!")
+		_gain_xp(320)
+		_update_inventory_label()
+		_save_progress()
+
+func _update_boss(delta: float) -> void:
+	if boss.is_empty() or player == null:
+		return
+	var node := boss["node"] as Node3D
+	if float(boss["dead"]) > 0.0:
+		boss["dead"] = float(boss["dead"]) - delta
+		if float(boss["dead"]) <= 0.0:
+			boss["hp"] = boss["max_hp"]
+			boss["pos"] = boss["home"]
+			node.rotation.z = 0.0
+		return
+	var pos: Vector3 = boss["pos"]
+	var dist := player.global_position.distance_to(pos)
+	if dist < 42.0 and dist > 3.4:
+		var dir := player.global_position - pos
+		dir.y = 0.0
+		pos += dir.normalized() * 3.1 * delta
+		boss["yaw"] = atan2(dir.x, dir.z)
+		_play_mob_anim(node, "Gallop")
+	elif dist <= 3.4:
+		boss["attack_cd"] = float(boss["attack_cd"]) - delta
+		if float(boss["attack_cd"]) <= 0.0 and not invincible:
+			boss["attack_cd"] = 1.4
+			hp_value -= 14.0
+			_show_status("👑 O Guardião te acertou! Vida: %d" % maxi(int(hp_value), 0))
+			if hp_value <= 0.0:
+				hp_value = 60.0
+				player.global_position = Vector3(SPAWN.x, height_at(SPAWN.x, SPAWN.z) + 0.6, SPAWN.z)
+				_show_banner("Você desmaiou e acordou no spawn…")
+	else:
+		_play_mob_anim(node, "Idle")
+	pos.y = ground_height_at(pos.x, pos.z)
+	boss["pos"] = pos
+	node.global_position = pos
+	node.rotation.y = lerp_angle(node.rotation.y, float(boss["yaw"]), clampf(delta * 4.0, 0.0, 1.0))
+
+func _update_rpg(delta: float) -> void:
+	_update_boss(delta)
+	save_timer -= delta
+	if save_timer <= 0.0:
+		save_timer = 20.0
+		_save_progress()

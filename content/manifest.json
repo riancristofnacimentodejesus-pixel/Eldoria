@@ -1,5 +1,5 @@
 {
-  "version": 6,
+  "version": 7,
   "files": [
     {
       "name": "hero_male.glb",
@@ -372,16 +372,64 @@
     {
       "name": "hero_male_anim.glb",
       "url": "https://raw.githubusercontent.com/riancristofnacimentodejesus-pixel/Eldoria/main/content/files/hero_male_anim.glb.gz.b64",
-      "sha256": "36ec065f523846c0fbd0362c6ea8af975b0bdc51ee1fa180e7a8447d01241225",
-      "size": 5013960,
+      "sha256": "25f259e5706e34a346935438842c7c95a56eacef8ee35df3cfff56a3a7cf7608",
+      "size": 2287116,
       "essential": false,
       "priority": 2
     },
     {
       "name": "hero_vivi_anim.glb",
       "url": "https://raw.githubusercontent.com/riancristofnacimentodejesus-pixel/Eldoria/main/content/files/hero_vivi_anim.glb.gz.b64",
-      "sha256": "8fc6e87ac0f5c575b98f1f464c2f2331e603a3e153beeb71bde09667c8eac59a",
-      "size": 4753380,
+      "sha256": "9d60bc80f09069fe4f6c3e2bd28838f50362f59d61a6c81697ecf2e38e9917a7",
+      "size": 2583788,
+      "essential": false,
+      "priority": 2
+    },
+    {
+      "name": "npc_sakurada.glb",
+      "url": "https://raw.githubusercontent.com/riancristofnacimentodejesus-pixel/Eldoria/main/content/files/npc_sakurada.glb.gz.b64",
+      "sha256": "a2db10bd04d0bcad618055bf24e9c94665dafecf45a570e26908b04c6e24d4c0",
+      "size": 4045600,
+      "essential": false,
+      "priority": 2
+    },
+    {
+      "name": "npc_shino.glb",
+      "url": "https://raw.githubusercontent.com/riancristofnacimentodejesus-pixel/Eldoria/main/content/files/npc_shino.glb.gz.b64",
+      "sha256": "cdd8dda9959bbe9e8a3c08e601c27e4ecf317453b3df9277dc9f7c07c4e7d2ab",
+      "size": 3114864,
+      "essential": false,
+      "priority": 2
+    },
+    {
+      "name": "npc_shibu.glb",
+      "url": "https://raw.githubusercontent.com/riancristofnacimentodejesus-pixel/Eldoria/main/content/files/npc_shibu.glb.gz.b64",
+      "sha256": "4086e7acbdae83209e57d7950991d47cb4aa5b153d4c085894a5c6a744a61c55",
+      "size": 3291488,
+      "essential": false,
+      "priority": 2
+    },
+    {
+      "name": "npc_vita.glb",
+      "url": "https://raw.githubusercontent.com/riancristofnacimentodejesus-pixel/Eldoria/main/content/files/npc_vita.glb.gz.b64",
+      "sha256": "e3cac55f896bcb0ba13b2e08066b832d6f1ea1b9feffaab41dbea7d68223508c",
+      "size": 2689432,
+      "essential": false,
+      "priority": 2
+    },
+    {
+      "name": "npc_victoria.glb",
+      "url": "https://raw.githubusercontent.com/riancristofnacimentodejesus-pixel/Eldoria/main/content/files/npc_victoria.glb.gz.b64",
+      "sha256": "67be7a5ff8baf4b8c46da9435fa11d0ba99eec8d0d992765100e2108c2cff751",
+      "size": 2827836,
+      "essential": false,
+      "priority": 2
+    },
+    {
+      "name": "npc_hair_female.glb",
+      "url": "https://raw.githubusercontent.com/riancristofnacimentodejesus-pixel/Eldoria/main/content/files/npc_hair_female.glb.gz.b64",
+      "sha256": "3c03041835cd514979b61aaaa374c9bdc9073afa5f113f8db7f38d50ee9a6299",
+      "size": 2694168,
       "essential": false,
       "priority": 2
     }

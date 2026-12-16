@@ -87,3 +87,15 @@ com voo procedural (círculos, balanço e batida do corpo inteiro) — não
 - Coelho: madtrollstudio via Poly Pizza — CC-BY 3.0 (atribuição aqui registrada).
 - Cidade Lume do Porto, NPCs únicos, chunks, itens e locomoção: código procedural do projeto (sem asset externo). NPCs são gerados com nome/função/roupa/falas próprios; modelos KayKit Adventurers (CC0) avaliados e não adotados nesta fase pelo tamanho/estilo chibi.
 - Animações do herói/Vivi: biblioteca KayKit Adventurers (CC0, KayKit-Game-Assets) retargetada offline para os rigs VRoid (Idle/Walk/Run/Jump/Attack/Magic/Bow/Swim), substituindo a animação procedural.
+
+## NPCs anime e animações refeitas (manifesto v7)
+
+NPCs da cidade usam amostras oficiais VRoid Studio (pixiv) em **CC0**
+(https://opengameart.org/content/vroid-studio-cc0-models):
+Sakurada Fumiriya, Sendagaya Shino, AvatarSample_D (Shibu),
+AvatarSample_F (Vita), AvatarSample_G (Victoria Rubin) e
+HairSample_Female, otimizadas (texturas 384, sem morphs) e com tintura
+única de roupa/cabelo/pele/olhos por NPC. Animações dos heróis e NPCs
+(Idle/Walk/Run/Jump/Attack/Magic/Bow/Swim) foram refeitas direto no
+esqueleto VRoid com biomecânica conferida frame a frame, substituindo
+o retarget KayKit que deixava braços abertos e joelhos exagerados.
