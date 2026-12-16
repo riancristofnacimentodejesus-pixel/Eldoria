@@ -184,6 +184,16 @@ const LIFE_ASSET_URLS := {
 	"footstep_grass_1.ogg": "https://raw.githubusercontent.com/riancristofnacimentodejesus-pixel/Eldoria/main/content/files/footstep_grass_1.ogg.b64",
 	"footstep_grass_2.ogg": "https://raw.githubusercontent.com/riancristofnacimentodejesus-pixel/Eldoria/main/content/files/footstep_grass_2.ogg.b64",
 }
+const EXPANSION_ASSET_URLS := {
+	"mob_horse.glb": "https://static.poly.pizza/d37dbc87-ca61-4b2c-a2da-d2f0c4240bef.glb",
+	"mob_deer.glb": "https://static.poly.pizza/a9c69fbc-bf7c-4585-9a49-a82e0be1ac6b.glb",
+	"mob_fox.glb": "https://static.poly.pizza/e18e86df-1692-48d8-ac6e-1e25ab4ad574.glb",
+	"mob_wolf.glb": "https://static.poly.pizza/f1d12388-e39b-4157-b32a-646a1d089fc4.glb",
+	"mob_sheep.glb": "https://static.poly.pizza/d42145b6-ae20-48cd-ba36-63b03f901c32.glb",
+	"mob_chicken.glb": "https://static.poly.pizza/9ba093a4-6525-4f3b-927d-98dca72e1e40.glb",
+	"mob_rabbit.glb": "https://static.poly.pizza/ee445a10-2e3d-45c6-84c0-e7d2348f50c9.glb",
+	"boat_sailship.glb": "https://static.poly.pizza/941391c3-04a0-43fe-9f7a-c8e7d3b3a77d.glb",
+}
 const KAYKIT_ZIP_URL := "https://codeload.github.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0/zip/refs/heads/main"
 const KAYKIT_FILES := [
 	"column.glb", "wall_arched.glb", "wall_broken.glb", "wall_cracked.glb",
@@ -199,6 +209,8 @@ var hero_visual: Node3D
 var hero_skeleton: Skeleton3D
 var hero_rest: Dictionary = {}
 var hero_bones: Dictionary = {}
+var hero_anim: AnimationPlayer
+var hero_anim_state := ""
 var fallback_visual: Node3D
 var camera: Camera3D
 var spring: SpringArm3D
@@ -915,7 +927,7 @@ func _build_player() -> void:
 	pitch_node.add_child(spring)
 	camera = Camera3D.new()
 	camera.fov = 58.0
-	camera.far = 520.0
+	camera.far = 6500.0  # horizonte dos continentes
 	camera.position = Vector3(0, 0, cam_dist)
 	spring.add_child(camera)
 	_update_camera(0.0)
@@ -1160,11 +1172,33 @@ func _physics_process(delta: float) -> void:
 		wish = wish.normalized()
 	var running := run_held or Input.is_key_pressed(KEY_SHIFT)
 	var speed := 8.6 if running else 5.2
+	if mounted == "horse":
+		speed = 14.5 if running else 9.0
+	speed *= speed_mult
+	if mounted == "boat":
+		if wish.length() > 0.12:
+			boat_yaw = lerp_angle(boat_yaw, atan2(wish.x, wish.z), clampf(delta * 1.6, 0.0, 1.0))
+			boat_speed = move_toward(boat_speed, 11.0 if running else 7.0, delta * 3.0)
+		else:
+			boat_speed = move_toward(boat_speed, 0.0, delta * 2.0)
+		var boat_dir := Vector3(sin(boat_yaw), 0, cos(boat_yaw))
+		boat_pos += boat_dir * boat_speed * delta
+		boat_pos.y = 0.05
+		if boat_node != null:
+			boat_node.global_position = boat_pos
+			boat_node.rotation.y = boat_yaw
+		player.global_position = boat_pos + Vector3(0, 1.55, 0)
+		player.velocity = Vector3.ZERO
+		facing = facing.slerp(boat_dir, clampf(delta * 4.0, 0.0, 1.0)).normalized()
+		hero_visual.rotation.y = lerp_angle(hero_visual.rotation.y, atan2(facing.x, facing.z), clampf(delta * 8.0, 0.0, 1.0))
+		move_speed_now = boat_speed
+		_update_camera(delta)
+		return
 	# Água: raso freia (resistência); fundo vira nado com flutuação.
 	var water_y := water_level_at(player.global_position.x, player.global_position.z)
 	var depth := water_y - player.global_position.y if water_y > -100.0 else -1.0
 	in_shallow_water = depth > 0.12 and depth <= 0.62
-	if depth > 0.62:
+	if depth > 0.62 and mounted == "":
 		swimming = true
 	elif swimming and (depth < 0.35 or (player.is_on_floor() and depth < 0.62)):
 		swimming = false
@@ -1177,7 +1211,9 @@ func _physics_process(delta: float) -> void:
 	# margens; nadando contra ou para a margem o jogador escapa.
 	if swimming or in_shallow_water:
 		horizontal += river_current_at(player.global_position) * (1.0 if swimming else 0.45)
-	if swimming:
+	if fly_mode:
+		vel_y = 6.5 if (jump_queued or Input.is_key_pressed(KEY_SPACE)) else (-6.5 if running else 0.0)
+	elif swimming:
 		var float_y := water_y - 0.82  # peito na água, cabeça fora
 		swim_boost_timer = maxf(swim_boost_timer - delta, 0.0)
 		if jump_queued or Input.is_key_pressed(KEY_SPACE):
@@ -1201,6 +1237,19 @@ func _physics_process(delta: float) -> void:
 	jump_queued = false
 	player.velocity = Vector3(horizontal.x, vel_y, horizontal.z)
 	player.move_and_slide()
+	if mounted == "horse":
+		horse_pos = player.global_position - Vector3(0, 1.55, 0)
+		horse_pos.y = ground_height_at(horse_pos.x, horse_pos.z)
+		horse_yaw = atan2(facing.x, facing.z)
+		if horse_node != null:
+			horse_node.global_position = horse_pos + Vector3(0, absf(sin(gait_phase * 2.0)) * clampf(move_speed_now * 0.012, 0.0, 0.14), 0)
+			horse_node.rotation.y = horse_yaw
+			_play_mob_anim(horse_node, "Gallop" if move_speed_now > 10.0 else ("Walk" if move_speed_now > 1.0 else "Idle"))
+			if horse_node.has_meta("legs"):
+				var hlegs: Array = horse_node.get_meta("legs")
+				var hswing := sin(gait_phase * 2.0) * clampf(move_speed_now * 0.055, 0.0, 0.75)
+				for li in hlegs.size():
+					(hlegs[li] as Node3D).rotation.x = hswing if li % 2 == 0 else -hswing
 	# Empurrar objetos físicos leves (barris/caixas) andando contra eles.
 	for i in player.get_slide_collision_count():
 		var collision := player.get_slide_collision(i)
@@ -1226,7 +1275,7 @@ func _physics_process(delta: float) -> void:
 		facing = facing.slerp(wish.normalized(), clampf(delta * 10.0, 0.0, 1.0)).normalized()
 	var swim_tilt := -0.52 if swimming else 0.0
 	hero_visual.rotation.x = lerpf(hero_visual.rotation.x, swim_tilt, clampf(delta * 6.0, 0.0, 1.0))
-	hero_visual.position.y = lerpf(hero_visual.position.y, -0.18 if swimming else 0.0, clampf(delta * 6.0, 0.0, 1.0))
+	hero_visual.position.y = lerpf(hero_visual.position.y, 1.55 if mounted == "horse" else (-0.18 if swimming else 0.0), clampf(delta * 6.0, 0.0, 1.0))
 	hero_visual.rotation.y = lerp_angle(hero_visual.rotation.y, atan2(facing.x, facing.z), clampf(delta * 12.0, 0.0, 1.0))
 	if player.is_on_floor() and not was_on_floor and vel_y <= 0.0:
 		land_timer = 0.22
@@ -1312,7 +1361,37 @@ func _pose_bone_euler(key: String, angles: Vector3) -> void:
 	var q := Basis.from_euler(angles).get_rotation_quaternion() * rest.basis.get_rotation_quaternion()
 	hero_skeleton.set_bone_pose_rotation(idx, q)
 
+
+func _hero_anim_update(delta: float) -> void:
+	var want := "Idle"
+	var spd := 1.0
+	if attack_timer > 0.0:
+		want = ["Attack", "Magic", "Bow"][weapon_index]
+		spd = 1.15
+	elif swimming:
+		want = "Swim"
+		spd = 0.9
+	elif player != null and not player.is_on_floor() and mounted == "" and not fly_mode:
+		want = "Jump"
+		spd = 1.0
+	elif move_speed_now > 6.4:
+		want = "Run"
+		spd = clampf(move_speed_now / 8.6, 0.75, 1.7)
+	elif move_speed_now > 0.4:
+		want = "Walk"
+		spd = clampf(move_speed_now / 5.2, 0.7, 1.5)
+	if hero_anim_state != want:
+		hero_anim_state = want
+		var anim := hero_anim.get_animation(want)
+		if anim != null:
+			anim.loop_mode = Animation.LOOP_NONE if want in ["Attack", "Magic", "Bow", "Jump"] else Animation.LOOP_LINEAR
+		hero_anim.play(want, 0.18)
+	hero_anim.speed_scale = spd
+
 func _animate_hero(delta: float) -> void:
+	if hero_anim != null and hero_anim.has_animation("Walk"):
+		_hero_anim_update(delta)
+		return
 	if hero_skeleton == null:
 		if fallback_visual != null:
 			fallback_visual.position.y = absf(sin(anim_time * 2.0)) * 0.035 * clampf(move_speed_now / 5.0, 0.0, 1.0)
@@ -1426,6 +1505,7 @@ func get_fps_stats() -> Dictionary:
 func _process(_delta: float) -> void:
 	if assets_ready and not loading_active:
 		_update_life(_delta)
+		_update_expansion(_delta)
 	if assets_ready and _delta > 0.0:
 		_frame_times.append(_delta)
 		if _frame_times.size() > 600:
@@ -1715,6 +1795,8 @@ func _loading_shot() -> void:
 # ================= Manifesto / atualização de conteúdo =================
 
 func _fallback_url(file_name: String) -> String:
+	if EXPANSION_ASSET_URLS.has(file_name):
+		return EXPANSION_ASSET_URLS[file_name]
 	if ASSET_URLS.has(file_name):
 		return ASSET_URLS[file_name]
 	if file_name in KAYKIT_FILES:
@@ -1967,10 +2049,12 @@ func _load_glb_scene(file_name: String) -> Node3D:
 	var path := _asset_path(file_name)
 	if path == "":
 		return null
-	if path.begins_with("res://"):
+	if path.begins_with("res://") and not file_name.begins_with("mob_") and not file_name.contains("_anim"):
 		var res := load(path)
 		if res is PackedScene:
 			return (res as PackedScene).instantiate() as Node3D
+	if path.begins_with("res://"):
+		path = ProjectSettings.globalize_path(path)
 	var doc := GLTFDocument.new()
 	var state := GLTFState.new()
 	if doc.append_from_file(path, state) != OK:
@@ -2230,8 +2314,8 @@ func _build_vegetation_essential() -> void:
 func _build_vegetation_background() -> void:
 	_scatter_group("bush", "bush.glb", _make_transforms(64, 0.75, 1.5, 505, false), 85.0, false)
 	_scatter_group("fern", "fern.glb", _make_transforms(300, 0.32, 0.58, 606, false), 60.0, false)
-	_scatter_group("grass", "grass.glb", _make_transforms(1450, 0.75, 1.45, 707, false), 50.0, false)
-	_scatter_group("flowers", "flower_red.glb", _make_transforms(320, 0.8, 1.5, 1212, false), 55.0, false)
+	_scatter_group("grass", "grass.glb", _make_transforms(1450, 0.16, 0.34, 707, false), 50.0, false)
+	_scatter_group("flowers", "flower_red.glb", _make_transforms(320, 0.22, 0.42, 1212, false), 55.0, false)
 	if not built_groups.has("rock") and _asset_path("rock.glb") != "":
 		var rock_transforms := _make_transforms(52, 0.32, 0.95, 808, false)
 		_scatter_group("rock", "rock.glb", rock_transforms, 120.0, true)
@@ -2283,7 +2367,9 @@ func _build_ruins_assets() -> void:
 			holder.rotation.z = PI * 0.5
 
 func _build_hero_asset() -> bool:
-	var scene := _load_glb_scene("hero_vivi.glb" if hero_is_female else "hero_male.glb")
+	var scene := _load_glb_scene("hero_vivi_anim.glb" if hero_is_female else "hero_male_anim.glb")
+	if scene == null:
+		scene = _load_glb_scene("hero_vivi.glb" if hero_is_female else "hero_male.glb")
 	if scene == null:
 		return false
 	if fallback_visual != null:
@@ -2302,6 +2388,8 @@ func _build_hero_asset() -> bool:
 		scene.scale = Vector3.ONE * s
 		scene.position = Vector3(-aabb.get_center().x * s, -aabb.position.y * s, -aabb.get_center().z * s)
 	_setup_hero_bones(scene)
+	hero_anim = _find_anim_player(scene)
+	hero_anim_state = ""
 	_animate_hero(0.0)
 	return hero_skeleton != null
 
@@ -2323,6 +2411,7 @@ func _attack() -> void:
 	if crit:
 		dmg *= 1.8
 	_spawn_damage_number(player.global_position + Vector3(0, 1.7, 0) + facing * (2.2 if weapon_index == 0 else 5.0), int(round(dmg)), crit)
+	_expansion_attack()
 	if weapon_index == 0:
 		if slash_effect == null:
 			slash_effect = MeshInstance3D.new()
@@ -2394,30 +2483,8 @@ func _build_settlement() -> void:
 	var wall_mat := StandardMaterial3D.new()
 	wall_mat.albedo_color = Color(0.94, 0.88, 0.76)
 	wall_mat.roughness = 0.92
-	var castle := Node3D.new()
-	var cx := 94.0
-	var cz := 66.0
-	castle.position = Vector3(cx, height_at(cx, cz), cz)
-	add_child(castle)
-	_box(castle, Vector3(0, 4.2, 0), Vector3(15, 8.4, 12), stone_material)
-	_add_static_box(castle, Vector3(0, 4.2, 0), Vector3(15, 8.4, 12))
-	_box(castle, Vector3(0, 9.4, 0), Vector3(9, 2.2, 8), stone_material)
-	for offset in [Vector2(-8.5, -6.5), Vector2(8.5, -6.5), Vector2(-8.5, 6.5), Vector2(8.5, 6.5)]:
-		_cylinder(castle, Vector3(offset.x, 6.0, offset.y), 2.6, 12.0, stone_material, 20)
-		_add_static_cylinder(castle, Vector3(offset.x, 6.0, offset.y), 2.6, 12.0)
-		var cone := MeshInstance3D.new()
-		var cm := CylinderMesh.new()
-		cm.top_radius = 0.05
-		cm.bottom_radius = 3.3
-		cm.height = 4.2
-		cm.radial_segments = 20
-		cm.material = roof
-		cone.mesh = cm
-		cone.position = Vector3(offset.x, 14.1, offset.y)
-		castle.add_child(cone)
-	_box(castle, Vector3(0, 2.4, 6.15), Vector3(3.2, 4.8, 0.35), wood)
-	for wx in [-4.5, 0.0, 4.5]:
-		_box(castle, Vector3(wx, 6.4, 6.12), Vector3(1.0, 1.7, 0.22), roof)
+	# Castelo removido do vale a pedido do Ryan (build 168): castelo
+	# de verdade só nas cidades do Continente Normal, bem feito.
 	var village := Node3D.new()
 	village.position = Vector3(-40.0, 0, 88.0)
 	add_child(village)
@@ -2564,6 +2631,7 @@ func _load_assets_async() -> void:
 		_build_settlement()
 		_build_vegetation_background()  # o que já estiver presente entra já
 		_build_props()
+		_build_expansion()
 		_apply_quality()
 		break
 	if not manifest.is_empty() and int(manifest.get("version", 0)) > 0:
@@ -2939,3 +3007,1607 @@ func _update_life(delta: float) -> void:
 		audio_river.volume_db = clampf(-8.0 - rd * 0.55, -34.0, -9.0)
 	if audio_rain != null:
 		audio_rain.volume_db = lerpf(-60.0, -15.0, weather_rain)
+
+# ================= Expansão do mundo (continentes / chunks) =================
+# Mundo em chunks estilo Minecraft: terreno/vegetação carregam em pedaços
+# de 64 m ao redor do jogador e descarregam longe. Distância generosa
+# (Baixa ~448 m, Média ~576 m, Alta ~704 m de raio de chunks), detalhes
+# presentes em toda qualidade. Vale do Véu é a região inicial; a leste,
+# pela estrada, fica Lume do Porto, 1ª cidade do Continente Normal.
+# Continentes de 30 km separados por 3 km+ de oceano entram em fases:
+# o sistema de chunks + barco já é a base dessa travessia.
+const CHUNK_SIZE := 64.0
+const CITY_CENTER := Vector3(336.0, 0.0, 28.0)
+const CITY_NAME := "Lume do Porto"
+var chunks: Dictionary = {}  # "cx,cz" -> Node3D
+var chunk_queue: Array = []
+var chunk_timer := 0.0
+var expansion_built := false
+var npcs: Array = []  # dados de 100 NPCs únicos da cidade
+var npc_pool: Array = []  # nós ativos (pool por proximidade)
+var npc_impostors: MultiMeshInstance3D
+var npc_timer := 0.0
+var mobs: Array = []
+var mob_scene_cache: Dictionary = {}
+var horse_node: Node3D
+var horse_pos := Vector3(40.0, 0.0, 64.0)
+var horse_yaw := 0.6
+var mounted := ""  # "", "horse", "boat"
+var boat_node: Node3D
+var boat_pos := Vector3(18.0, 0.0, 138.0)
+var boat_yaw := 0.0
+var boat_speed := 0.0
+var items: Array = []
+var inventory := {"moedas": 0, "pocoes": 0, "macas": 0, "cristais": 0}
+var talk_button: Button
+var mount_button: Button
+var dialogue_panel: PanelContainer
+var dialogue_label: Label
+var inventory_label: Label
+var nearest_npc: Dictionary = {}
+var mat_cache: Dictionary = {}
+
+func _mat(color: Color, rough := 0.85, emission := 0.0) -> StandardMaterial3D:
+	var key := str(color) + str(rough) + str(emission)
+	if mat_cache.has(key):
+		return mat_cache[key]
+	var m := StandardMaterial3D.new()
+	m.albedo_color = color
+	m.roughness = rough
+	if emission > 0.0:
+		m.emission_enabled = true
+		m.emission = color
+		m.emission_energy_multiplier = emission
+	mat_cache[key] = m
+	return m
+
+## Altura do mundo expandido (fora do vale). Dentro/na borda do vale,
+## mistura com height_at para não criar degrau no mapa aprovado.
+func world_height_at(x: float, z: float) -> float:
+	if absf(x) <= 180.0 and absf(z) <= 180.0:
+		return height_at(x, z)
+	var h := 2.6 + noise_a.get_noise_2d(x * 0.7, z * 0.7) * 2.6 + noise_b.get_noise_2d(x, z) * 0.6
+	# Montanhas ao norte e longe a oeste (continente da floresta).
+	h += _smoothstep(-240.0, -560.0, z) * (18.0 + (1.0 - absf(noise_a.get_noise_2d(x * 1.2, z * 1.2))) * 46.0)
+	h += _smoothstep(-420.0, -760.0, x) * 14.0
+	# Deserto longe a leste: dunas suaves.
+	if x > 620.0:
+		h = lerpf(h, 3.2 + sin(x * 0.045 + z * 0.02) * 2.4 + noise_b.get_noise_2d(x, z) * 1.2, _smoothstep(620.0, 760.0, x))
+	# Oceano ao sul e a leste da cidade (porto).
+	h = lerpf(h, -2.6, _smoothstep(150.0, 210.0, z))
+	h = lerpf(h, -2.6, _smoothstep(452.0, 520.0, x) * (1.0 - _smoothstep(60.0, 150.0, -z)))
+	# Platô da cidade.
+	var city_d := Vector2(x - CITY_CENTER.x, z - CITY_CENTER.z).length()
+	h = lerpf(3.0, h, _smoothstep(96.0, 150.0, city_d))
+	# Estrada do vale até a cidade (corredor transitável).
+	if x > 100.0 and x < 262.0:
+		var road_d := absf(z - (58.0 - (x - 100.0) * 0.16))
+		h = lerpf(2.85, h, _smoothstep(5.0, 16.0, road_d))
+	# Mistura na borda do vale.
+	var edge := maxf(absf(x), absf(z))
+	if edge < 235.0:
+		h = lerpf(height_at(clampf(x, -180.0, 180.0), clampf(z, -180.0, 180.0)), h, _smoothstep(180.0, 235.0, edge))
+	return h
+
+func ground_height_at(x: float, z: float) -> float:
+	return height_at(x, z) if absf(x) <= 180.0 and absf(z) <= 180.0 else world_height_at(x, z)
+
+func _chunk_radius() -> int:
+	return [7, 9, 11][quality]
+
+func _update_chunks(delta: float) -> void:
+	if player == null or not expansion_built:
+		return
+	chunk_timer -= delta
+	if chunk_timer <= 0.0:
+		chunk_timer = 0.6
+		var pc := Vector2i(floori(player.global_position.x / CHUNK_SIZE), floori(player.global_position.z / CHUNK_SIZE))
+		var r := _chunk_radius()
+		var wanted: Dictionary = {}
+		for cz in range(pc.y - r, pc.y + r + 1):
+			for cx in range(pc.x - r, pc.x + r + 1):
+				if Vector2(cx - pc.x, cz - pc.y).length() > float(r) + 0.4:
+					continue
+				var key := str(cx) + "," + str(cz)
+				# Chunks totalmente dentro do vale já têm terreno próprio.
+				var center := Vector2((cx + 0.5) * CHUNK_SIZE, (cz + 0.5) * CHUNK_SIZE)
+				if absf(center.x) < 168.0 and absf(center.y) < 168.0:
+					continue
+				wanted[key] = Vector2i(cx, cz)
+		for key in chunks.keys():
+			if not wanted.has(key):
+				(chunks[key] as Node3D).queue_free()
+				chunks.erase(key)
+		chunk_queue.clear()
+		for key in wanted.keys():
+			if not chunks.has(key):
+				chunk_queue.append(wanted[key])
+		chunk_queue.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+			return Vector2(a - pc).length_squared() < Vector2(b - pc).length_squared())
+	# Constrói no máximo 2 chunks por frame: sem travar a abertura.
+	for i in mini(2, chunk_queue.size()):
+		var c: Vector2i = chunk_queue.pop_front()
+		_build_chunk(c.x, c.y)
+
+func _build_chunk(cx: int, cz: int) -> void:
+	var key := str(cx) + "," + str(cz)
+	if chunks.has(key):
+		return
+	var root := Node3D.new()
+	root.name = "Chunk_" + key
+	add_child(root)
+	chunks[key] = root
+	var seg := 16
+	var step := CHUNK_SIZE / float(seg)
+	var x0 := cx * CHUNK_SIZE
+	var z0 := cz * CHUNK_SIZE
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var colors := PackedColorArray()
+	var uvs := PackedVector2Array()
+	var indices := PackedInt32Array()
+	var heights: Array[float] = []
+	heights.resize((seg + 1) * (seg + 1))
+	for iz in seg + 1:
+		for ix in seg + 1:
+			var x := x0 + ix * step
+			var z := z0 + iz * step
+			heights[iz * (seg + 1) + ix] = world_height_at(x, z)
+	for iz in seg + 1:
+		for ix in seg + 1:
+			var x := x0 + ix * step
+			var z := z0 + iz * step
+			var h := heights[iz * (seg + 1) + ix]
+			var hx := world_height_at(x + 2.0, z) - world_height_at(x - 2.0, z)
+			var hz := world_height_at(x, z + 2.0) - world_height_at(x, z - 2.0)
+			verts.append(Vector3(x, h, z))
+			normals.append(Vector3(-hx / 4.0, 1.0, -hz / 4.0).normalized())
+			var sand := 0.0
+			if h < 0.8 or x > 640.0:
+				sand = 1.0
+			var path := 0.0
+			if x > 100.0 and x < 262.0 and absf(z - (58.0 - (x - 100.0) * 0.16)) < 3.4:
+				path = 1.0
+			var city_d := Vector2(x - CITY_CENTER.x, z - CITY_CENTER.z).length()
+			if city_d < 88.0 and (absf(fmod(x - CITY_CENTER.x + 200.0, 26.0) - 13.0) < 3.0 or absf(fmod(z - CITY_CENTER.z + 200.0, 26.0) - 13.0) < 3.0):
+				path = 0.9
+			colors.append(Color(path, sand, 0.0, 1.0))
+			uvs.append(Vector2(x, z) * 0.05)
+	for iz in seg:
+		for ix in seg:
+			var a := iz * (seg + 1) + ix
+			indices.append_array([a, a + seg + 1, a + 1, a + 1, a + seg + 1, a + seg + 2])
+	var arrays: Array = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = terrain_material
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(mi)
+	var body := StaticBody3D.new()
+	body.collision_layer = LAYER_WORLD
+	body.collision_mask = 0
+	var shape := CollisionShape3D.new()
+	var hm := HeightMapShape3D.new()
+	hm.map_width = seg + 1
+	hm.map_depth = seg + 1
+	var map_data := PackedFloat32Array()
+	map_data.resize(heights.size())
+	for i in heights.size():
+		map_data[i] = heights[i]
+	hm.map_data = map_data
+	shape.shape = hm
+	shape.scale = Vector3(step, 1.0, step)
+	shape.position = Vector3(x0 + CHUNK_SIZE * 0.5, 0, z0 + CHUNK_SIZE * 0.5)
+	body.add_child(shape)
+	root.add_child(body)
+	_scatter_chunk_vegetation(root, cx, cz)
+
+func _scatter_chunk_vegetation(root: Node3D, cx: int, cz: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 90000 + cx * 131 + cz * 17
+	var center := Vector2((cx + 0.5) * CHUNK_SIZE, (cz + 0.5) * CHUNK_SIZE)
+	var city_d := (center - Vector2(CITY_CENTER.x, CITY_CENTER.z)).length()
+	var desert := center.x > 640.0
+	var ocean := center.y > 190.0 or center.x > 500.0
+	var count := 0 if ocean else (4 if desert else (7 if city_d < 110.0 else 30))
+	if count == 0:
+		return
+	var transforms: Array[Transform3D] = []
+	var tries := 0
+	while transforms.size() < count and tries < count * 6:
+		tries += 1
+		var x := cx * CHUNK_SIZE + rng.randf_range(3.0, CHUNK_SIZE - 3.0)
+		var z := cz * CHUNK_SIZE + rng.randf_range(3.0, CHUNK_SIZE - 3.0)
+		var h := world_height_at(x, z)
+		if h < 0.7 or h > 16.0:
+			continue
+		if Vector2(x - CITY_CENTER.x, z - CITY_CENTER.z).length() < 82.0:
+			continue
+		if x > 100.0 and x < 262.0 and absf(z - (58.0 - (x - 100.0) * 0.16)) < 6.0:
+			continue
+		var s := rng.randf_range(0.8, 1.35)
+		transforms.append(Transform3D(Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3.ONE * s), Vector3(x, h - 0.25, z)))
+	if transforms.is_empty():
+		return
+	var files := ["tree_a.glb", "tree_b.glb", "pine.glb"] if not desert else ["twisted_tree.glb"]
+	var file_name: String = files[absi(cx * 3 + cz) % files.size()]
+	var scene := _load_glb_scene(file_name)
+	if scene == null:
+		return
+	var aabb := _node_aabb(scene)
+	var target_h := 9.5 if file_name != "pine.glb" else 12.0
+	var base_scale := target_h / maxf(aabb.size.y, 0.01)
+	for surf in _extract_surfaces(scene):
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = surf["mesh"]
+		mm.instance_count = transforms.size()
+		for i in transforms.size():
+			var t := transforms[i]
+			var local := Transform3D(Basis.from_scale(Vector3.ONE * base_scale), Vector3(-aabb.get_center().x * base_scale, -aabb.position.y * base_scale, -aabb.get_center().z * base_scale))
+			mm.set_instance_transform(i, t * local * surf["transform"])
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mmi.visibility_range_end = 620.0
+		root.add_child(mmi)
+	scene.queue_free()
+	# Troncos sólidos só nos chunks perto do jogador (colisão barata).
+	if player != null and Vector2(player.global_position.x, player.global_position.z).distance_to(center) < 150.0:
+		for t in transforms:
+			_add_static_cylinder(root, t.origin + Vector3(0, 2.2, 0), 0.42, 4.4)
+
+# ---------- Cidade: Lume do Porto (1ª do Continente Normal) ----------
+func _sign(parent: Node3D, pos: Vector3, text: String, color := Color(1.0, 0.92, 0.7)) -> void:
+	var label := Label3D.new()
+	label.text = text
+	label.font_size = 64
+	label.pixel_size = 0.0038
+	label.modulate = color
+	label.outline_size = 10
+	label.outline_modulate = Color(0.08, 0.05, 0.02, 0.9)
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.position = pos
+	parent.add_child(label)
+
+func _build_city() -> void:
+	var city := Node3D.new()
+	city.name = "CidadeLumeDoPorto"
+	add_child(city)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 34034
+	var roof_colors := [Color(0.62, 0.22, 0.16), Color(0.16, 0.3, 0.62), Color(0.2, 0.45, 0.3), Color(0.55, 0.36, 0.18), Color(0.42, 0.2, 0.5)]
+	var wall_colors := [Color(0.94, 0.88, 0.76), Color(0.9, 0.8, 0.66), Color(0.84, 0.76, 0.7), Color(0.96, 0.9, 0.82)]
+	var shops := ["Estalagem do Farol", "Ferreiro Brasa Viva", "Mercado das Marés", "Alquimia da Lume", "Pão & Mel", "Tecidos da Aurora", "Armas do Porto", "Ervas da Serra", "Joias do Véu", "Mapas & Rotas", "Couro & Sela", "Vinhos da Colina"]
+	var shop_i := 0
+	var buildings := 0
+	# Grade de ruas: quarteirões de 26 m, praça no centro.
+	for gx in range(-3, 4):
+		for gz in range(-3, 4):
+			if gx == 0 and gz == 0:
+				continue  # praça
+			var bx := CITY_CENTER.x + gx * 26.0 + rng.randf_range(-2.0, 2.0)
+			var bz := CITY_CENTER.z + gz * 26.0 + rng.randf_range(-2.0, 2.0)
+			if Vector2(bx - CITY_CENTER.x, bz - CITY_CENTER.z).length() > 86.0:
+				continue
+			var per_block := 1 if rng.randf() < 0.55 else 2
+			for b in per_block:
+				var hx := bx + (rng.randf_range(-6.0, 6.0) if per_block == 2 else 0.0)
+				var hz := bz + (rng.randf_range(-6.0, 6.0) if per_block == 2 else 0.0)
+				var w := rng.randf_range(6.0, 9.5)
+				var d := rng.randf_range(5.5, 8.5)
+				var floors := 1 + (1 if rng.randf() < 0.45 else 0)
+				var hh := 3.3 * floors
+				var house := Node3D.new()
+				house.position = Vector3(hx, 3.0, hz)
+				house.rotation.y = [0.0, PI * 0.5, PI, -PI * 0.5][rng.randi_range(0, 3)] + rng.randf_range(-0.04, 0.04)
+				city.add_child(house)
+				_box(house, Vector3(0, hh * 0.5, 0), Vector3(w, hh, d), _mat(wall_colors[rng.randi_range(0, wall_colors.size() - 1)], 0.92))
+				_add_static_box(house, Vector3(0, hh * 0.5, 0), Vector3(w, hh, d))
+				# Vigas de madeira (enxaimel) e telhado.
+				for vx in [-w * 0.48, 0.0, w * 0.48]:
+					_box(house, Vector3(vx, hh * 0.5, d * 0.5 + 0.03), Vector3(0.22, hh, 0.1), _mat(Color(0.4, 0.27, 0.16), 0.9))
+				var prism := MeshInstance3D.new()
+				var pm := PrismMesh.new()
+				pm.size = Vector3(w + 1.0, rng.randf_range(2.0, 3.0), d + 1.0)
+				pm.material = _mat(roof_colors[rng.randi_range(0, roof_colors.size() - 1)], 0.7)
+				prism.mesh = pm
+				prism.position.y = hh + pm.size.y * 0.5
+				house.add_child(prism)
+				_box(house, Vector3(0, 1.25, d * 0.5 + 0.06), Vector3(1.15, 2.5, 0.14), _mat(Color(0.36, 0.23, 0.13), 0.9))
+				for wx in [-w * 0.3, w * 0.3]:
+					_box(house, Vector3(wx, hh * 0.62, d * 0.5 + 0.05), Vector3(0.95, 1.15, 0.1), _mat(Color(1.0, 0.82, 0.45), 0.35, 0.55))
+				buildings += 1
+				if shop_i < shops.size() and (gx + gz) % 2 == 0 and b == 0:
+					_sign(house, Vector3(0, hh + 0.4, d * 0.5 + 0.7), shops[shop_i])
+					shop_i += 1
+	# Praça: fonte, poço, bancas de mercado, lampiões.
+	var plaza := Node3D.new()
+	plaza.position = Vector3(CITY_CENTER.x, 3.0, CITY_CENTER.z)
+	city.add_child(plaza)
+	_cylinder(plaza, Vector3(0, 0.55, 0), 4.6, 1.1, stone_material, 24)
+	_add_static_cylinder(plaza, Vector3(0, 0.55, 0), 4.6, 1.1)
+	_cylinder(plaza, Vector3(0, 1.15, 0), 4.1, 0.18, _mat(Color(0.15, 0.5, 0.9), 0.15), 24)
+	_cylinder(plaza, Vector3(0, 2.4, 0), 0.45, 3.4, stone_material, 14)
+	_sign(plaza, Vector3(0, 6.4, 0), CITY_NAME + " — Continente dos Reinos", Color(1.0, 0.9, 0.55))
+	for i in 8:
+		var ang := i * TAU / 8.0
+		var stall := Node3D.new()
+		stall.position = Vector3(cos(ang) * 13.0, 0, sin(ang) * 13.0)
+		stall.rotation.y = -ang + PI * 0.5
+		plaza.add_child(stall)
+		_box(stall, Vector3(0, 0.9, 0), Vector3(3.4, 0.18, 1.7), _mat(Color(0.55, 0.38, 0.22), 0.9))
+		for px in [-1.55, 1.55]:
+			_cylinder(stall, Vector3(px, 1.5, 0.7), 0.07, 3.0, _mat(Color(0.4, 0.27, 0.16)), 8)
+			_cylinder(stall, Vector3(px, 1.5, -0.7), 0.07, 3.0, _mat(Color(0.4, 0.27, 0.16)), 8)
+		var awn := _box(stall, Vector3(0, 3.05, 0), Vector3(3.9, 0.12, 2.4), _mat(roof_colors[i % roof_colors.size()], 0.8))
+		awn.rotation.x = 0.16
+		for c in 5:
+			var crate_col: Color = [Color(0.85, 0.3, 0.2), Color(0.95, 0.7, 0.2), Color(0.4, 0.75, 0.3), Color(0.7, 0.4, 0.85)][(i + c) % 4]
+			var fruit := MeshInstance3D.new()
+			var sm := SphereMesh.new()
+			sm.radius = 0.17
+			sm.height = 0.34
+			sm.radial_segments = 10
+			sm.rings = 6
+			sm.material = _mat(crate_col, 0.55)
+			fruit.mesh = sm
+			fruit.position = Vector3(-1.3 + c * 0.65, 1.18, rng.randf_range(-0.4, 0.4))
+			stall.add_child(fruit)
+	for i in 14:
+		var ang := i * TAU / 14.0
+		var lamp_pos := Vector3(CITY_CENTER.x + cos(ang) * 21.0, 3.0, CITY_CENTER.z + sin(ang) * 21.0)
+		_cylinder(city, lamp_pos + Vector3(0, 1.9, 0), 0.09, 3.8, _mat(Color(0.16, 0.16, 0.2), 0.6), 8)
+		var bulb := MeshInstance3D.new()
+		var bm := SphereMesh.new()
+		bm.radius = 0.3
+		bm.height = 0.6
+		bm.radial_segments = 12
+		bm.rings = 8
+		bm.material = _mat(Color(1.0, 0.8, 0.42), 0.3, 1.6)
+		bulb.mesh = bm
+		bulb.position = lamp_pos + Vector3(0, 4.0, 0)
+		city.add_child(bulb)
+	# Torre do farol no porto (o que só Lume do Porto tem) + doca.
+	var tower := Node3D.new()
+	tower.position = Vector3(438.0, 2.2, 74.0)
+	city.add_child(tower)
+	_cylinder(tower, Vector3(0, 9.0, 0), 3.4, 18.0, _mat(Color(0.94, 0.92, 0.88), 0.85), 20)
+	_cylinder(tower, Vector3(0, 12.0, 0), 3.55, 3.0, _mat(Color(0.75, 0.2, 0.16), 0.8), 20)
+	_cylinder(tower, Vector3(0, 19.2, 0), 2.0, 2.4, _mat(Color(1.0, 0.85, 0.4), 0.3, 2.2), 16)
+	_add_static_cylinder(tower, Vector3(0, 9.0, 0), 3.4, 18.0)
+	_sign(tower, Vector3(0, 23.0, 0), "Farol de Lume")
+	for i in 9:
+		_box(city, Vector3(452.0 + i * 3.2, 1.1, 74.0), Vector3(3.1, 0.35, 5.0), _mat(Color(0.52, 0.38, 0.24), 0.92))
+	# Portão oeste (entrada pela estrada do vale).
+	var gate := Node3D.new()
+	gate.position = Vector3(246.0, 2.85, 34.0)
+	city.add_child(gate)
+	for gx in [-5.0, 5.0]:
+		_cylinder(gate, Vector3(gx, 4.5, 0), 1.7, 9.0, stone_material, 16)
+		_add_static_cylinder(gate, Vector3(gx, 4.5, 0), 1.7, 9.0)
+	_box(gate, Vector3(0, 9.3, 0), Vector3(13.5, 1.6, 2.6), stone_material)
+	_sign(gate, Vector3(0, 11.6, 0), CITY_NAME)
+	print("ELDORIA_CITY buildings=", buildings, " shops=", shop_i)
+
+# ---------- NPCs únicos (100 na cidade, pool por proximidade) ----------
+func _npc_humanoid(data: Dictionary) -> Node3D:
+	var root := Node3D.new()
+	var s := float(data["scale"])
+	root.scale = Vector3.ONE * s
+	var skin := _mat(data["skin"], 0.7)
+	var cloth := _mat(data["cloth"], 0.88)
+	var pants := _mat(data["pants"], 0.9)
+	var hair_m := _mat(data["hair"], 0.92)
+	var dress := bool(data["dress"])
+	# Pernas com pivô no quadril (balançam ao andar).
+	var legs: Array = []
+	for side in [-1.0, 1.0]:
+		var hip := Node3D.new()
+		hip.position = Vector3(side * 0.13, 0.92, 0)
+		root.add_child(hip)
+		if dress:
+			_cylinder(hip, Vector3(0, -0.42, 0), 0.11, 0.84, skin, 10)
+		else:
+			_cylinder(hip, Vector3(0, -0.42, 0), 0.13, 0.84, pants, 10)
+		_box(hip, Vector3(0, -0.88, 0.07), Vector3(0.17, 0.1, 0.3), _mat(Color(0.3, 0.2, 0.13), 0.9))
+		legs.append(hip)
+	if dress:
+		var skirt := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.24
+		cm.bottom_radius = 0.46
+		cm.height = 0.85
+		cm.radial_segments = 16
+		cm.material = cloth
+		skirt.mesh = cm
+		skirt.position.y = 0.98
+		root.add_child(skirt)
+	_cylinder(root, Vector3(0, 1.28, 0), 0.27, 0.78, cloth, 14)
+	_box(root, Vector3(0, 1.02, 0), Vector3(0.5, 0.12, 0.5), _mat(Color(0.35, 0.22, 0.12), 0.9))
+	var arms: Array = []
+	for side in [-1.0, 1.0]:
+		var shoulder := Node3D.new()
+		shoulder.position = Vector3(side * 0.34, 1.58, 0)
+		root.add_child(shoulder)
+		_cylinder(shoulder, Vector3(0, -0.3, 0), 0.1, 0.62, cloth, 10)
+		var hand := MeshInstance3D.new()
+		var hm2 := SphereMesh.new()
+		hm2.radius = 0.09
+		hm2.height = 0.18
+		hm2.radial_segments = 10
+		hm2.rings = 6
+		hm2.material = skin
+		hand.mesh = hm2
+		hand.position.y = -0.66
+		shoulder.add_child(hand)
+		arms.append(shoulder)
+	var head := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.21
+	sm.height = 0.44
+	sm.radial_segments = 16
+	sm.rings = 10
+	sm.material = skin
+	head.mesh = sm
+	head.position.y = 1.88
+	root.add_child(head)
+	# Cabelo / chapéu / barba: cada NPC com sua cara.
+	var hair_style := int(data["hair_style"])
+	if hair_style == 0:
+		var cap := MeshInstance3D.new()
+		var cm2 := SphereMesh.new()
+		cm2.radius = 0.225
+		cm2.height = 0.3
+		cm2.radial_segments = 16
+		cm2.rings = 8
+		cm2.material = hair_m
+		cap.mesh = cm2
+		cap.position = Vector3(0, 1.99, -0.02)
+		root.add_child(cap)
+	elif hair_style == 1:
+		_cylinder(root, Vector3(0, 2.06, 0), 0.34, 0.07, _mat(data["hat"], 0.85), 16)
+		_cylinder(root, Vector3(0, 2.2, 0), 0.2, 0.24, _mat(data["hat"], 0.85), 14)
+	elif hair_style == 2:
+		var hood := MeshInstance3D.new()
+		var cm3 := CylinderMesh.new()
+		cm3.top_radius = 0.05
+		cm3.bottom_radius = 0.3
+		cm3.height = 0.55
+		cm3.radial_segments = 14
+		cm3.material = cloth
+		hood.mesh = cm3
+		hood.position.y = 2.02
+		root.add_child(hood)
+	else:
+		_box(root, Vector3(0, 1.72, -0.14), Vector3(0.34, 0.62, 0.16), hair_m)  # cabelo longo
+		_cylinder(root, Vector3(0, 2.02, 0), 0.22, 0.16, hair_m, 14)
+	if bool(data["beard"]):
+		_box(root, Vector3(0, 1.7, 0.15), Vector3(0.26, 0.34, 0.12), hair_m)
+	var label := Label3D.new()
+	label.text = str(data["name"]) + "\n" + str(data["role"])
+	label.font_size = 40
+	label.pixel_size = 0.006
+	label.modulate = Color(1, 1, 1, 0.92)
+	label.outline_size = 8
+	label.outline_modulate = Color(0, 0, 0, 0.75)
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.position.y = 2.45
+	root.add_child(label)
+	root.set_meta("legs", legs)
+	root.set_meta("arms", arms)
+	return root
+
+func _build_npcs() -> void:
+	var firsts := ["Aldo", "Bia", "Caio", "Dora", "Enzo", "Fefa", "Gael", "Hilda", "Ivo", "Jade", "Kaique", "Lia", "Milo", "Nina", "Otto", "Pietra", "Ravi", "Sofia", "Téo", "Uma", "Vera", "Wagner", "Ximena", "Yuri", "Zeca", "Alice", "Bruno", "Cecília", "Dante", "Elisa", "Fábio", "Gabi", "Heitor", "Íris", "Jonas", "Kira", "Lucas", "Marta", "Natan", "Olga", "Paulo", "Queila", "Rosa", "Samuel", "Tânia", "Uelton", "Valéria", "Wesley", "Yasmin", "Zilda"]
+	var lasts := ["do Porto", "Ferreira", "da Maré", "Lume", "Barros", "do Farol", "Cardoso", "das Ervas", "Monteiro", "do Véu", "Salgado", "Pereira", "da Colina", "Ribeiro", "do Mercado", "Teixeira", "da Ponte", "Vieira", "do Bosque", "Almeida"]
+	var roles := ["Ferreiro", "Padeira", "Mercador", "Guarda", "Pescadora", "Alquimista", "Tecelã", "Carpinteiro", "Herborista", "Bardo", "Moleiro", "Ourives", "Cozinheira", "Marinheiro", "Escriba", "Curandeira", "Caçador", "Vendedora de flores", "Taverneiro", "Aprendiz de mago"]
+	var traits := ["acordou antes do galo", "conhece cada pedra do porto", "coleciona conchas raras", "tem medo de tempestade", "canta enquanto trabalha", "já viu um dragão de longe", "guarda um mapa antigo", "faz o melhor chá da cidade", "treina com espada de madeira", "sonha em navegar até as Fadas"]
+	var role_lines := {
+		"Ferreiro": "Se a lâmina cantar, é porque o aço aprovou você.",
+		"Padeira": "Pão quente sai daqui a pouco, fica mais um tiquinho.",
+		"Mercador": "Preço bom é preço que volta com cliente feliz.",
+		"Guarda": "Cidade tranquila hoje. O farol cuida do resto.",
+		"Pescadora": "A maré de hoje promete peixe graúdo.",
+		"Alquimista": "Não mistura poção azul com vermelha. Confia.",
+		"Tecelã": "Esse fio veio do continente da Floresta, acredita?",
+		"Carpinteiro": "Madeira boa fala com a gente, é só escutar.",
+		"Herborista": "Erva certa, na hora certa, cura quase tudo.",
+		"Bardo": "Quer ouvir a balada do Dragão Primordial?",
+		"Moleiro": "O moinho não para, e eu também não.",
+		"Ourives": "Ouro dos anões brilha diferente, repara só.",
+		"Cozinheira": "Segredo do ensopado? Paciência e cheiro-verde.",
+		"Marinheiro": "Três dias de barco até o deserto, se o vento ajudar.",
+		"Escriba": "Estou registrando os 34 nomes das cidades dos Reinos.",
+		"Curandeira": "Respira fundo. O vale cuida de quem cuida dele.",
+		"Caçador": "Vi pegadas de lobo gigante perto da floresta.",
+		"Vendedora de flores": "Flores do vale, colhidas hoje cedinho!",
+		"Taverneiro": "Na Estalagem do Farol a sopa nunca acaba.",
+		"Aprendiz de mago": "Um dia eu teleporto igual aos mestres. Um dia.",
+	}
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 100100
+	var skins := [Color(0.96, 0.8, 0.66), Color(0.88, 0.66, 0.5), Color(0.72, 0.5, 0.36), Color(0.55, 0.38, 0.27), Color(0.98, 0.85, 0.72)]
+	var cloths := [Color(0.65, 0.25, 0.2), Color(0.2, 0.4, 0.7), Color(0.25, 0.55, 0.35), Color(0.75, 0.55, 0.2), Color(0.5, 0.3, 0.65), Color(0.8, 0.45, 0.55), Color(0.3, 0.6, 0.65), Color(0.55, 0.4, 0.28)]
+	var hairs := [Color(0.12, 0.09, 0.07), Color(0.35, 0.2, 0.1), Color(0.75, 0.58, 0.3), Color(0.65, 0.25, 0.12), Color(0.8, 0.8, 0.82), Color(0.2, 0.2, 0.45)]
+	var used_names: Dictionary = {}
+	for i in 100:
+		var name := ""
+		var guard := 0
+		while name == "" or used_names.has(name):
+			name = firsts[rng.randi_range(0, firsts.size() - 1)] + " " + lasts[rng.randi_range(0, lasts.size() - 1)]
+			guard += 1
+			if guard > 40:
+				name = firsts[i % firsts.size()] + " " + lasts[(i * 7) % lasts.size()] + " " + str(i)
+		used_names[name] = true
+		var role: String = roles[i % roles.size()]
+		var ang := rng.randf_range(0.0, TAU)
+		var rad := rng.randf_range(10.0, 78.0)
+		var home := Vector3(CITY_CENTER.x + cos(ang) * rad, 3.0, CITY_CENTER.z + sin(ang) * rad)
+		npcs.append({
+			"name": name, "role": role, "trait": traits[rng.randi_range(0, traits.size() - 1)],
+			"line": role_lines.get(role, "Bom dia, viajante!"),
+			"pos": home, "home": home, "target": home, "wait": rng.randf_range(0.0, 4.0),
+			"speed": rng.randf_range(1.1, 1.9), "phase": rng.randf_range(0.0, TAU),
+			"skin": skins[rng.randi_range(0, skins.size() - 1)],
+			"cloth": cloths[rng.randi_range(0, cloths.size() - 1)],
+			"pants": cloths[rng.randi_range(0, cloths.size() - 1)].darkened(0.35),
+			"hair": hairs[rng.randi_range(0, hairs.size() - 1)],
+			"hat": cloths[rng.randi_range(0, cloths.size() - 1)],
+			"hair_style": rng.randi_range(0, 3), "beard": rng.randf() < 0.28,
+			"dress": rng.randf() < 0.42, "scale": rng.randf_range(0.9, 1.08),
+			"node": null,
+		})
+	# Impostores baratos para os NPCs longe (todos os 100 existem na cidade;
+	# só os próximos viram corpo completo — sem pesar no Redmi).
+	var cap := CapsuleMesh.new()
+	cap.radius = 0.32
+	cap.height = 1.75
+	cap.radial_segments = 10
+	cap.rings = 5
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = cap
+	mm.instance_count = npcs.size()
+	npc_impostors = MultiMeshInstance3D.new()
+	npc_impostors.multimesh = mm
+	npc_impostors.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(npc_impostors)
+	print("ELDORIA_NPCS total=", npcs.size(), " unique_names=", used_names.size())
+
+func _update_npcs(delta: float) -> void:
+	if npcs.is_empty():
+		return
+	var rng_points := [Vector3(CITY_CENTER.x, 3.0, CITY_CENTER.z), Vector3(246, 3.0, 34), Vector3(420, 3.0, 70)]
+	for i in npcs.size():
+		var n: Dictionary = npcs[i]
+		var pos: Vector3 = n["pos"]
+		var target: Vector3 = n["target"]
+		if float(n["wait"]) > 0.0:
+			n["wait"] = float(n["wait"]) - delta
+		elif pos.distance_to(target) < 1.2:
+			var pick := randf()
+			if pick < 0.55:
+				var ang := randf_range(0.0, TAU)
+				var rad := randf_range(8.0, 80.0)
+				n["target"] = Vector3(CITY_CENTER.x + cos(ang) * rad, 3.0, CITY_CENTER.z + sin(ang) * rad)
+			elif pick < 0.8:
+				n["target"] = n["home"]
+			else:
+				n["target"] = rng_points[randi_range(0, rng_points.size() - 1)] + Vector3(randf_range(-8, 8), 0, randf_range(-8, 8))
+			n["wait"] = randf_range(1.5, 6.0)
+		else:
+			var dir := (target - pos)
+			dir.y = 0.0
+			pos += dir.normalized() * float(n["speed"]) * delta
+			n["pos"] = pos
+			n["yaw"] = atan2(dir.x, dir.z)
+		npcs[i] = n
+	npc_timer -= delta
+	if npc_timer <= 0.0:
+		npc_timer = 0.8
+		_refresh_npc_pool()
+	# Anima corpos ativos + impostores.
+	var t := Time.get_ticks_msec() * 0.001
+	for i in npcs.size():
+		var n: Dictionary = npcs[i]
+		var pos: Vector3 = n["pos"]
+		var moving := float(n["wait"]) <= 0.0
+		if n["node"] != null and is_instance_valid(n["node"]):
+			var node := n["node"] as Node3D
+			node.global_position = pos
+			node.rotation.y = lerp_angle(node.rotation.y, float(n.get("yaw", 0.0)), clampf(delta * 6.0, 0.0, 1.0))
+			var swing := sin(t * 6.5 + float(n["phase"])) * (0.55 if moving else 0.04)
+			var legs: Array = node.get_meta("legs")
+			var arms: Array = node.get_meta("arms")
+			(legs[0] as Node3D).rotation.x = swing
+			(legs[1] as Node3D).rotation.x = -swing
+			(arms[0] as Node3D).rotation.x = -swing * 0.8
+			(arms[1] as Node3D).rotation.x = swing * 0.8
+			node.position.y = pos.y + absf(sin(t * 6.5 + float(n["phase"]))) * (0.05 if moving else 0.0)
+		if npc_impostors != null:
+			var show := n["node"] == null
+			var basis := Basis(Vector3.UP, float(n.get("yaw", 0.0))).scaled(Vector3.ONE * (float(n["scale"]) if show else 0.001))
+			npc_impostors.multimesh.set_instance_transform(i, Transform3D(basis, pos + Vector3(0, 0.92, 0)))
+			npc_impostors.multimesh.set_instance_color(i, n["cloth"])
+
+func _refresh_npc_pool() -> void:
+	if player == null:
+		return
+	var order: Array = []
+	for i in npcs.size():
+		order.append([player.global_position.distance_squared_to(npcs[i]["pos"]), i])
+	order.sort_custom(func(a: Array, b: Array) -> bool: return float(a[0]) < float(b[0]))
+	var active_max := 28
+	nearest_npc = {}
+	for rank in order.size():
+		var i: int = order[rank][1]
+		var n: Dictionary = npcs[i]
+		var dist := sqrt(float(order[rank][0]))
+		if rank == 0 and dist < 4.0:
+			nearest_npc = n
+		var should := rank < active_max and dist < 95.0
+		if should and n["node"] == null:
+			var node := _npc_humanoid(n)
+			node.global_position = n["pos"]
+			add_child(node)
+			n["node"] = node
+			npcs[i] = n
+		elif not should and n["node"] != null:
+			if is_instance_valid(n["node"]):
+				(n["node"] as Node3D).queue_free()
+			n["node"] = null
+			npcs[i] = n
+	if talk_button != null:
+		talk_button.visible = not nearest_npc.is_empty()
+
+# ---------- Mobs pacíficos / floresta ----------
+func _mob_visual(kind: String, tint: Color) -> Node3D:
+	var model: Node3D = null
+	if mob_scene_cache.has(kind):
+		model = (mob_scene_cache[kind] as Node3D).duplicate() as Node3D
+	else:
+		var fresh := _load_glb_scene("mob_" + kind + ".glb")
+		if fresh != null:
+			mob_scene_cache[kind] = fresh
+			model = fresh.duplicate() as Node3D
+	if model != null:
+		var aabb := _node_aabb(model)
+		var target_h = {"deer": 1.55, "rabbit": 0.5, "fox": 0.75, "sheep": 0.95, "chicken": 0.55, "wolf": 0.95, "horse": 1.75}.get(kind, 1.0)
+		var s := float(target_h) / maxf(aabb.size.y * 100.0, 0.01)
+		var holder := Node3D.new()
+		model.scale = Vector3.ONE * s
+		model.position = Vector3(-aabb.get_center().x * s * 100.0, -aabb.position.y * s * 100.0, -aabb.get_center().z * s * 100.0)
+		holder.add_child(model)
+		var ap := _find_anim_player(model)
+		if ap != null:
+			holder.set_meta("anim", ap)
+			_play_mob_anim(holder, "Idle")
+		return holder
+	# Corpo procedural detalhado (fallback se o modelo não baixar).
+	var root := Node3D.new()
+	var body_m := _mat(tint, 0.9)
+	var dark := _mat(tint.darkened(0.35), 0.92)
+	var sizes := {"deer": Vector3(0.55, 0.62, 1.25), "rabbit": Vector3(0.32, 0.34, 0.55), "fox": Vector3(0.4, 0.42, 0.95), "sheep": Vector3(0.62, 0.66, 1.05), "chicken": Vector3(0.34, 0.42, 0.55), "wolf": Vector3(0.48, 0.55, 1.15), "horse": Vector3(0.62, 0.78, 1.85)}
+	var bs: Vector3 = sizes.get(kind, Vector3(0.5, 0.5, 1.0))
+	var leg_h = {"deer": 0.85, "rabbit": 0.18, "fox": 0.42, "sheep": 0.45, "chicken": 0.22, "wolf": 0.55, "horse": 0.95}.get(kind, 0.5)
+	var body_y := float(leg_h) + bs.y * 0.5
+	var body := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.5
+	sm.height = 1.0
+	sm.radial_segments = 18
+	sm.rings = 12
+	sm.material = _mat(Color(0.94, 0.92, 0.88), 0.95) if kind == "sheep" else body_m
+	body.mesh = sm
+	body.scale = bs * 2.0
+	body.position.y = body_y
+	root.add_child(body)
+	var legs: Array = []
+	for lx in [-bs.x * 0.32, bs.x * 0.32]:
+		for lz in [-bs.z * 0.36, bs.z * 0.36]:
+			var hip := Node3D.new()
+			hip.position = Vector3(lx, float(leg_h), lz)
+			root.add_child(hip)
+			_cylinder(hip, Vector3(0, -float(leg_h) * 0.5, 0), 0.055 if kind != "horse" else 0.085, float(leg_h), dark, 10)
+			legs.append(hip)
+	var head := Node3D.new()
+	head.position = Vector3(0, body_y + bs.y * 0.42, bs.z * 0.58)
+	root.add_child(head)
+	var skull := MeshInstance3D.new()
+	var skm := SphereMesh.new()
+	skm.radius = bs.x * 0.42
+	skm.height = bs.x * 0.9
+	skm.radial_segments = 16
+	skm.rings = 10
+	skm.material = body_m
+	skull.mesh = skm
+	head.add_child(skull)
+	_box(head, Vector3(0, -bs.x * 0.12, bs.x * 0.5), Vector3(bs.x * 0.5, bs.x * 0.42, bs.x * 0.85), dark)
+	for ex in [-bs.x * 0.3, bs.x * 0.3]:
+		var ear := MeshInstance3D.new()
+		var em := CylinderMesh.new()
+		em.top_radius = 0.01
+		em.bottom_radius = bs.x * 0.16
+		em.height = bs.x * (1.5 if kind == "rabbit" else 0.65)
+		em.radial_segments = 10
+		em.material = dark
+		ear.mesh = em
+		ear.position = Vector3(ex, bs.x * 0.55, -bs.x * 0.1)
+		ear.rotation.z = -signf(ex) * 0.25
+		head.add_child(ear)
+	if kind == "deer":
+		for ax in [-0.16, 0.16]:
+			var antler := _cylinder(head, Vector3(ax, 0.42, -0.08), 0.03, 0.75, _mat(Color(0.72, 0.6, 0.42), 0.9), 8)
+			antler.rotation.z = -signf(ax) * 0.5
+			var branch := _cylinder(head, Vector3(ax * 1.9, 0.62, -0.08), 0.02, 0.42, _mat(Color(0.72, 0.6, 0.42), 0.9), 8)
+			branch.rotation.z = -signf(ax) * 1.0
+	if kind == "chicken":
+		_box(head, Vector3(0, 0.24, 0.05), Vector3(0.08, 0.2, 0.28), _mat(Color(0.85, 0.18, 0.14), 0.7))
+		var beak := MeshInstance3D.new()
+		var bm2 := CylinderMesh.new()
+		bm2.top_radius = 0.0
+		bm2.bottom_radius = 0.07
+		bm2.height = 0.24
+		bm2.radial_segments = 8
+		bm2.material = _mat(Color(0.95, 0.65, 0.15), 0.7)
+		beak.mesh = bm2
+		beak.rotation.x = PI * 0.5
+		beak.position = Vector3(0, -0.02, 0.34)
+		head.add_child(beak)
+	var tail := _cylinder(root, Vector3(0, body_y + bs.y * 0.25, -bs.z * 0.62), 0.07, bs.z * 0.55, dark, 10)
+	tail.rotation.x = 0.9
+	if kind == "horse":
+		_box(root, Vector3(0, body_y + bs.y * 0.62, bs.z * 0.18), Vector3(0.16, 0.55, 0.9), _mat(Color(0.16, 0.1, 0.07), 0.95))
+		_box(root, Vector3(0, body_y + bs.y * 0.52, -0.05), Vector3(0.72, 0.16, 0.72), _mat(Color(0.45, 0.22, 0.12), 0.85))
+		_box(root, Vector3(0, body_y + bs.y * 0.42, -0.05), Vector3(0.84, 0.1, 0.84), _mat(Color(0.65, 0.18, 0.2), 0.85))
+	root.set_meta("legs", legs)
+	root.set_meta("head", head)
+	return root
+
+
+func _find_anim_player(node: Node) -> AnimationPlayer:
+	if node is AnimationPlayer:
+		return node
+	for child in node.get_children():
+		var found := _find_anim_player(child)
+		if found != null:
+			return found
+	return null
+
+func _play_mob_anim(holder: Node3D, want: String) -> void:
+	if holder == null or not holder.has_meta("anim"):
+		return
+	var ap := holder.get_meta("anim") as AnimationPlayer
+	if ap == null:
+		return
+	var pick := ""
+	for anim_name in ap.get_animation_list():
+		var short := str(anim_name).split("|")[-1]
+		if short == want:
+			pick = str(anim_name)
+			break
+	if pick == "" and want == "Gallop":
+		_play_mob_anim(holder, "Run")
+		return
+	if pick != "" and ap.current_animation != pick:
+		var anim := ap.get_animation(pick)
+		if anim != null:
+			anim.loop_mode = Animation.LOOP_LINEAR
+		ap.play(pick, 0.25)
+
+func _build_mobs() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 777001
+	var plan := [
+		["deer", 8, Color(0.62, 0.44, 0.3)], ["rabbit", 10, Color(0.78, 0.74, 0.7)],
+		["fox", 5, Color(0.85, 0.45, 0.18)], ["sheep", 8, Color(0.6, 0.52, 0.44)],
+		["chicken", 8, Color(0.95, 0.92, 0.86)], ["wolf", 4, Color(0.42, 0.44, 0.48)],
+	]
+	for entry in plan:
+		for i in int(entry[1]):
+			var kind: String = entry[0]
+			var pos := Vector3.ZERO
+			for attempt in 30:
+				if kind in ["sheep", "chicken"]:
+					pos = Vector3(rng.randf_range(210.0, 300.0), 0, rng.randf_range(-40.0, 110.0))
+				else:
+					pos = Vector3(rng.randf_range(-150.0, 190.0), 0, rng.randf_range(-130.0, 95.0))
+				var h := ground_height_at(pos.x, pos.z)
+				if h > 0.8 and h < 12.0 and absf(pos.x - river_x(pos.z)) > 8.0:
+					pos.y = h
+					break
+			var node := _mob_visual(kind, entry[2])
+			node.global_position = pos
+			add_child(node)
+			mobs.append({"kind": kind, "node": node, "pos": pos, "home": pos, "target": pos,
+				"wait": rng.randf_range(0.0, 3.0), "hp": 40.0 if kind == "wolf" else 25.0,
+				"phase": rng.randf_range(0.0, TAU), "yaw": rng.randf_range(0.0, TAU), "dead": 0.0})
+	print("ELDORIA_MOBS total=", mobs.size())
+
+func _update_mobs(delta: float) -> void:
+	var t := Time.get_ticks_msec() * 0.001
+	for i in mobs.size():
+		var m: Dictionary = mobs[i]
+		var node := m["node"] as Node3D
+		if not is_instance_valid(node):
+			continue
+		if float(m["dead"]) > 0.0:
+			m["dead"] = float(m["dead"]) - delta
+			node.rotation.z = lerpf(node.rotation.z, PI * 0.5, delta * 4.0)
+			if float(m["dead"]) <= 0.0:
+				m["hp"] = 40.0 if m["kind"] == "wolf" else 25.0
+				m["pos"] = m["home"]
+				node.rotation.z = 0.0
+			mobs[i] = m
+			continue
+		var pos: Vector3 = m["pos"]
+		var dist_player := player.global_position.distance_to(pos) if player != null else 999.0
+		node.visible = dist_player < 190.0
+		if not node.visible:
+			continue
+		if node.has_meta("anim"):
+			var spd_now := 0.0
+			_play_mob_anim(node, "Gallop" if dist_player < 7.0 and m["kind"] in ["rabbit", "deer", "chicken"] else ("Walk" if float(m["wait"]) <= 0.0 else "Idle"))
+		var flee := dist_player < (7.0 if m["kind"] in ["rabbit", "deer", "chicken"] else 0.0)
+		var speed := 0.0
+		if flee:
+			var away := (pos - player.global_position)
+			away.y = 0.0
+			pos += away.normalized() * 4.6 * delta
+			m["yaw"] = atan2(away.x, away.z)
+			speed = 4.6
+		elif float(m["wait"]) > 0.0:
+			m["wait"] = float(m["wait"]) - delta
+		elif pos.distance_to(m["target"]) < 1.0:
+			m["target"] = m["home"] + Vector3(randf_range(-26, 26), 0, randf_range(-26, 26))
+			m["wait"] = randf_range(1.0, 5.0)
+		else:
+			var dir: Vector3 = (m["target"] as Vector3) - pos
+			dir.y = 0.0
+			pos += dir.normalized() * 1.5 * delta
+			m["yaw"] = atan2(dir.x, dir.z)
+			speed = 1.5
+		pos.y = ground_height_at(pos.x, pos.z)
+		m["pos"] = pos
+		node.global_position = pos
+		node.rotation.y = lerp_angle(node.rotation.y, float(m["yaw"]), clampf(delta * 5.0, 0.0, 1.0))
+		if node.has_meta("legs"):
+			var legs: Array = node.get_meta("legs")
+			var swing := sin(t * (9.0 if speed > 3.0 else 6.0) + float(m["phase"])) * clampf(speed * 0.16, 0.0, 0.65)
+			for li in legs.size():
+				(legs[li] as Node3D).rotation.x = swing if li % 2 == 0 else -swing
+			var head := node.get_meta("head") as Node3D
+			if head != null:
+				head.rotation.x = 0.55 if speed < 0.1 and m["kind"] in ["deer", "sheep", "rabbit"] else sin(t * 2.2 + float(m["phase"])) * 0.08
+		mobs[i] = m
+
+func _expansion_attack() -> void:
+	if player == null:
+		return
+	var best: Dictionary = {}
+	var best_d := 4.2 if weapon_index == 0 else 26.0
+	for i in mobs.size():
+		var m: Dictionary = mobs[i]
+		if float(m["dead"]) > 0.0:
+			continue
+		var to: Vector3 = (m["pos"] as Vector3) - player.global_position
+		var d := to.length()
+		if d < best_d and to.normalized().dot(facing) > 0.35:
+			best = m
+			best_d = d
+	if best.is_empty():
+		return
+	var dmg: float = [18.0, 26.0, 22.0][weapon_index]
+	best["hp"] = float(best["hp"]) - dmg
+	_spawn_damage_number((best["pos"] as Vector3) + Vector3(0, 1.5, 0), int(dmg), false)
+	if float(best["hp"]) <= 0.0:
+		best["dead"] = 14.0
+		inventory["moedas"] = int(inventory["moedas"]) + randi_range(2, 7)
+		_show_status("Você derrotou um %s! +%d moedas" % [_mob_name(best["kind"]), randi_range(2, 7)])
+		_update_inventory_label()
+	for i in mobs.size():
+		if mobs[i]["node"] == best["node"]:
+			mobs[i] = best
+
+func _mob_name(kind: String) -> String:
+	return {"deer": "cervo", "rabbit": "coelho", "fox": "raposa", "sheep": "ovelha", "chicken": "galinha", "wolf": "lobo"}.get(kind, kind)
+
+# ---------- Locomoção: cavalo, barco, impulso mágico, itens ----------
+func _build_locomotion_and_items() -> void:
+	horse_node = _mob_visual("horse", Color(0.48, 0.3, 0.18))
+	horse_pos.y = ground_height_at(horse_pos.x, horse_pos.z)
+	horse_node.global_position = horse_pos
+	horse_node.rotation.y = horse_yaw
+	add_child(horse_node)
+	_sign(horse_node, Vector3(0, 2.7, 0), "Cavalo — chegue perto e toque MONTAR", Color(1, 0.95, 0.8))
+	# Barco na praia ao sul (doca simples) para cruzar o oceano.
+	boat_node = Node3D.new()
+	var boat_model := _load_glb_scene("boat_sailship.glb")
+	if boat_model != null:
+		var baabb := _node_aabb(boat_model)
+		var bs2 := 9.0 / maxf(baabb.size.z * 100.0, 0.01)
+		boat_model.scale = Vector3.ONE * bs2
+		boat_model.position = Vector3(-baabb.get_center().x * bs2 * 100.0, -baabb.position.y * bs2 * 100.0 - 0.4, -baabb.get_center().z * bs2 * 100.0)
+		boat_node.add_child(boat_model)
+	var hull_m := _mat(Color(0.45, 0.28, 0.15), 0.85)
+	_box(boat_node, Vector3(0, 0.55, 0), Vector3(2.6, 1.0, 7.2), hull_m)
+	var bow := _box(boat_node, Vector3(0, 0.75, 4.1), Vector3(1.7, 1.1, 1.8), hull_m)
+	bow.rotation.y = PI * 0.25
+	_box(boat_node, Vector3(0, 1.12, 0), Vector3(2.3, 0.16, 6.6), _mat(Color(0.66, 0.48, 0.3), 0.9))
+	_cylinder(boat_node, Vector3(0, 4.0, 0.4), 0.11, 6.4, _mat(Color(0.4, 0.27, 0.16), 0.9), 10)
+	var sail := _box(boat_node, Vector3(0, 4.5, 0.15), Vector3(0.08, 4.4, 3.4), _mat(Color(0.96, 0.93, 0.85), 0.85))
+	sail.rotation.y = 0.0
+	_box(boat_node, Vector3(0, 7.35, 0.4), Vector3(0.06, 0.7, 1.5), _mat(Color(0.7, 0.18, 0.2), 0.8))
+	boat_pos.y = 0.05
+	boat_node.global_position = boat_pos
+	add_child(boat_node)
+	_sign(boat_node, Vector3(0, 8.6, 0), "Barco — MONTAR para navegar", Color(0.85, 0.95, 1.0))
+	for i in 7:
+		_box(self, Vector3(18.0, 0.75, 124.0 + i * 2.4), Vector3(3.4, 0.3, 2.3), _mat(Color(0.52, 0.38, 0.24), 0.92))
+	# Itens coletáveis espalhados (moedas, poções, maçãs, cristais).
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 555
+	var kinds := ["moedas", "pocoes", "macas", "cristais"]
+	var cols := {"moedas": Color(1.0, 0.8, 0.2), "pocoes": Color(0.9, 0.25, 0.4), "macas": Color(0.85, 0.15, 0.15), "cristais": Color(0.45, 0.8, 1.0)}
+	for i in 42:
+		var kind: String = kinds[i % kinds.size()]
+		var pos: Vector3
+		if i < 22:
+			pos = Vector3(CITY_CENTER.x + rng.randf_range(-78, 78), 3.0, CITY_CENTER.z + rng.randf_range(-78, 78))
+		else:
+			pos = Vector3(rng.randf_range(-90, 210), 0, rng.randf_range(-60, 100))
+			pos.y = ground_height_at(pos.x, pos.z)
+			if pos.y < 0.7:
+				continue
+		var node := MeshInstance3D.new()
+		if kind == "moedas":
+			var cm := CylinderMesh.new()
+			cm.top_radius = 0.3
+			cm.bottom_radius = 0.3
+			cm.height = 0.08
+			cm.radial_segments = 18
+			cm.material = _mat(cols[kind], 0.3, 0.7)
+			node.mesh = cm
+			node.rotation.x = PI * 0.5
+		elif kind == "cristais":
+			var pm := PrismMesh.new()
+			pm.size = Vector3(0.4, 0.9, 0.4)
+			pm.material = _mat(cols[kind], 0.2, 1.4)
+			node.mesh = pm
+		else:
+			var sm := SphereMesh.new()
+			sm.radius = 0.26
+			sm.height = 0.52
+			sm.radial_segments = 14
+			sm.rings = 10
+			sm.material = _mat(cols[kind], 0.4, 0.35)
+			node.mesh = sm
+		node.global_position = pos + Vector3(0, 0.75, 0)
+		add_child(node)
+		items.append({"kind": kind, "node": node, "pos": node.global_position, "phase": rng.randf_range(0, TAU)})
+	print("ELDORIA_ITEMS total=", items.size())
+
+func _show_status(text: String) -> void:
+	if status_label == null:
+		return
+	status_label.modulate.a = 1.0
+	status_label.text = text
+
+func _update_inventory_label() -> void:
+	if inventory_label != null:
+		inventory_label.text = "🪙 %d   🧪 %d   🍎 %d   💎 %d" % [inventory["moedas"], inventory["pocoes"], inventory["macas"], inventory["cristais"]]
+
+func _build_expansion_hud() -> void:
+	if hud_layer == null:
+		return
+	var root := hud_layer.get_child(0) as Control
+	inventory_label = Label.new()
+	inventory_label.position = Vector2(20, 158)
+	inventory_label.add_theme_font_size_override("font_size", 19)
+	inventory_label.add_theme_color_override("font_color", Color(1, 0.95, 0.8))
+	inventory_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.85))
+	inventory_label.add_theme_constant_override("shadow_offset_x", 2)
+	inventory_label.add_theme_constant_override("shadow_offset_y", 2)
+	root.add_child(inventory_label)
+	_update_inventory_label()
+	var col := VBoxContainer.new()
+	col.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	col.position = Vector2(196, -226)
+	col.add_theme_constant_override("separation", 10)
+	root.add_child(col)
+	mount_button = Button.new()
+	mount_button.text = "MONTAR"
+	mount_button.custom_minimum_size = Vector2(150, 58)
+	mount_button.add_theme_font_size_override("font_size", 20)
+	mount_button.add_theme_stylebox_override("normal", _panel_style(Color(0.1, 0.3, 0.14, 0.7), 30))
+	mount_button.visible = false
+	mount_button.button_down.connect(func() -> void: _toggle_mount())
+	col.add_child(mount_button)
+	talk_button = Button.new()
+	talk_button.text = "FALAR"
+	talk_button.custom_minimum_size = Vector2(150, 58)
+	talk_button.add_theme_font_size_override("font_size", 20)
+	talk_button.add_theme_stylebox_override("normal", _panel_style(Color(0.35, 0.22, 0.5, 0.7), 30))
+	talk_button.visible = false
+	talk_button.button_down.connect(func() -> void: _talk_to_npc())
+	col.add_child(talk_button)
+	var dash := Button.new()
+	dash.text = "IMPULSO ✨"
+	dash.custom_minimum_size = Vector2(150, 58)
+	dash.add_theme_font_size_override("font_size", 19)
+	dash.add_theme_stylebox_override("normal", _panel_style(Color(0.12, 0.3, 0.62, 0.7), 30))
+	dash.button_down.connect(func() -> void: _magic_dash())
+	col.add_child(dash)
+	dialogue_panel = PanelContainer.new()
+	dialogue_panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	dialogue_panel.position = Vector2(-330, -196)
+	dialogue_panel.custom_minimum_size = Vector2(660, 0)
+	dialogue_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.03, 0.06, 0.12, 0.88), 18))
+	dialogue_panel.visible = false
+	root.add_child(dialogue_panel)
+	dialogue_label = Label.new()
+	dialogue_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	dialogue_label.add_theme_font_size_override("font_size", 21)
+	dialogue_panel.add_child(dialogue_label)
+
+func _talk_to_npc() -> void:
+	if nearest_npc.is_empty():
+		return
+	dialogue_label.text = "%s (%s)\n“%s”\n— %s, que %s." % [nearest_npc["name"], nearest_npc["role"], nearest_npc["line"], nearest_npc["name"], nearest_npc["trait"]]
+	dialogue_panel.visible = true
+	var tw := create_tween()
+	tw.tween_interval(5.5)
+	tw.tween_callback(func() -> void: dialogue_panel.visible = false)
+
+func _magic_dash() -> void:
+	if player == null or mounted != "" or mp_value < 12.0:
+		if mp_value < 12.0:
+			_show_status("Mana insuficiente para o Impulso do Véu ✨")
+		return
+	mp_value -= 12.0
+	var target := player.global_position + facing * 13.0
+	target.y = ground_height_at(target.x, target.z) + 0.6
+	player.global_position = target
+	vel_y = 1.5
+	_spawn_damage_number(player.global_position + Vector3(0, 2.0, 0), 0, true)
+	_show_status("Impulso do Véu! ✨")
+
+func _toggle_mount() -> void:
+	if mounted != "":
+		var side := Vector3(cos(horse_yaw), 0, -sin(horse_yaw)) * 1.6
+		player.global_position += side + Vector3(0, 0.4, 0)
+		mounted = ""
+		mount_button.text = "MONTAR"
+		_show_status("Você desmontou.")
+		return
+	if player.global_position.distance_to(horse_pos) < 4.5:
+		mounted = "horse"
+		mount_button.text = "DESCER"
+		_show_status("Montado! CORRER galopa. Toque DESCER para desmontar.")
+	elif player.global_position.distance_to(boat_pos) < 6.5:
+		mounted = "boat"
+		mount_button.text = "DESCER"
+		_show_status("No barco! Joystick navega — o oceano leva aos continentes.")
+	# Teleporte de teste/screenshot.
+	if shot_mode == "horse":
+		mounted = "horse"
+	elif shot_mode == "boat":
+		mounted = "boat"
+
+func _update_expansion(delta: float) -> void:
+	_update_muse(delta)
+	if not expansion_built or player == null:
+		return
+	_update_chunks(delta)
+	_update_npcs(delta)
+	_update_mobs(delta)
+	var t := Time.get_ticks_msec() * 0.001
+	# Itens girando/flutuando e coleta por proximidade.
+	for i in range(items.size() - 1, -1, -1):
+		var it: Dictionary = items[i]
+		var node := it["node"] as MeshInstance3D
+		if not is_instance_valid(node):
+			items.remove_at(i)
+			continue
+		node.rotation.y += delta * 2.2
+		node.position.y = (it["pos"] as Vector3).y + sin(t * 2.6 + float(it["phase"])) * 0.14
+		if player.global_position.distance_to(it["pos"]) < 1.7:
+			var kind: String = it["kind"]
+			inventory[kind] = int(inventory[kind]) + (randi_range(3, 9) if kind == "moedas" else 1)
+			_show_status("Pegou: " + {"moedas": "moedas 🪙", "pocoes": "poção 🧪", "macas": "maçã 🍎", "cristais": "cristal do Véu 💎"}[kind])
+			_update_inventory_label()
+			node.queue_free()
+			items.remove_at(i)
+	# Botão montar aparece perto do cavalo/barco (ou sempre, se montado).
+	if mount_button != null:
+		mount_button.visible = mounted != "" or player.global_position.distance_to(horse_pos) < 5.0 or player.global_position.distance_to(boat_pos) < 7.5
+	# Cavalo parado pastando quando sem cavaleiro.
+	if mounted != "horse" and horse_node != null:
+		if horse_node.has_meta("head"):
+			(horse_node.get_meta("head") as Node3D).rotation.x = 0.5 + sin(t * 0.7) * 0.16
+	if mounted == "boat" and boat_node != null:
+		boat_node.position.y = 0.05 + sin(t * 1.1) * 0.09
+		boat_node.rotation.z = sin(t * 0.9) * 0.025
+
+func _build_expansion() -> void:
+	if expansion_built:
+		return
+	expansion_built = true
+	# Oceano gigante (o vale tinha só a faixa sul).
+	var ocean := MeshInstance3D.new()
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(7000.0, 7000.0)
+	plane.subdivide_width = 8
+	plane.subdivide_depth = 8
+	ocean.mesh = plane
+	ocean.material_override = _water_material(Color(0.01, 0.2, 0.52, 1), Color(0.08, 0.52, 0.9, 1))
+	ocean.position = Vector3(600.0, -0.12, 900.0)
+	ocean.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(ocean)
+	# Silhuetas dos continentes distantes no horizonte (fases futuras):
+	# floresta a oeste, deserto a leste, fadas a noroeste, anões ao norte.
+	var silhouettes := [
+		[Vector3(-2600, 0, -600), Color(0.16, 0.38, 0.22), "Continente da Floresta"],
+		[Vector3(2900, 0, -300), Color(0.85, 0.68, 0.4), "Continente do Deserto"],
+		[Vector3(-1900, 0, -2400), Color(0.45, 0.75, 0.6), "Floresta das Fadas"],
+		[Vector3(300, 0, -3000), Color(0.5, 0.52, 0.58), "Montanhas dos Anões"],
+	]
+	for s in silhouettes:
+		var pos: Vector3 = s[0]
+		for i in 7:
+			var cone := MeshInstance3D.new()
+			var cm := CylinderMesh.new()
+			cm.top_radius = 40.0
+			cm.bottom_radius = randf_range(420.0, 760.0)
+			cm.height = randf_range(190.0, 380.0)
+			cm.radial_segments = 12
+			cm.material = _mat(s[1], 1.0)
+			cone.mesh = cm
+			cone.position = pos + Vector3(randf_range(-650, 650), cm.height * 0.32, randf_range(-350, 350))
+			cone.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(cone)
+		_sign(self, pos + Vector3(0, 430, 0), s[2], Color(1, 1, 1, 0.85))
+	_build_city()
+	_build_npcs()
+	_build_mobs()
+	_build_locomotion_and_items()
+	_build_expansion_hud()
+	_build_chat()
+	# Chunks iniciais ao redor do spawn e da cidade (sem esperar andar).
+	chunk_timer = 0.0
+	_update_chunks(0.0)
+	for i in 40:
+		if chunk_queue.is_empty():
+			break
+		var c: Vector2i = chunk_queue.pop_front()
+		_build_chunk(c.x, c.y)
+	print("ELDORIA_EXPANSION chunks=", chunks.size(), " npcs=", npcs.size(), " mobs=", mobs.size(), " items=", items.size())
+	if OS.get_environment("ELDORIA_CHAT_TEST") == "1":
+		chat_panel.visible = true
+		for cmd in ["/help", "/play", "/adm", "/play", "/play1", "/adm", "/play day", "/eldoria", "/item moeda 50", "/xp 120", "/codigo ELDORIA", "/muse", "/mensagem Aviso de teste", "/spawn lobo", "/list play"]:
+			_chat_command(cmd)
+		print("ELDORIA_CHAT_TEST admin=", admin_unlocked, " coins=", inventory["moedas"], " level=", level_value, " muse=", muse_companion != null, " mobs=", mobs.size())
+	if shot_mode in ["city", "horse", "boat", "world", "animwalk", "animrun", "animidle"]:
+		_expansion_shot_setup()
+
+func _expansion_shot_setup() -> void:
+	day_time = 10.0
+	if shot_mode == "city":
+		player.global_position = Vector3(CITY_CENTER.x - 16.0, 3.6, CITY_CENTER.z + 20.0)
+		cam_yaw = -2.2
+		cam_dist = 11.0
+		cam_pitch = 0.34
+		cam_dist = 9.0
+	elif shot_mode == "horse":
+		player.global_position = horse_pos + Vector3(0, 1.9, 0)
+		mounted = "horse"
+		cam_yaw = 2.6
+		cam_dist = 8.0
+	elif shot_mode == "boat":
+		boat_pos = Vector3(18.0, 0.05, 210.0)
+		boat_node.global_position = boat_pos
+		player.global_position = boat_pos + Vector3(0, 1.6, 0)
+		mounted = "boat"
+		cam_yaw = 3.1
+		cam_dist = 11.0
+	elif shot_mode in ["animwalk", "animrun", "animidle"]:
+		player.global_position = Vector3(SPAWN.x, height_at(SPAWN.x, SPAWN.z) + 0.4, SPAWN.z)
+		facing = Vector3(1, 0, 0)
+		cam_yaw = 1.57
+		cam_pitch = 0.12
+		cam_dist = 4.6
+		var anim_name := "Walk" if shot_mode == "animwalk" else ("Run" if shot_mode == "animrun" else "Idle")
+		if hero_anim != null:
+			hero_anim.play(anim_name)
+			hero_anim.seek(float(OS.get_environment("ELDORIA_ANIM_T")), true)
+			hero_anim.speed_scale = 0.0
+			hero_anim_state = anim_name
+	elif shot_mode == "world":
+		player.global_position = Vector3(180.0, 60.0, 190.0)
+		cam_yaw = -2.35
+		cam_pitch = 0.62
+		cam_dist = 14.0
+	vel_y = 0.0
+
+# ---------- Chat do jogo + comandos de admin ----------
+# Chat local funcional (preparado para online: mensagens passam por
+# _chat_receive, que depois pode vir do servidor). Admin desbloqueia
+# por sequência secreta de comandos — não aparece em nenhum menu.
+var chat_panel: PanelContainer
+var chat_history: Label
+var chat_input: LineEdit
+var chat_lines: Array[String] = []
+var admin_unlocked := false
+var admin_seq: Array[String] = []
+var admin_seq_time := 0.0
+var fly_mode := false
+var speed_mult := 1.0
+var invincible := false
+
+func _build_chat() -> void:
+	if hud_layer == null or chat_panel != null:
+		return
+	var root := hud_layer.get_child(0) as Control
+	var btn := Button.new()
+	btn.text = "💬 CHAT"
+	btn.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	btn.position = Vector2(18, 196)
+	btn.custom_minimum_size = Vector2(150, 52)
+	btn.add_theme_font_size_override("font_size", 20)
+	btn.add_theme_stylebox_override("normal", _panel_style(Color(0.04, 0.1, 0.18, 0.66), 26))
+	btn.pressed.connect(func() -> void:
+		chat_panel.visible = not chat_panel.visible
+		if chat_panel.visible:
+			chat_input.grab_focus())
+	root.add_child(btn)
+	chat_panel = PanelContainer.new()
+	chat_panel.set_anchors_preset(Control.PRESET_CENTER_LEFT)
+	chat_panel.position = Vector2(18, -210)
+	chat_panel.custom_minimum_size = Vector2(520, 420)
+	chat_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.02, 0.05, 0.1, 0.88), 18))
+	chat_panel.visible = false
+	root.add_child(chat_panel)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 8)
+	chat_panel.add_child(vb)
+	var title := Label.new()
+	title.text = "Chat de Eldoria"
+	title.add_theme_font_size_override("font_size", 20)
+	title.add_theme_color_override("font_color", Color(1.0, 0.9, 0.62))
+	vb.add_child(title)
+	chat_history = Label.new()
+	chat_history.custom_minimum_size = Vector2(490, 300)
+	chat_history.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	chat_history.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	chat_history.add_theme_font_size_override("font_size", 17)
+	vb.add_child(chat_history)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	vb.add_child(row)
+	chat_input = LineEdit.new()
+	chat_input.placeholder_text = "Digite e aperte Enviar…"
+	chat_input.custom_minimum_size = Vector2(380, 52)
+	chat_input.add_theme_font_size_override("font_size", 18)
+	chat_input.text_submitted.connect(func(_t: String) -> void: _chat_send())
+	row.add_child(chat_input)
+	var send := Button.new()
+	send.text = "Enviar"
+	send.custom_minimum_size = Vector2(104, 52)
+	send.add_theme_font_size_override("font_size", 18)
+	send.pressed.connect(func() -> void: _chat_send())
+	row.add_child(send)
+	_chat_receive("Sistema", "Bem-vindo a Eldoria! Toque em FALAR perto de um NPC ou explore a cidade a leste.")
+
+func _chat_receive(author: String, text: String) -> void:
+	chat_lines.append(author + ": " + text)
+	while chat_lines.size() > 14:
+		chat_lines.pop_front()
+	if chat_history != null:
+		chat_history.text = "\n".join(chat_lines)
+
+func _chat_send() -> void:
+	var text := chat_input.text.strip_edges()
+	chat_input.text = ""
+	if text == "":
+		return
+	if text.begins_with("/"):
+		_chat_command(text)
+		return
+	_chat_receive("Você", text)
+	# Resposta ambiente de NPC próximo (local; online virá de jogadores).
+	if not nearest_npc.is_empty():
+		_chat_receive(str(nearest_npc["name"]), str(nearest_npc["line"]))
+
+func _chat_command(text: String) -> void:
+	var parts := text.split(" ", false)
+	var cmd := parts[0].to_lower()
+	# Sequência secreta de admin definida pelo Ryan (não aparece no jogo).
+	# Ordem exata; qualquer erro reinicia a sequência.
+	var secret := ["/play", "/play1", "/adm", "/play day", "/eldoria"]
+	var full := text.strip_edges().to_lower()
+	if full == secret[admin_seq.size()]:
+		admin_seq.append(full)
+		if admin_seq.size() == secret.size():
+			admin_unlocked = true
+			admin_seq.clear()
+			_chat_receive("Sistema", "👑 Modo admin desbloqueado. Comandos: /voar /tp /tempo /clima /vida /mana /velocidade /invencivel /spawn")
+		return  # silencioso durante a sequência
+	admin_seq.clear()
+	if full in secret:
+		# Errou a ordem, mas recomeça se for o primeiro comando.
+		if full == secret[0]:
+			admin_seq.append(full)
+		return
+	if cmd == "/help":
+		_chat_receive("Sistema", "Comandos: /help, /mensagem [player] [texto], /adm help [texto], /codigo [código], /muse")
+		if admin_unlocked:
+			_chat_receive("Admin", "/voar /tp /tempo /clima /vida /mana /velocidade /invencivel /spawn /item /xp /curar /matar /chuva /sol /montar /list play /ban /clear /kill /fill /texte /mensagem [aviso]")
+		return
+	if cmd == "/codigo":
+		var code := parts[1].to_upper() if parts.size() > 1 else ""
+		if code in used_codes:
+			_chat_receive("Sistema", "Esse código já foi resgatado.")
+		elif code == "ELDORIA":
+			used_codes.append(code)
+			inventory["moedas"] = int(inventory["moedas"]) + 100
+			_update_inventory_label()
+			_chat_receive("Sistema", "🎁 Código resgatado: +100 moedas!")
+		elif code == "BEMVINDO":
+			used_codes.append(code)
+			inventory["pocoes"] = int(inventory["pocoes"]) + 3
+			_update_inventory_label()
+			_chat_receive("Sistema", "🎁 Código resgatado: +3 poções!")
+		else:
+			_chat_receive("Sistema", "Código inválido.")
+		return
+	if cmd == "/muse":
+		if parts.size() > 1:
+			var q := text.substr(6).strip_edges()
+			_chat_receive("Você → Xodó", q)
+			_chat_receive("Xodó", "Anotado, Ryan! No online eu respondo de verdade; por agora tô voando do seu lado 💛")
+			if muse_companion == null:
+				_toggle_muse()
+		else:
+			_toggle_muse()
+		return
+	if cmd == "/adm" and parts.size() > 1 and parts[1].to_lower() == "help":
+		_chat_receive("Sistema", "🆘 Pedido de ajuda enviado ao admin.")
+		return
+	if cmd == "/mensagem" and not admin_unlocked:
+		if parts.size() >= 3:
+			_chat_receive("Você → " + parts[1], text.split(" ", false, 2)[2])
+			_chat_receive("Sistema", "(mensagem privada — chega quando o online abrir)")
+		else:
+			_chat_receive("Sistema", "Uso: /mensagem [player] [texto]")
+		return
+	if not admin_unlocked:
+		_chat_receive("Sistema", "Comando desconhecido. Use /help")
+		return
+	match cmd:
+		"/voar":
+			fly_mode = not fly_mode
+			vel_y = 0.0
+			_chat_receive("Admin", "Voo " + ("ligado 🪽 (PULAR sobe, CORRER desce)" if fly_mode else "desligado"))
+		"/tp":
+			var dest := ""
+			if parts.size() > 1:
+				dest = parts[1].to_lower()
+			if dest == "cidade":
+				player.global_position = Vector3(CITY_CENTER.x - 18.0, 4.2, CITY_CENTER.z + 18.0)
+			elif dest == "vale":
+				player.global_position = Vector3(SPAWN.x, height_at(SPAWN.x, SPAWN.z) + 0.6, SPAWN.z)
+			elif dest == "ruinas":
+				player.global_position = Vector3(RUINS.x + 16.0, height_at(RUINS.x + 16.0, RUINS.z) + 0.6, RUINS.z)
+			elif dest == "porto":
+				player.global_position = Vector3(430.0, 4.0, 74.0)
+			elif parts.size() >= 3:
+				var tx := float(parts[1])
+				var tz := float(parts[2])
+				player.global_position = Vector3(tx, ground_height_at(tx, tz) + 1.0, tz)
+			else:
+				_chat_receive("Admin", "Uso: /tp cidade|vale|ruinas|porto ou /tp X Z")
+				return
+			vel_y = 0.0
+			_chat_receive("Admin", "Teleportado ✨")
+		"/tempo":
+			if parts.size() > 1:
+				day_time = 10.0 if parts[1].to_lower() == "dia" else (21.0 if parts[1].to_lower() == "noite" else float(parts[1]))
+			_chat_receive("Admin", "Hora do mundo: %.1fh" % day_time)
+		"/clima":
+			if parts.size() > 1:
+				weather_target = 1.0 if parts[1].to_lower() == "chuva" else 0.0
+			_chat_receive("Admin", "Clima ajustado 🌦️")
+		"/vida":
+			hp_value = 100.0
+			_chat_receive("Admin", "Vida cheia ❤️")
+		"/mana":
+			mp_value = 100.0
+			_chat_receive("Admin", "Mana cheia 💙")
+		"/velocidade":
+			speed_mult = clampf(float(parts[1]) if parts.size() > 1 else 2.0, 0.5, 6.0)
+			_chat_receive("Admin", "Velocidade x%.1f" % speed_mult)
+		"/invencivel":
+			invincible = not invincible
+			_chat_receive("Admin", "Invencível " + ("ligado 🛡️" if invincible else "desligado"))
+		"/spawn":
+			var kind := parts[1].to_lower() if parts.size() > 1 else "deer"
+			var kinds := {"cervo": "deer", "coelho": "rabbit", "raposa": "fox", "ovelha": "sheep", "galinha": "chicken", "lobo": "wolf", "dragao": "wolf"}
+			kind = kinds.get(kind, kind)
+			if kind in ["deer", "rabbit", "fox", "sheep", "chicken", "wolf"]:
+				var pos := player.global_position + facing * 5.0
+				pos.y = ground_height_at(pos.x, pos.z)
+				var node := _mob_visual(kind, Color(0.7, 0.55, 0.4))
+				node.global_position = pos
+				add_child(node)
+				mobs.append({"kind": kind, "node": node, "pos": pos, "home": pos, "target": pos, "wait": 0.0, "hp": 40.0, "phase": 0.0, "yaw": 0.0, "dead": 0.0})
+				_chat_receive("Admin", "Spawnou: " + _mob_name(kind))
+			else:
+				_chat_receive("Admin", "Uso: /spawn cervo|coelho|raposa|ovelha|galinha|lobo")
+		"/item":
+			var item := parts[1].to_lower() if parts.size() > 1 else "moeda"
+			var qty := int(parts[2]) if parts.size() > 2 else 1
+			var keys := {"moeda": "moedas", "moedas": "moedas", "pocao": "pocoes", "poção": "pocoes", "maca": "macas", "maçã": "macas", "cristal": "cristais"}
+			if keys.has(item):
+				inventory[keys[item]] = int(inventory[keys[item]]) + qty
+				_update_inventory_label()
+				_chat_receive("Admin", "🎒 +%d %s" % [qty, item])
+			else:
+				_chat_receive("Admin", "Uso: /item moeda|pocao|maca|cristal [qtd]")
+		"/xp":
+			var gain := int(parts[1]) if parts.size() > 1 else 50
+			xp_value += gain
+			while xp_value >= level_value * 100:
+				xp_value -= level_value * 100
+				level_value += 1
+				_show_banner("⭐ Nível %d!" % level_value)
+			_chat_receive("Admin", "⭐ +%d XP — nível %d (%d/%d)" % [gain, level_value, xp_value, level_value * 100])
+		"/curar":
+			hp_value = 100.0
+			mp_value = 100.0
+			_chat_receive("Admin", "💚 Curado por completo")
+		"/matar", "/kill":
+			var killed := 0
+			for m in mobs:
+				var node := m["node"] as Node3D
+				if float(m["dead"]) <= 0.0 and node.global_position.distance_to(player.global_position) < 18.0:
+					m["hp"] = 0.0
+					m["dead"] = 14.0
+					node.visible = false
+					killed += 1
+			_chat_receive("Admin", "💀 %d criaturas derrotadas ao redor" % killed)
+		"/chuva":
+			weather_target = 1.0
+			_chat_receive("Admin", "🌧️ Chuva chegando")
+		"/sol":
+			weather_target = 0.0
+			day_time = 10.0
+			_chat_receive("Admin", "☀️ Sol e céu limpo")
+		"/montar":
+			if mounted != "":
+				_toggle_mount()
+			elif horse_node != null and player.global_position.distance_to(horse_node.global_position) < 30.0:
+				horse_node.global_position = player.global_position + facing * 2.5
+				horse_node.global_position.y = ground_height_at(horse_node.global_position.x, horse_node.global_position.z)
+				_toggle_mount()
+			_chat_receive("Admin", "🐴 " + ("Montado!" if mounted == "horse" else "Desmontado"))
+		"/list":
+			_chat_receive("Admin", "👥 Jogadores online: 1 (você) — online em breve")
+		"/ban":
+			_chat_receive("Admin", "🔨 Ban registrado para quando o online abrir: " + (parts[1] if parts.size() > 1 else "?"))
+		"/clear":
+			inventory = {"moedas": 0, "pocoes": 0, "macas": 0, "cristais": 0}
+			_update_inventory_label()
+			_chat_receive("Admin", "🧹 Inventário limpo")
+		"/fill":
+			_chat_receive("Admin", "🧱 /fill preparado — construção de blocos chega com o modo criativo")
+		"/texte", "/texte_tele":
+			_show_banner(text.substr(cmd.length()).strip_edges() if parts.size() > 1 else "Eldoria ✨")
+			_chat_receive("Admin", "📢 Texto na tela")
+		"/mensagem":
+			var aviso := text.substr(10).strip_edges()
+			_show_banner("📢 " + aviso)
+			_chat_receive("Admin", "📢 Aviso enviado para todos")
+		"/adm":
+			if parts.size() > 1 and parts[1].to_lower() == "abuse":
+				hp_value = 100.0
+				mp_value = 100.0
+				speed_mult = 1.6
+				_show_banner("🧪 Efeito de poção para todos!")
+				_chat_receive("Admin", "🧪 Efeito aplicado (vida/mana cheias, velocidade x1.6)")
+		_:
+			_chat_receive("Admin", "Comandos: /voar /tp /tempo /clima /vida /mana /velocidade /invencivel /spawn /item /xp /curar /matar /chuva /sol /montar — /help lista tudo")
+
+var xp_value := 0
+var level_value := 1
+var muse_companion: Node3D
+var banner_label: Label
+var used_codes: Array[String] = []
+
+func _show_banner(text: String) -> void:
+	if banner_label == null and hud_layer != null:
+		banner_label = Label.new()
+		banner_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
+		banner_label.position = Vector2(-320, 90)
+		banner_label.custom_minimum_size = Vector2(640, 60)
+		banner_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		banner_label.add_theme_font_size_override("font_size", 30)
+		banner_label.add_theme_color_override("font_color", Color(1.0, 0.92, 0.6))
+		banner_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
+		banner_label.add_theme_constant_override("shadow_offset_x", 2)
+		banner_label.add_theme_constant_override("shadow_offset_y", 2)
+		(hud_layer.get_child(0) as Control).add_child(banner_label)
+	if banner_label != null:
+		banner_label.text = text
+		banner_label.modulate.a = 1.0
+		var tw := create_tween()
+		tw.tween_interval(3.2)
+		tw.tween_property(banner_label, "modulate:a", 0.0, 0.8)
+
+func _toggle_muse() -> void:
+	if muse_companion != null:
+		muse_companion.queue_free()
+		muse_companion = null
+		_chat_receive("Xodó", "Até já, Ryan! 💛")
+		return
+	muse_companion = Node3D.new()
+	var orb := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.22
+	sm.height = 0.44
+	sm.radial_segments = 24
+	sm.rings = 16
+	orb.mesh = sm
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(1.0, 0.82, 0.35)
+	mat.emission_enabled = true
+	mat.emission = Color(1.0, 0.72, 0.25)
+	mat.emission_energy_multiplier = 2.2
+	orb.material_override = mat
+	muse_companion.add_child(orb)
+	var ring := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.3
+	tm.outer_radius = 0.36
+	ring.mesh = tm
+	ring.rotation_degrees = Vector3(72, 0, 0)
+	var rmat := StandardMaterial3D.new()
+	rmat.albedo_color = Color(0.55, 0.85, 1.0)
+	rmat.emission_enabled = true
+	rmat.emission = Color(0.4, 0.7, 1.0)
+	rmat.emission_energy_multiplier = 1.6
+	ring.material_override = rmat
+	muse_companion.add_child(ring)
+	var label := Label3D.new()
+	label.text = "Xodó ✨"
+	label.font_size = 64
+	label.pixel_size = 0.004
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.position = Vector3(0, 0.42, 0)
+	label.modulate = Color(1.0, 0.9, 0.6)
+	label.outline_size = 10
+	muse_companion.add_child(label)
+	var light := OmniLight3D.new()
+	light.light_color = Color(1.0, 0.85, 0.5)
+	light.light_energy = 0.7
+	light.omni_range = 5.0
+	muse_companion.add_child(light)
+	add_child(muse_companion)
+	muse_companion.global_position = player.global_position + Vector3(1.2, 2.0, 0)
+	_chat_receive("Xodó", "Oi, Ryan! Tô aqui com você 💛 Pergunta com /muse [pergunta].")
+
+func _update_muse(delta: float) -> void:
+	if muse_companion == null or player == null:
+		return
+	var target := player.global_position + Vector3(-facing.z, 0, facing.x) * 1.1 + Vector3(0, 2.05 + sin(Time.get_ticks_msec() * 0.003) * 0.14, 0)
+	muse_companion.global_position = muse_companion.global_position.lerp(target, clampf(delta * 3.2, 0.0, 1.0))
+	muse_companion.rotation.y += delta * 1.4

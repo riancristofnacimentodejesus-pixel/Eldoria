@@ -81,3 +81,9 @@ na água, poeira e números de dano são efeitos por código/shader do
 próprio projeto sobre esses assets. A fauna usa modelos estáticos CC0
 com voo procedural (círculos, balanço e batida do corpo inteiro) — não
 é animação esquelética.
+
+## Expansão (build 169)
+- Animais animados (cavalo, cervo/veado, raposa, lobo, ovelha, galinha) e veleiro: Quaternius via Poly Pizza — CC0 1.0. URLs em EXPANSION_ASSET_URLS no código e no manifesto v5.
+- Coelho: madtrollstudio via Poly Pizza — CC-BY 3.0 (atribuição aqui registrada).
+- Cidade Lume do Porto, NPCs únicos, chunks, itens e locomoção: código procedural do projeto (sem asset externo). NPCs são gerados com nome/função/roupa/falas próprios; modelos KayKit Adventurers (CC0) avaliados e não adotados nesta fase pelo tamanho/estilo chibi.
+- Animações do herói/Vivi: biblioteca KayKit Adventurers (CC0, KayKit-Game-Assets) retargetada offline para os rigs VRoid (Idle/Walk/Run/Jump/Attack/Magic/Bow/Swim), substituindo a animação procedural.
