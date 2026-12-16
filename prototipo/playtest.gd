@@ -671,3 +671,5 @@ func _ready() -> void:
 	get_tree().quit(1 if fails > 0 else 0)
 
 # build 181: CI falhou na instalacao de ferramentas; republicando a mesma correcao.
+
+# Build 184: CI falhou ao iniciar o container (infraestrutura); republicando igual.
