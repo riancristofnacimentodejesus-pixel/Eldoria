@@ -46,14 +46,22 @@ func _ready() -> void:
 		var vpos2: float = lp.stream_position
 		await shot("00c-carregamento-floresta.png")
 		check("video carregamento avancando na carga real", lp.is_playing() and vpos2 > vpos1 + 0.5, "pos %.1f -> %.1f" % [vpos1, vpos2])
-		check("video carregamento sem tiktok", lp.get_stream_length() < 15.6, "dur=%.1f" % lp.get_stream_length())
+		check("video carregamento v3 sem tiktok", lp.get_stream_length() < 12.6, "dur=%.1f" % lp.get_stream_length())
 	Engine.time_scale = 3.0  # render por software é lento; acelera o relógio do teste
 	# Espera carregar (cache local: essencial + fundo).
 	var t := 0.0
+	var bar_samples: Array[float] = []
 	while not (g.assets_ready and g.background_done) and t < 120.0:
 		await wait_sec(0.5)
 		t += 0.5
+		if g.loading_bar != null and is_instance_valid(g.loading_bar):
+			bar_samples.append(g.loading_bar.value)
 	check("abertura completa", g.assets_ready and g.background_done, "t=%.1fs" % t)
+	var bar_steps := 0
+	for bi in range(1, bar_samples.size()):
+		if bar_samples[bi] > bar_samples[bi - 1] + 0.05:
+			bar_steps += 1
+	check("barra carregamento anda por etapas", bar_steps >= 3, "amostras=%d avancos=%d valores=%s" % [bar_samples.size(), bar_steps, str(bar_samples.slice(0, 12))])
 	var gaps: Array = g._loading_frame_gaps
 	var worst_gap := 0.0
 	for gap in gaps:
@@ -69,6 +77,35 @@ func _ready() -> void:
 	g.cam_dist = 7.0
 	await wait_sec(1.2)
 	await shot("01b-vale-flores-caixa.png")
+	# Build 190: spawn arrumado, estrada continua na saida da ponte e
+	# item reconhecivel sem oval rosa.
+	g.player.global_position = Vector3(g.SPAWN.x - 1.0, g.height_at(g.SPAWN.x - 1.0, g.SPAWN.z - 1.0) + 0.6, g.SPAWN.z - 1.0)
+	g.cam_yaw = -0.75
+	g.cam_pitch = 0.30
+	g.cam_dist = 8.0
+	await wait_sec(1.0)
+	await shot("01c-spawn-placa-lanterna.png")
+	check("spawn com placa e banco medieval", g.get_node_or_null("SpawnCamp") != null)
+	var bcx190: float = g.river_x(g.BRIDGE_Z)
+	g.player.global_position = Vector3(bcx190 + 24.0, g.height_at(bcx190 + 24.0, g.BRIDGE_Z + 3.0) + 0.7, g.BRIDGE_Z + 3.0)
+	g.cam_yaw = 1.85
+	g.cam_pitch = 0.62
+	g.cam_dist = 13.0
+	await wait_sec(1.2)
+	await shot("01d-estrada-ponte-continua.png")
+	var potion: Node3D = g._item_visual("pocoes", Color(0.9, 0.25, 0.4))
+	potion.global_position = g.player.global_position + Vector3(1.4, 0.65, -1.4)
+	g.add_child(potion)
+	g.cam_pitch = 0.30
+	g.cam_dist = 5.0
+	await wait_sec(0.8)
+	await shot("01e-item-pocao-sem-oval.png")
+	check("item pocao reconhecivel", potion.get_child_count() >= 4, "partes=%d" % potion.get_child_count())
+	potion.queue_free()
+	g.player.global_position = Vector3(g.SPAWN.x + 1.0, g.height_at(g.SPAWN.x + 1.0, g.SPAWN.z + 3.5) + 0.6, g.SPAWN.z + 3.5)
+	g.cam_yaw = -0.3
+	g.cam_pitch = 0.27
+	g.cam_dist = 7.0
 	# Andar (joystick pra frente) + conferir deslocamento e animação.
 	var p0: Vector3 = g.player.global_position
 	g.joy_vec = Vector2(0, -1)

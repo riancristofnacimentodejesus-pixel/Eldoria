@@ -146,6 +146,6 @@ original do projeto, mesma licença livre dos outros temas).
   extraviados longe do objeto). Óculos misteriosos e pedras soltas
   também fora (fora do tema / já há pedras no mapa).
 
-## Vídeo da tela de carregamento (build 178)
+## Vídeos de abertura e carregamento (build 190)
 
-Vídeo anime enviado pelo Ryan (edit de terceiros, origem TikTok @yuu_izumi017), cortado antes da tela final e reenquadrado sem marca/@, em `content/files/carregamento_anime_part*.b64`. Uso privado em desenvolvimento; **trocar por vídeo próprio antes de qualquer publicação pública**. O mesmo vale para o vídeo de abertura e a música do comando da Barbara.
+Vídeo anime enviado pelo Ryan (edit de terceiros, origem TikTok @yuu_izumi017), cortado antes da tela final e reenquadrado sem marca/@, em `content/files/carregamento_v3_part*.b64`; abertura reenquadrada fechada em `content/files/abertura_v5_part*.b64`, ambos sem marca/@/logo/tela final do TikTok. Uso privado em desenvolvimento; **trocar por vídeo próprio antes de qualquer publicação pública**. O mesmo vale para o vídeo de abertura e a música do comando da Barbara.

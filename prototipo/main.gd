@@ -273,6 +273,7 @@ var loading_detail_label: Label
 var loading_error_label: Label
 var loading_retry_button: Button
 var loading_player: VideoStreamPlayer
+var loading_bg: TextureRect
 var _loading_slice_start := 0
 var _loading_frame_gaps: Array[float] = []
 var _loading_video_start_pos := -1.0
@@ -480,18 +481,25 @@ func _start_world() -> void:
 	# o mundo; cada etapa cede frames para ele não travar/pular.
 	await _loading_yield(true)
 	await _loading_yield(true)
+	_set_loading_progress(4.0, "Acendendo o céu do Vale do Véu…")
 	_build_environment()
 	await _loading_yield(true)
+	_set_loading_progress(8.0, "Levantando o chão e as montanhas…")
 	_build_terrain()
 	await _loading_yield(true)
+	_set_loading_progress(10.0, "Enchendo o rio, o lago e o oceano…")
 	_build_water()
 	await _loading_yield(true)
+	_set_loading_progress(12.0, "Erguendo a ponte e as ruínas…")
 	_build_bridge_and_ruins_base()
 	await _loading_yield(true)
+	_set_loading_progress(14.0, "Chamando o herói…")
 	_build_player()
 	await _loading_yield(true)
+	_set_loading_progress(16.0, "Preparando os botões…")
 	_build_hud()
 	await _loading_yield(true)
+	_set_loading_progress(18.0, "Preparando o vento e a chuva…")
 	_build_weather_fx()
 	_apply_quality()
 	await _loading_yield(true)
@@ -513,12 +521,12 @@ var opening_player: VideoStreamPlayer
 func _build_opening_video() -> bool:
 	if shot_mode != "" and shot_mode != "abertura":
 		return false
-	var ogv_path := "user://abertura_v4.ogv"
+	var ogv_path := "user://abertura_v5.ogv"
 	if not FileAccess.file_exists(ogv_path):
-		# Abertura em 3 partes (limite de envio); o jogo junta na 1ª vez.
+		# Abertura v5 em 4 partes, reenquadrada fechada sem marca/@ do TikTok.
 		var b64_text := ""
-		for part_i in 3:
-			var part_path := "res://content/files/abertura_v4_part" + str(part_i) + ".b64"
+		for part_i in 4:
+			var part_path := "res://content/files/abertura_v5_part" + str(part_i) + ".b64"
 			if not FileAccess.file_exists(part_path):
 				print("ELDORIA_ABERTURA sem parte ", part_i, ", pulando")
 				return false
@@ -717,14 +725,50 @@ void fragment() {
 	float sand_w = mask.g * (1.0 - rock_w);
 	vec3 sand = mix(vec3(0.76, 0.68, 0.48), texture(forest_diff, uv1 * 1.4).rgb * vec3(1.15, 1.0, 0.72), 0.35);
 	col = mix(col, sand, sand_w);
-	vec3 path = texture(forest_diff, wp.xz * 0.3).rgb * vec3(1.25, 1.05, 0.78);
-	path = mix(path, vec3(0.58, 0.45, 0.3), 0.34);
-	col = mix(col, path, mask.r * 0.92);
+	// Estrada calculada por pixel (build 190): antes a mascara vinha dos
+	// vertices do terreno e a borda saia rasgada/serrilhada, com pedacos
+	// faltando na saida da ponte. Agora o caminho e continuo, com ombro
+	// de terra e borda natural levemente irregular.
+	float river_cx = 23.0 * sin(wp.z * 0.03) + 7.0 * sin(wp.z * 0.012 + 1.7);
+	float edge_noise = (vnoise(wp.xz * 0.55) - 0.5) * 0.55;
+	float path_d = 999.0;
+	if (wp.z > -32.0 && wp.z < 106.0) {
+		path_d = min(path_d, abs(wp.x - (river_cx + 11.0)));
+	}
+	float bridge_cx = 23.0 * sin(38.0 * 0.03) + 7.0 * sin(38.0 * 0.012 + 1.7);
+	if (wp.x < bridge_cx + 13.0 && wp.x > -64.0) {
+		path_d = min(path_d, abs(wp.z - 30.0));
+	}
+	if (wp.z > 2.0 && wp.z < 32.0) {
+		path_d = min(path_d, abs(wp.x + 44.0));
+	}
+	if (wp.x > 98.0 && wp.x < 264.0) {
+		path_d = min(path_d, abs(wp.z - (58.0 - (wp.x - 100.0) * 0.16)) * 0.99);
+	}
+	float city_d = length(wp.xz - vec2(336.0, 28.0));
+	if (city_d < 114.0) {
+		float gx = abs(mod(wp.x - 336.0 + 204.0, 34.0) - 17.0);
+		float gz = abs(mod(wp.z - 28.0 + 204.0, 34.0) - 17.0);
+		path_d = min(path_d, min(gx, gz));
+	}
+	// Avental de pedra nas duas saidas da ponte: liga rampa e estrada
+	// sem buraco nem degrau visual.
+	vec2 apron_e = (wp.xz - vec2(bridge_cx + 19.0, 38.0)) / vec2(9.0, 5.2);
+	vec2 apron_w = (wp.xz - vec2(bridge_cx - 19.0, 38.0)) / vec2(9.0, 5.2);
+	float apron = 1.0 - smoothstep(0.72, 1.0, min(length(apron_e), length(apron_w)));
+	float shoulder_w = (1.0 - smoothstep(2.7, 4.3, path_d + edge_noise)) * 0.72;
+	float path_w = max(1.0 - smoothstep(1.85, 3.05, path_d + edge_noise), apron);
+	vec3 shoulder = texture(forest_diff, wp.xz * 0.34).rgb * vec3(1.18, 0.98, 0.72);
+	shoulder = mix(shoulder, vec3(0.55, 0.43, 0.29), 0.38);
+	col = mix(col, shoulder, shoulder_w * (1.0 - rock_w));
+	vec3 path = texture(cobble_diff, wp.xz * 0.42).rgb * vec3(1.16, 1.10, 1.0);
+	path = mix(path, texture(forest_diff, wp.xz * 0.3).rgb * vec3(1.08, 0.94, 0.74), 0.18);
+	col = mix(col, path, path_w * 0.96);
 	ALBEDO = col;
 	if (!low_quality) {
 		vec3 nmap = mix(texture(grass_nor, uv1).rgb, texture(forest_nor, uv1 * 0.8).rgb, forest_w);
 		nmap = mix(nmap, texture(rock_nor, wp.xz * 0.055).rgb, rock_w);
-		nmap = mix(nmap, texture(cobble_nor, wp.xz * 0.48).rgb, mask.r);
+		nmap = mix(nmap, texture(cobble_nor, wp.xz * 0.48).rgb, path_w);
 		NORMAL_MAP = nmap;
 		NORMAL_MAP_DEPTH = 0.85;
 	}
@@ -1051,6 +1095,103 @@ func _build_bridge_and_ruins_base() -> void:
 			rail_cs.position = Vector3(x, y + 0.55, side)
 			rail_cs.rotation.z = atan(slope)
 			body.add_child(rail_cs)
+	# Fitas de pedra densas sobre o terreno (build 190): a estrada nao
+	# depende mais da cor dos vertices, entao nao rasga na saida da ponte
+	# nem ao longo do caminho. Ombro de terra largo + pedra por cima.
+	var shoulder_mat := StandardMaterial3D.new()
+	shoulder_mat.albedo_color = Color(0.48, 0.38, 0.25)
+	shoulder_mat.roughness = 0.98
+	var road_routes: Array = []
+	var east_route: Array[Vector2] = []
+	for rz in range(-30, 105, 3):
+		east_route.append(Vector2(river_x(float(rz)) + 11.0, float(rz)))
+	road_routes.append(east_route)
+	var branch_route: Array[Vector2] = []
+	for rx in range(-62, int(cx + 14.0), 3):
+		branch_route.append(Vector2(float(rx), BRIDGE_Z - 8.0))
+	road_routes.append(branch_route)
+	var ruins_route: Array[Vector2] = []
+	for rz2 in range(4, 31, 3):
+		ruins_route.append(Vector2(RUINS.x + 14.0, float(rz2)))
+	road_routes.append(ruins_route)
+	var city_route: Array[Vector2] = []
+	for rx2 in range(100, 263, 4):
+		city_route.append(Vector2(float(rx2), 58.0 - (float(rx2) - 100.0) * 0.16))
+	road_routes.append(city_route)
+	for route in road_routes:
+		for layer in [[7.2, 0.035, shoulder_mat], [5.5, 0.075, cobble_material]]:
+			var rverts := PackedVector3Array()
+			var rnormals := PackedVector3Array()
+			var ruvs := PackedVector2Array()
+			var rindices := PackedInt32Array()
+			var pts: Array = route
+			for i in pts.size():
+				var pt: Vector2 = pts[i]
+				var nxt: Vector2 = pts[mini(i + 1, pts.size() - 1)]
+				var prv: Vector2 = pts[maxi(i - 1, 0)]
+				var dir := (nxt - prv).normalized()
+				var side := Vector2(-dir.y, dir.x) * float(layer[0]) * 0.5
+				for sgn in [-1.0, 1.0]:
+					var q: Vector2 = pt + side * sgn
+					var qy := ground_height_at(q.x, q.y) + float(layer[1])
+					# Perto da ponte, a fita acompanha a rampa sem afundar.
+					if absf(q.y - BRIDGE_Z) < 4.2 and q.x > cx + 8.0 and q.x < cx + 24.0:
+						qy = maxf(qy, lerpf(2.72, height_at(cx + 21.0, BRIDGE_Z) + 0.10, clampf((q.x - cx - 8.0) / 16.0, 0.0, 1.0)))
+					rverts.append(Vector3(q.x, qy, q.y))
+					rnormals.append(Vector3.UP)
+					ruvs.append(Vector2(0.0 if sgn < 0.0 else 1.0, float(i) * 0.55))
+			for i in pts.size() - 1:
+				var a := i * 2
+				rindices.append_array([a, a + 2, a + 1, a + 1, a + 2, a + 3])
+			var rarr: Array = []
+			rarr.resize(Mesh.ARRAY_MAX)
+			rarr[Mesh.ARRAY_VERTEX] = rverts
+			rarr[Mesh.ARRAY_NORMAL] = rnormals
+			rarr[Mesh.ARRAY_TEX_UV] = ruvs
+			rarr[Mesh.ARRAY_INDEX] = rindices
+			var rmesh := ArrayMesh.new()
+			rmesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, rarr)
+			var rmi := MeshInstance3D.new()
+			rmi.name = "EstradaPedra"
+			rmi.mesh = rmesh
+			rmi.material_override = layer[2]
+			rmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(rmi)
+	# Aventais fisicos nas saidas da ponte (build 190): trapezio de pedra
+	# da rampa ate a terra, cobrindo o recorte que aparecia na foto do Ryan.
+	for sgn in [-1.0, 1.0]:
+		var av := PackedVector3Array()
+		var an := PackedVector3Array()
+		var auv := PackedVector2Array()
+		var ai := PackedInt32Array()
+		for step in 7:
+			var f := float(step) / 6.0
+			var ax: float = cx + sgn * lerpf(15.0, 24.5, f)
+			var half_w := lerpf(2.75, 3.35, f)
+			var ay := lerpf(2.78, ground_height_at(cx + sgn * 24.5, BRIDGE_Z) + 0.04, f)
+			for side in [-1.0, 1.0]:
+				var az: float = BRIDGE_Z + side * half_w
+				var gy := ground_height_at(ax, az) + 0.10
+				av.append(Vector3(ax, maxf(ay, gy), az))
+				an.append(Vector3.UP)
+				auv.append(Vector2(0.0 if side < 0.0 else 1.6, f * 3.2))
+		for step in 6:
+			var a0 := step * 2
+			ai.append_array([a0, a0 + 2, a0 + 1, a0 + 1, a0 + 2, a0 + 3])
+		var aarr: Array = []
+		aarr.resize(Mesh.ARRAY_MAX)
+		aarr[Mesh.ARRAY_VERTEX] = av
+		aarr[Mesh.ARRAY_NORMAL] = an
+		aarr[Mesh.ARRAY_TEX_UV] = auv
+		aarr[Mesh.ARRAY_INDEX] = ai
+		var amesh := ArrayMesh.new()
+		amesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, aarr)
+		var ami := MeshInstance3D.new()
+		ami.name = "SaidaPontePedra"
+		ami.mesh = amesh
+		ami.material_override = cobble_material
+		ami.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(ami)
 	# Plataforma circular das ruínas.
 	var ruins := Node3D.new()
 	ruins.position = Vector3(RUINS.x, 3.1, RUINS.z)
@@ -2030,6 +2171,8 @@ func _process(_delta: float) -> void:
 				_loading_frame_gaps.append(float(tick_now - _loading_last_tick) / 1000.0)
 			_loading_last_tick = tick_now
 			var vpos: float = loading_player.stream_position
+			if loading_bg != null and _loading_frame_gaps.size() > 90:
+				loading_bg.visible = false
 			if _loading_video_start_pos < 0.0:
 				_loading_video_start_pos = vpos
 			if _loading_video_last_pos >= 0.0 and vpos <= _loading_video_last_pos + 0.001 and not _loading_frame_gaps.is_empty() and _loading_frame_gaps[-1] > 0.12:
@@ -2176,26 +2319,30 @@ func _build_loading_screen() -> void:
 	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	bg.pivot_offset = Vector2(640, 360)
-	var has_loading_video := FileAccess.file_exists("user://carregamento_anime_v2.ogv") or FileAccess.file_exists("res://content/files/carregamento_v2_part0.b64")
+	var has_loading_video := FileAccess.file_exists("user://carregamento_anime_v3.ogv") or FileAccess.file_exists("res://content/files/carregamento_v3_part0.b64")
 	var b64_path := "res://content/files/loading_anime.jpg.gz.b64"
-	# Com vídeo presente, não decodifica a foto 1920px atrás dele:
-	# era CPU/memória disputando com a decodificação do Theora.
-	if not has_loading_video and FileAccess.file_exists(b64_path):
+	# Foto atras do video (build 190): enquanto o Theora nao entrega o
+	# primeiro frame, a tela mostra a cena anime em vez de preto.
+	if FileAccess.file_exists(b64_path):
 		var raw := Marshalls.base64_to_raw(FileAccess.get_file_as_string(b64_path))
 		raw = raw.decompress_dynamic(8 * 1024 * 1024, FileAccess.COMPRESSION_GZIP)
 		var img := Image.new()
 		if img.load_jpg_from_buffer(raw) == OK:
 			bg.texture = ImageTexture.create_from_image(img)
+	bg.offset_left = 0.0; bg.offset_top = 0.0; bg.offset_right = 0.0; bg.offset_bottom = 0.0
+	bg.custom_minimum_size = Vector2(1280, 720)
+	bg.size = Vector2(1280, 720)
 	root.add_child(bg)
+	loading_bg = bg
 	# Vídeo anime que o Ryan mandou como fundo animado do carregamento
-	# (cortado antes da tela do TikTok e reenquadrado sem marca/@;
+	# (v3: só cenas limpas, sem marca/@/logo/tela final do TikTok;
 	# vídeo de terceiros, uso privado — trocar antes de publicar).
 	# Se falhar, fica a imagem provisória atrás.
-	var load_ogv := "user://carregamento_anime_v2.ogv"
+	var load_ogv := "user://carregamento_anime_v3.ogv"
 	if not FileAccess.file_exists(load_ogv):
 		var b64_text := ""
-		for part_i in 3:
-			var part_path := "res://content/files/carregamento_v2_part" + str(part_i) + ".b64"
+		for part_i in 4:
+			var part_path := "res://content/files/carregamento_v3_part" + str(part_i) + ".b64"
 			if FileAccess.file_exists(part_path):
 				b64_text += FileAccess.get_file_as_string(part_path)
 		if b64_text.length() > 1000:
@@ -2225,6 +2372,8 @@ func _build_loading_screen() -> void:
 		load_player.offset_right = 0.0; load_player.offset_bottom = 0.0
 		load_player.play()
 		loading_layer.set_meta("video", load_player)
+		if loading_bg != null:
+			root.move_child(loading_bg, root.get_child_count() - 1)
 	if not has_loading_video:
 		var zoom := create_tween().set_loops()
 		zoom.tween_property(bg, "scale", Vector2(1.10, 1.10), 9.0).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
@@ -2334,6 +2483,19 @@ func _set_loading_stage(text: String) -> void:
 		loading_stage_label.text = text
 	print("ELDORIA_LOADING ", text)
 
+## Progresso real por etapa (build 190): a barra anda durante toda a
+## montagem, sem pular para perto do fim e ficar presa. Só avança.
+func _set_loading_progress(value: float, stage := "") -> void:
+	if loading_bar == null or not loading_active:
+		return
+	var next := clampf(value, 0.0, 99.0)
+	if next > loading_bar.value:
+		loading_bar.value = next
+	if loading_detail_label != null:
+		loading_detail_label.text = "%d%%" % int(round(loading_bar.value))
+	if stage != "":
+		_set_loading_stage(stage)
+
 func _priority_stage_text(priority: int) -> String:
 	match priority:
 		0: return "Chamando o personagem…"
@@ -2357,11 +2519,11 @@ func _update_loading_progress() -> void:
 	if current_priority == 99 and not _dl_queue.is_empty():
 		current_priority = int((_dl_queue[0] as Dictionary).get("priority", 4))
 	var done := mini(_dl_done_bytes + in_flight, _dl_total_bytes)
-	# Download ocupa 0–90% da barra; os 10% finais são a montagem do mundo.
+	# Download ocupa 30–58%; antes é conferência e depois montagem do mundo.
 	var frac := float(done) / float(_dl_total_bytes)
-	loading_bar.value = frac * 90.0
+	loading_bar.value = maxf(loading_bar.value, 30.0 + frac * 28.0)
 	loading_detail_label.text = "%d%%  •  %.1f MB de %.1f MB  •  %d de %d arquivos" % [
-		int(round(frac * 100.0)), done / 1048576.0, _dl_total_bytes / 1048576.0,
+		int(round(loading_bar.value)), done / 1048576.0, _dl_total_bytes / 1048576.0,
 		_dl_done_files, _dl_total_files]
 	if current_priority != 99:
 		loading_stage_label.text = _priority_stage_text(current_priority)
@@ -2501,7 +2663,11 @@ func _plan_downloads(manifest: Dictionary) -> Dictionary:  # assíncrono: cede f
 	var essential: Array = []
 	var background: Array = []
 	var satisfied := 0
+	var plan_total := maxi((manifest.get("files", []) as Array).size(), 1)
+	var plan_done := 0
 	for raw in manifest.get("files", []):
+		plan_done += 1
+		_set_loading_progress(20.0 + 10.0 * float(plan_done) / float(plan_total), "Conferindo os arquivos do vale…")
 		if not (raw is Dictionary):
 			continue
 		var entry: Dictionary = raw
@@ -3459,8 +3625,8 @@ func _build_props() -> void:
 	phys.rough = true
 	phys.bounce = 0.05
 	var spots := [
-		{"kind": "barrel", "pos": Vector3(SPAWN.x + 3.2, 0, SPAWN.z - 2.5)},
-		{"kind": "crate", "pos": Vector3(SPAWN.x + 4.6, 0, SPAWN.z - 1.2)},
+		{"kind": "barrel", "pos": Vector3(SPAWN.x + 5.4, 0, SPAWN.z - 4.2)},
+		{"kind": "crate", "pos": Vector3(SPAWN.x + 6.7, 0, SPAWN.z - 3.1)},
 		{"kind": "barrel", "pos": Vector3(-36.0, 0, 84.0)},
 		{"kind": "crate", "pos": Vector3(-34.5, 0, 85.5)},
 		{"kind": "barrel", "pos": Vector3(86.0, 0, 76.0)},
@@ -3503,6 +3669,26 @@ func _build_props() -> void:
 		add_child(body)
 		prop_bodies.append(body)
 		await _loading_yield()
+	# Spawn digno (build 190): placa de madeira, lanterna e banco medieval
+	# fora do caminho, em vez de so pedras/barril/caixa soltos.
+	var camp := Node3D.new()
+	camp.name = "SpawnCamp"
+	camp.position = Vector3(SPAWN.x - 5.6, height_at(SPAWN.x - 5.6, SPAWN.z - 5.8), SPAWN.z - 5.8)
+	add_child(camp)
+	var post_mat := StandardMaterial3D.new()
+	post_mat.albedo_color = Color(0.42, 0.29, 0.17)
+	post_mat.roughness = 0.92
+	_cylinder(camp, Vector3(0, 1.15, 0), 0.09, 2.3, post_mat, 10)
+	var board := _box(camp, Vector3(0.55, 1.95, 0), Vector3(1.9, 0.42, 0.09), post_mat)
+	board.rotation.z = -0.06
+	var board2 := _box(camp, Vector3(-0.45, 1.48, 0), Vector3(1.55, 0.36, 0.09), post_mat)
+	board2.rotation.z = 0.08
+	_sign(camp, Vector3(0.55, 1.98, 0.08), "Vale do Véu")
+	_sign(camp, Vector3(-0.45, 1.51, 0.08), "Lume do Porto →")
+	_add_static_cylinder(camp, Vector3(0, 1.1, 0), 0.16, 2.2)
+	_medieval_prop(camp, "lanterna", Vector3(1.35, 0.02, 0.65), 0.4, 1.15, Vector3.ZERO, 85.0, false)
+	_medieval_prop(camp, "banco_tronco", Vector3(-1.7, 0.02, 1.15), 0.45, 1.0, Vector3.ZERO, 95.0)
+	_medieval_prop(camp, "vaso1", Vector3(1.15, 0.02, -0.75), 0.0, 1.0, Vector3.ZERO, 85.0)
 	print("ELDORIA_PROPS ", prop_bodies.size())
 
 
@@ -3560,8 +3746,7 @@ func _load_assets_async() -> void:
 	# Tenta até o essencial estar pronto; falha mostra erro + "Tentar de
 	# novo" na tela de carregamento — nunca abre mapa vazio jogável.
 	while true:
-		_set_loading_stage("Verificando atualizações…")
-		loading_bar.value = 0
+		_set_loading_progress(19.0, "Verificando atualizações…")
 		loading_detail_label.text = ""
 		var local_manifest := _read_local_manifest()
 		manifest = await _fetch_remote_manifest()
@@ -3588,11 +3773,11 @@ func _load_assets_async() -> void:
 			_show_loading_error("Faltaram arquivos essenciais (%s). Confira sua internet e tente de novo — seu progresso já baixado fica guardado." % ", ".join(names))
 			await loading_retry_requested
 			continue
-		# Montagem do mundo (90–100% da barra).
-		loading_bar.value = 92.0
-		_set_loading_stage("Vestindo o vale com floresta e pedra…")
+		# Montagem do mundo em etapas reais (58–99% da barra).
+		_set_loading_progress(58.0, "Pintando o chão, as pedras e os caminhos…")
 		await get_tree().process_frame
 		await _apply_textures()
+		_set_loading_progress(62.0, "Chamando o personagem…")
 		if not _build_hero_asset():
 			# Personagem não montou: apaga a cópia baixada e tenta de novo.
 			var hero_name := "hero_vivi.glb" if hero_is_female else "hero_male.glb"
@@ -3601,17 +3786,22 @@ func _load_assets_async() -> void:
 			_show_loading_error("O personagem não carregou direito. Toque em Tentar de novo para baixar outra vez.")
 			await loading_retry_requested
 			continue
-		loading_bar.value = 96.0
+		_set_loading_progress(65.0, "Plantando a floresta do Vale do Véu…")
 		await get_tree().process_frame
 		await _build_vegetation_essential()
+		_set_loading_progress(72.0, "Levantando as ruínas antigas…")
 		await _loading_yield(true)
 		await _build_ruins_assets()
+		_set_loading_progress(76.0, "Arrumando a vila do vale…")
 		await _loading_yield(true)
 		await _build_settlement()
+		_set_loading_progress(79.0, "Espalhando flores, grama e pedras…")
 		await _loading_yield(true)
 		await _build_vegetation_background()  # o que já estiver presente entra já
+		_set_loading_progress(82.0, "Colocando barris, baús e detalhes…")
 		await _loading_yield(true)
 		await _build_props()
+		_set_loading_progress(84.0, "Abrindo a estrada para Lume do Porto…")
 		await _loading_yield(true)
 		await _build_expansion()
 		await _loading_yield(true)
@@ -5709,6 +5899,55 @@ func _build_dock(start: Vector3, dir: Vector3, length: float) -> void:
 			_cylinder(dock, Vector3(side, 0.55, float(pi) + 0.6), 0.11, 1.1, woods[0], 10)
 	_add_static_box(dock, Vector3(0, -0.05, length * 0.5), Vector3(3.6, 0.3, length))
 
+## Item coletavel reconhecivel (build 190): nada de esfera/oval rosa
+## solta na grama. Frasco, maca, toras, lingote e erva com forma propria.
+func _item_visual(kind: String, col: Color) -> Node3D:
+	var root := Node3D.new()
+	root.name = "item_" + kind
+	if kind == "moedas":
+		for i in 3:
+			var coin := _cylinder(root, Vector3((i - 1) * 0.16, (i % 2) * 0.08, 0), 0.24, 0.07, _mat(col, 0.28, 0.75), 20)
+			coin.rotation.x = PI * 0.5
+			coin.rotation.z = i * 0.35
+	elif kind == "pocoes":
+		var glass := _mat(Color(0.95, 0.45, 0.58, 0.82), 0.18, 0.55)
+		glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		var body := MeshInstance3D.new()
+		var sm := SphereMesh.new(); sm.radius = 0.27; sm.height = 0.54; sm.radial_segments = 18; sm.rings = 12; sm.material = glass
+		body.mesh = sm; body.scale = Vector3(1.0, 1.12, 1.0); body.position.y = -0.05; root.add_child(body)
+		_cylinder(root, Vector3(0, 0.34, 0), 0.10, 0.34, glass, 14)
+		_cylinder(root, Vector3(0, 0.56, 0), 0.13, 0.14, _mat(Color(0.55, 0.38, 0.22), 0.9), 12)
+		var shine := MeshInstance3D.new()
+		var shm := SphereMesh.new(); shm.radius = 0.07; shm.height = 0.14; shm.radial_segments = 10; shm.rings = 6
+		shm.material = _mat(Color(1, 1, 1), 0.2, 0.8); shine.mesh = shm; shine.position = Vector3(-0.11, 0.08, 0.22); root.add_child(shine)
+	elif kind == "macas":
+		var apple := MeshInstance3D.new()
+		var am := SphereMesh.new(); am.radius = 0.27; am.height = 0.54; am.radial_segments = 18; am.rings = 12; am.material = _mat(col, 0.42, 0.22)
+		apple.mesh = am; apple.scale = Vector3(1.0, 0.92, 1.0); root.add_child(apple)
+		var stem := _cylinder(root, Vector3(0.03, 0.34, 0), 0.035, 0.28, _mat(Color(0.35, 0.22, 0.12), 0.9), 8)
+		stem.rotation.z = -0.25
+		var leaf := _box(root, Vector3(0.20, 0.42, 0), Vector3(0.34, 0.05, 0.18), _mat(Color(0.25, 0.68, 0.30), 0.8))
+		leaf.rotation.z = 0.45
+	elif kind == "cristais":
+		for i in 3:
+			var pm := PrismMesh.new(); pm.size = Vector3(0.30 - i * 0.05, 0.85 - i * 0.16, 0.30 - i * 0.05); pm.material = _mat(col, 0.2, 1.35)
+			var shard := MeshInstance3D.new(); shard.mesh = pm
+			shard.position = Vector3((i - 1) * 0.20, -0.05 + (i % 2) * 0.08, 0)
+			shard.rotation.z = (i - 1) * 0.28; root.add_child(shard)
+	elif kind == "madeira":
+		for i in 3:
+			var log := _cylinder(root, Vector3(0, -0.16 + (0.24 if i == 2 else 0.0), (i - 1) * 0.24 if i < 2 else 0.0), 0.13, 0.85, _mat(col, 0.92), 12)
+			log.rotation.z = PI * 0.5
+	elif kind == "ferro":
+		_box(root, Vector3(0, -0.10, 0), Vector3(0.72, 0.24, 0.34), _mat(col, 0.35, 0.25))
+		_box(root, Vector3(0, 0.10, 0), Vector3(0.56, 0.20, 0.28), _mat(col.lightened(0.18), 0.32, 0.3))
+	else:  # erva
+		for i in 7:
+			var a := TAU * float(i) / 7.0
+			var blade := _box(root, Vector3(cos(a) * 0.13, 0.12, sin(a) * 0.13), Vector3(0.07, 0.62, 0.03), _mat(col, 0.85, 0.18))
+			blade.rotation = Vector3(sin(a) * 0.42, -a, cos(a) * 0.42)
+	return root
+
 func _build_locomotion_and_items() -> void:
 	horse_node = _mob_visual("horse", Color(0.48, 0.3, 0.18))
 	horse_pos.y = ground_height_at(horse_pos.x, horse_pos.z)
@@ -5762,29 +6001,7 @@ func _build_locomotion_and_items() -> void:
 			pos.y = ground_height_at(pos.x, pos.z)
 			if pos.y < 0.7:
 				continue
-		var node := MeshInstance3D.new()
-		if kind == "moedas":
-			var cm := CylinderMesh.new()
-			cm.top_radius = 0.3
-			cm.bottom_radius = 0.3
-			cm.height = 0.08
-			cm.radial_segments = 18
-			cm.material = _mat(cols[kind], 0.3, 0.7)
-			node.mesh = cm
-			node.rotation.x = PI * 0.5
-		elif kind == "cristais":
-			var pm := PrismMesh.new()
-			pm.size = Vector3(0.4, 0.9, 0.4)
-			pm.material = _mat(cols[kind], 0.2, 1.4)
-			node.mesh = pm
-		else:
-			var sm := SphereMesh.new()
-			sm.radius = 0.26
-			sm.height = 0.52
-			sm.radial_segments = 14
-			sm.rings = 10
-			sm.material = _mat(cols[kind], 0.4, 0.35)
-			node.mesh = sm
+		var node := _item_visual(kind, cols[kind])
 		node.global_position = pos + Vector3(0, 0.75, 0)
 		add_child(node)
 		items.append({"kind": kind, "node": node, "pos": node.global_position, "phase": rng.randf_range(0, TAU)})
@@ -5914,7 +6131,7 @@ func _update_expansion(delta: float) -> void:
 	# Itens girando/flutuando e coleta por proximidade.
 	for i in range(items.size() - 1, -1, -1):
 		var it: Dictionary = items[i]
-		var node := it["node"] as MeshInstance3D
+		var node := it["node"] as Node3D
 		if not is_instance_valid(node):
 			items.remove_at(i)
 			continue
@@ -6006,19 +6223,25 @@ func _build_expansion() -> void:
 			add_child(cone)
 		_sign(self, pos + Vector3(0, 430, 0), s[2], Color(1, 1, 1, 0.85))
 	await _loading_yield(true)
+	_set_loading_progress(87.0, "Levantando Lume do Porto…")
 	await _build_city()
+	_set_loading_progress(90.0, "Chamando os moradores da cidade…")
 	await _loading_yield(true)
 	await _build_npcs()
+	_set_loading_progress(93.0, "Acordando os animais e criaturas…")
 	await _loading_yield(true)
 	await _build_mobs()
+	_set_loading_progress(95.0, "Preparando cavalo, barco e itens…")
 	await _loading_yield(true)
 	_build_locomotion_and_items()
+	_set_loading_progress(96.0, "Preparando conversa, chat e comandos…")
 	await _loading_yield(true)
 	_build_expansion_hud()
 	_build_chat()
 	await _loading_yield(true)
 	_rpg_panel_build()
 	_build_boss()
+	_set_loading_progress(98.0, "Carregando os pedaços do mapa…")
 	_load_progress()
 	await _loading_yield(true)
 	# Chunks iniciais ao redor do spawn e da cidade (sem esperar andar).
@@ -6029,6 +6252,7 @@ func _build_expansion() -> void:
 			break
 		var c: Vector2i = chunk_queue.pop_front()
 		_build_chunk(c.x, c.y)
+		_set_loading_progress(98.0 + float(i + 1) / 40.0)
 		if i % 2 == 1:
 			await _loading_yield()
 	print("ELDORIA_EXPANSION chunks=", chunks.size(), " npcs=", npcs.size(), " mobs=", mobs.size(), " items=", items.size())
