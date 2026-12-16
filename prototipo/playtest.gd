@@ -34,23 +34,19 @@ func _ready() -> void:
 		"pos %.1f -> %.1f duracao=%.1f" % [pos1, pos2,
 		g.opening_player.get_stream_length() if g.opening_player else 0.0])
 	g._close_opening_video()
+	# Tela REAL de carregamento (sem reconstruir): o mundo monta em
+	# fatias atrás do vídeo; medimos os gaps de frame durante a carga.
 	await wait_sec(1.2)
-	g._build_loading_screen()
-	g.loading_bar.value = 62.0
-	g._set_loading_stage("Plantando a floresta do Vale do Véu…")
-	await wait_sec(1.0)
 	await shot("00b-carregamento-anime.png")
-	if g.loading_layer.has_meta("video"):
-		var lp = g.loading_layer.get_meta("video")
-		lp.stream_position = 1.0
-		await wait_sec(1.2)
+	check("icone e splash proprios", str(ProjectSettings.get_setting("application/config/icon", "")) == "res://icon.png" and str(ProjectSettings.get_setting("application/boot_splash/image", "")) == "res://splash.png" and ResourceLoader.exists("res://icon.png") and ResourceLoader.exists("res://splash.png"))
+	if g.loading_player != null:
+		var lp = g.loading_player
+		var vpos1: float = lp.stream_position
+		await wait_sec(2.0)
+		var vpos2: float = lp.stream_position
 		await shot("00c-carregamento-floresta.png")
-		lp.stream_position = 11.0
-		await wait_sec(1.2)
-		await shot("00d-carregamento-noite.png")
-		check("video carregamento sem tiktok", lp.is_playing() and lp.get_stream_length() < 15.6, "dur=%.1f" % lp.get_stream_length())
-	g.loading_layer.queue_free()
-	g.loading_layer = null
+		check("video carregamento avancando na carga real", lp.is_playing() and vpos2 > vpos1 + 0.5, "pos %.1f -> %.1f" % [vpos1, vpos2])
+		check("video carregamento sem tiktok", lp.get_stream_length() < 15.6, "dur=%.1f" % lp.get_stream_length())
 	Engine.time_scale = 3.0  # render por software é lento; acelera o relógio do teste
 	# Espera carregar (cache local: essencial + fundo).
 	var t := 0.0
@@ -58,6 +54,11 @@ func _ready() -> void:
 		await wait_sec(0.5)
 		t += 0.5
 	check("abertura completa", g.assets_ready and g.background_done, "t=%.1fs" % t)
+	var gaps: Array = g._loading_frame_gaps
+	var worst_gap := 0.0
+	for gap in gaps:
+		worst_gap = maxf(worst_gap, float(gap))
+	check("carregamento fatiado sem bloco gigante", gaps.size() > 30 and worst_gap < 2.5, "frames=%d pior_gap=%.2fs stalls=%d" % [gaps.size(), worst_gap, g._loading_video_stalls])
 	check("heroi montado", g.hero_visual != null and g.hero_skeleton != null)
 	check("animacao presente", g.hero_anim != null, str(g.hero_anim.get_animation_list()) if g.hero_anim else "sem anim")
 	await wait_sec(1.0)
@@ -502,7 +503,7 @@ func _ready() -> void:
 	await shot("24-mob-sem-oval.png")
 	fallback_mob.queue_free()
 	# Essenciais embutidos: herói não depende de download.
-	var plan: Dictionary = g._plan_downloads(g._fallback_manifest())
+	var plan: Dictionary = await g._plan_downloads(g._fallback_manifest())
 	var hero_needs_download := false
 	for item in plan["essential"]:
 		if str(item["name"]).begins_with("hero_"):

@@ -272,6 +272,27 @@ var loading_stage_label: Label
 var loading_detail_label: Label
 var loading_error_label: Label
 var loading_retry_button: Button
+var loading_player: VideoStreamPlayer
+var _loading_slice_start := 0
+var _loading_frame_gaps: Array[float] = []
+var _loading_video_start_pos := -1.0
+var _loading_video_last_pos := -1.0
+var _loading_video_stalls := 0
+var _loading_last_tick := 0
+
+## Orçamento por frame durante o carregamento: a construção do mundo
+## cede a vez para o vídeo anime continuar fluido no Redmi fraco.
+## Sem isto, montar cidade/NPC/modelos num bloco só fazia o vídeo
+## travar e pular de cena (relato do Ryan na build 183).
+func _loading_yield(force := false) -> void:
+	if not loading_active:
+		return
+	var now := Time.get_ticks_msec()
+	if _loading_slice_start == 0:
+		_loading_slice_start = now
+	if force or now - _loading_slice_start >= 8:
+		await get_tree().process_frame
+		_loading_slice_start = Time.get_ticks_msec()
 var manifest_url := MANIFEST_URL
 var ignore_embedded := false  # só p/ teste: simula APK sem assets embutidos
 var wait_background := false
@@ -455,14 +476,25 @@ func _start_world() -> void:
 		return
 	world_started = true
 	_build_loading_screen()
+	# Deixa o vídeo de carregamento começar e respirar antes de montar
+	# o mundo; cada etapa cede frames para ele não travar/pular.
+	await _loading_yield(true)
+	await _loading_yield(true)
 	_build_environment()
+	await _loading_yield(true)
 	_build_terrain()
+	await _loading_yield(true)
 	_build_water()
+	await _loading_yield(true)
 	_build_bridge_and_ruins_base()
+	await _loading_yield(true)
 	_build_player()
+	await _loading_yield(true)
 	_build_hud()
+	await _loading_yield(true)
 	_build_weather_fx()
 	_apply_quality()
+	await _loading_yield(true)
 	# Não renderiza o mundo 3D atrás da tela de carregamento: abertura mais
 	# rápida e download sem disputar CPU/GPU com a cena.
 	get_viewport().disable_3d = true
@@ -1381,6 +1413,8 @@ func _toggle_settings(root: Control) -> void:
 	vb.add_child(note)
 
 func _update_joy_visual() -> void:
+	if joy_base == null or joy_knob == null:
+		return  # HUD ainda montando em fatias atrás do vídeo
 	var viewport := get_viewport().get_visible_rect().size
 	var base_pos := Vector2(34, viewport.y - 184) if not joy_active else joy_origin - Vector2(75, 75)
 	joy_base.position = base_pos
@@ -1990,6 +2024,17 @@ func _process(_delta: float) -> void:
 	if fps_probe_sec > 0.0 and assets_ready:
 		cam_yaw += _delta * 0.25
 	if loading_active:
+		if loading_player != null and is_instance_valid(loading_player) and loading_player.is_playing():
+			var tick_now := Time.get_ticks_msec()
+			if _loading_last_tick > 0:
+				_loading_frame_gaps.append(float(tick_now - _loading_last_tick) / 1000.0)
+			_loading_last_tick = tick_now
+			var vpos: float = loading_player.stream_position
+			if _loading_video_start_pos < 0.0:
+				_loading_video_start_pos = vpos
+			if _loading_video_last_pos >= 0.0 and vpos <= _loading_video_last_pos + 0.001 and not _loading_frame_gaps.is_empty() and _loading_frame_gaps[-1] > 0.12:
+				_loading_video_stalls += 1
+			_loading_video_last_pos = vpos
 		_update_loading_progress()
 	if crystal != null:
 		crystal.rotation.y += _delta * 0.8
@@ -2131,8 +2176,11 @@ func _build_loading_screen() -> void:
 	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	bg.pivot_offset = Vector2(640, 360)
+	var has_loading_video := FileAccess.file_exists("user://carregamento_anime_v2.ogv") or FileAccess.file_exists("res://content/files/carregamento_v2_part0.b64")
 	var b64_path := "res://content/files/loading_anime.jpg.gz.b64"
-	if FileAccess.file_exists(b64_path):
+	# Com vídeo presente, não decodifica a foto 1920px atrás dele:
+	# era CPU/memória disputando com a decodificação do Theora.
+	if not has_loading_video and FileAccess.file_exists(b64_path):
 		var raw := Marshalls.base64_to_raw(FileAccess.get_file_as_string(b64_path))
 		raw = raw.decompress_dynamic(8 * 1024 * 1024, FileAccess.COMPRESSION_GZIP)
 		var img := Image.new()
@@ -2143,11 +2191,11 @@ func _build_loading_screen() -> void:
 	# (cortado antes da tela do TikTok e reenquadrado sem marca/@;
 	# vídeo de terceiros, uso privado — trocar antes de publicar).
 	# Se falhar, fica a imagem provisória atrás.
-	var load_ogv := "user://carregamento_anime.ogv"
+	var load_ogv := "user://carregamento_anime_v2.ogv"
 	if not FileAccess.file_exists(load_ogv):
 		var b64_text := ""
 		for part_i in 3:
-			var part_path := "res://content/files/carregamento_anime_part" + str(part_i) + ".b64"
+			var part_path := "res://content/files/carregamento_v2_part" + str(part_i) + ".b64"
 			if FileAccess.file_exists(part_path):
 				b64_text += FileAccess.get_file_as_string(part_path)
 		if b64_text.length() > 1000:
@@ -2167,20 +2215,26 @@ func _build_loading_screen() -> void:
 		load_player.loop = true
 		load_player.volume_db = -80.0
 		root.add_child(load_player)
+		loading_player = load_player
+		_loading_frame_gaps.clear()
+		_loading_video_start_pos = -1.0
+		_loading_video_last_pos = -1.0
+		_loading_video_stalls = 0
 		load_player.set_anchors_preset(Control.PRESET_FULL_RECT)
 		load_player.offset_left = 0.0; load_player.offset_top = 0.0
 		load_player.offset_right = 0.0; load_player.offset_bottom = 0.0
 		load_player.play()
 		loading_layer.set_meta("video", load_player)
-	var zoom := create_tween().set_loops()
-	zoom.tween_property(bg, "scale", Vector2(1.10, 1.10), 9.0).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	zoom.tween_property(bg, "scale", Vector2(1.0, 1.0), 9.0).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	if not has_loading_video:
+		var zoom := create_tween().set_loops()
+		zoom.tween_property(bg, "scale", Vector2(1.10, 1.10), 9.0).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		zoom.tween_property(bg, "scale", Vector2(1.0, 1.0), 9.0).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	var shade := ColorRect.new()
 	shade.color = Color(0.02, 0.04, 0.10, 0.18)  # discreto: não tapa a cena do vídeo
 	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.add_child(shade)
 	var sparks := CPUParticles2D.new()
-	sparks.amount = 90
+	sparks.amount = 28  # leve: vídeo é a estrela do carregamento
 	sparks.lifetime = 5.0
 	sparks.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
 	sparks.emission_rect_extents = Vector2(640, 360)
@@ -2320,6 +2374,20 @@ func _show_loading_error(message: String) -> void:
 	print("ELDORIA_LOADING_ERROR ", message)
 
 func _finish_loading_screen() -> void:
+	if not _loading_frame_gaps.is_empty():
+		var worst := 0.0
+		var over_100 := 0
+		var total := 0.0
+		for gap in _loading_frame_gaps:
+			worst = maxf(worst, gap)
+			total += gap
+			if gap > 0.1:
+				over_100 += 1
+		print("ELDORIA_LOADING_VIDEO frames=", _loading_frame_gaps.size(),
+			" avg_fps=", snappedf(_loading_frame_gaps.size() / maxf(total, 0.001), 0.1),
+			" worst_ms=", int(round(worst * 1000.0)), " over100ms=", over_100,
+			" stalls=", _loading_video_stalls,
+			" video_pos=", snappedf(_loading_video_last_pos, 0.1))
 	loading_bar.value = 100.0
 	loading_detail_label.text = "100%"
 	_set_loading_stage("Entrando no Vale do Véu…")
@@ -2335,6 +2403,7 @@ func _finish_loading_screen() -> void:
 	loading_layer.visible = false
 	loading_layer.queue_free()
 	loading_layer = null
+	loading_player = null
 
 func _loading_shot() -> void:
 	await get_tree().create_timer(2.2).timeout
@@ -2407,9 +2476,28 @@ func _file_sha256(path: String) -> String:
 		return ""
 	return FileAccess.get_sha256(path).to_lower()
 
+## Hash em pedaços cedendo frames: conferir dezenas de arquivos em
+## cache num bloco só travava o vídeo de carregamento.
+func _file_sha256_chunked(path: String, expected_size: int) -> String:
+	if not FileAccess.file_exists(path):
+		return ""
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return ""
+	if expected_size > 0 and f.get_length() != expected_size:
+		f.close()
+		return ""
+	var ctx := HashingContext.new()
+	ctx.start(HashingContext.HASH_SHA256)
+	while f.get_position() < f.get_length():
+		ctx.update(f.get_buffer(262144))
+		await _loading_yield()
+	f.close()
+	return ctx.finish().hex_encode().to_lower()
+
 ## Decide o que precisa baixar. Zero download quando: cache já tem o hash
 ## do manifesto, ou o asset embutido no APK tem o mesmo hash do manifesto.
-func _plan_downloads(manifest: Dictionary) -> Dictionary:
+func _plan_downloads(manifest: Dictionary) -> Dictionary:  # assíncrono: cede frames p/ o vídeo
 	var essential: Array = []
 	var background: Array = []
 	var satisfied := 0
@@ -2430,7 +2518,7 @@ func _plan_downloads(manifest: Dictionary) -> Dictionary:
 			url = _fallback_url(file_name)
 		var item := {"name": file_name, "url": url, "sha256": sha, "size": size,
 			"essential": is_essential, "priority": priority, "attempts": 0}
-		if _file_sha256(CONTENT_FILES_DIR + file_name) == sha and sha != "":
+		if sha != "" and await _file_sha256_chunked(CONTENT_FILES_DIR + file_name, size) == sha:
 			satisfied += 1
 			continue
 		if not ignore_embedded and sha != "" and str(meta.get("sha256", "")) == sha \
@@ -2441,7 +2529,7 @@ func _plan_downloads(manifest: Dictionary) -> Dictionary:
 				and (meta.is_empty() or str(meta.get("sha256", "")) == sha):
 			satisfied += 1  # .b64 embutido no APK: abre offline
 			continue
-		if _file_sha256(CACHE_DIR + file_name) == sha and sha != "":
+		if sha != "" and await _file_sha256_chunked(CACHE_DIR + file_name, size) == sha:
 			satisfied += 1
 			continue
 		if url == "":
@@ -2450,6 +2538,7 @@ func _plan_downloads(manifest: Dictionary) -> Dictionary:
 			essential.append(item)
 		else:
 			background.append(item)
+		await _loading_yield()
 	var by_priority := func(a: Dictionary, b: Dictionary) -> bool:
 		if int(a["priority"]) != int(b["priority"]):
 			return int(a["priority"]) < int(b["priority"])
@@ -2563,16 +2652,25 @@ func _load_texture(file_name: String) -> Texture2D:
 	image.generate_mipmaps()
 	return ImageTexture.create_from_image(image)
 
-func _apply_textures() -> void:
+func _apply_textures() -> void:  # assíncrono: 1 textura por fatia
 	var grass := _load_texture("leafy_grass_diff.jpg")
+	await _loading_yield(true)
 	var grass_n := _load_texture("leafy_grass_nor_gl.jpg")
+	await _loading_yield(true)
 	var forest := _load_texture("forest_ground_04_diff.jpg")
+	await _loading_yield(true)
 	var forest_n := _load_texture("forest_ground_04_nor_gl.jpg")
+	await _loading_yield(true)
 	var rock := _load_texture("rock_face_03_diff.jpg")
+	await _loading_yield(true)
 	var rock_n := _load_texture("rock_face_03_nor_gl.jpg")
+	await _loading_yield(true)
 	var cliff := _load_texture("cliff_side_diff.jpg")
+	await _loading_yield(true)
 	var cobble := _load_texture("cobble_diff.jpg")
+	await _loading_yield(true)
 	var cobble_n := _load_texture("cobble_nor.jpg")
+	await _loading_yield(true)
 	if grass != null:
 		terrain_material.set_shader_parameter("grass_diff", grass)
 	if grass_n != null:
@@ -3116,8 +3214,10 @@ func _build_vegetation_essential() -> void:
 		if built_groups.has(spec[0]) or _asset_path(spec[1]) == "":
 			continue
 		var transforms := _make_transforms(spec[2], spec[3], spec[4], spec[5], true)
+		await _loading_yield(true)
 		_scatter_group(spec[0], spec[1], transforms, 135.0, true, spec[6])
 		_add_trunk_colliders(transforms)
+		await _loading_yield(true)
 	# Massa de copa escura entre as árvores detalhadas: fecha a floresta
 	# como na foto-conceito sem multiplicar árvores caras.
 	if not built_groups.has("canopy") and _asset_path("tree_b.glb") != "":
@@ -3126,7 +3226,9 @@ func _build_vegetation_essential() -> void:
 			var xf := canopy[i]
 			xf.origin.y += 0.4
 			canopy[i] = xf
+		await _loading_yield(true)
 		_scatter_group("canopy", "tree_b.glb", canopy, 88.0, true, Color(0.58, 0.88, 0.58), "leaves")
+		await _loading_yield(true)
 	# Árvore ancestral torta junto às ruínas, como referência visual do Ryan.
 	if not built_groups.has("twisted_ruins") and _asset_path("twisted_tree.glb") != "":
 		built_groups["twisted_ruins"] = true
@@ -3138,11 +3240,15 @@ func _build_vegetation_essential() -> void:
 ## Detalhes (2º plano): entram quando baixarem, sem travar a abertura.
 func _build_vegetation_background() -> void:
 	_scatter_group("bush", "bush.glb", _make_transforms(64, 0.5, 1.0, 505, false), 70.0, false, Color(0.72, 0.95, 0.62))
+	await _loading_yield(true)
 	_scatter_group("fern", "fern.glb", _make_transforms(300, 0.035, 0.06, 606, false), 45.0, false, Color(0.45, 0.85, 0.42))
+	await _loading_yield(true)
 	_scatter_group("grass", "grass.glb", _make_transforms(1450, 0.055, 0.11, 707, false), 38.0, false, Color(0.58, 0.95, 0.48))
 	# Flor pequena e natural: pétala de poucos cm, proporcional ao herói
 	# de 1,72 m (antes virava estrela branca gigante e plana no chão).
+	await _loading_yield(true)
 	_scatter_group("flowers", "flower_red.glb", _make_transforms(420, 0.06, 0.115, 1212, false), 42.0, false)
+	await _loading_yield(true)
 	if not built_groups.has("rock") and _asset_path("rock.glb") != "":
 		var rock_transforms := _make_transforms(52, 0.32, 0.95, 808, false)
 		_scatter_group("rock", "rock.glb", rock_transforms, 120.0, true)
@@ -3172,6 +3278,7 @@ func _build_ruins_assets() -> void:
 		var h: float = 5.8 if i not in [2, 6, 8] else [3.1, 4.2, 2.4][[2, 6, 8].find(i)]
 		_place_asset("column.glb", pos, h, -a, ruins)
 		_add_static_cylinder(ruins, pos + Vector3(0, h * 0.5, 0), 0.58, h)
+		await _loading_yield()
 	# Paredes arqueadas e quebradas atrás do altar.
 	_place_asset("wall_arched.glb", Vector3(-6.8, 0.92, -7.4), 5.4, 0.55, ruins)
 	_place_asset("wall_arched.glb", Vector3(0.0, 0.92, -9.6), 6.0, 0.0, ruins)
@@ -3331,6 +3438,7 @@ func _build_settlement() -> void:
 		var rot_y := rng.randf_range(-0.5, 0.5)
 		_build_house_detailed(house_store, rng, origin, rot_y, w, d, floors, false)
 		_add_static_box(village, origin + Vector3(0, 1.7 * floors, 0), Vector3(w, 3.4 * floors, d), Vector3(0, rot_y, 0))
+		await _loading_yield()
 	_flush_parts(village, house_store, "vila_casas")
 	# Praia ao sul: palmeiras tortas, rochas e baú do tesouro.
 	_place_asset("twisted_tree.glb", Vector3(-24.0, height_at(-24.0, 104.0) - 0.1, 104.0), 10.5, 1.2)
@@ -3394,6 +3502,7 @@ func _build_props() -> void:
 		body.add_child(cs)
 		add_child(body)
 		prop_bodies.append(body)
+		await _loading_yield()
 	print("ELDORIA_PROPS ", prop_bodies.size())
 
 
@@ -3463,7 +3572,7 @@ func _load_assets_async() -> void:
 			manifest = local_manifest if not local_manifest.is_empty() else _fallback_manifest()
 		print("ELDORIA_CONTENT manifest version=", manifest.get("version", "?"),
 			" remote=", remote_ok, " local_version=", local_manifest.get("version", "none"))
-		var plan := _plan_downloads(manifest)
+		var plan: Dictionary = await _plan_downloads(manifest)
 		background_items = plan["background"]
 		var essential_items: Array = plan["essential"]
 		print("ELDORIA_CONTENT plan satisfied=", plan["satisfied"],
@@ -3483,7 +3592,7 @@ func _load_assets_async() -> void:
 		loading_bar.value = 92.0
 		_set_loading_stage("Vestindo o vale com floresta e pedra…")
 		await get_tree().process_frame
-		_apply_textures()
+		await _apply_textures()
 		if not _build_hero_asset():
 			# Personagem não montou: apaga a cópia baixada e tenta de novo.
 			var hero_name := "hero_vivi.glb" if hero_is_female else "hero_male.glb"
@@ -3494,12 +3603,18 @@ func _load_assets_async() -> void:
 			continue
 		loading_bar.value = 96.0
 		await get_tree().process_frame
-		_build_vegetation_essential()
-		_build_ruins_assets()
-		_build_settlement()
-		_build_vegetation_background()  # o que já estiver presente entra já
-		_build_props()
-		_build_expansion()
+		await _build_vegetation_essential()
+		await _loading_yield(true)
+		await _build_ruins_assets()
+		await _loading_yield(true)
+		await _build_settlement()
+		await _loading_yield(true)
+		await _build_vegetation_background()  # o que já estiver presente entra já
+		await _loading_yield(true)
+		await _build_props()
+		await _loading_yield(true)
+		await _build_expansion()
+		await _loading_yield(true)
 		_apply_quality()
 		break
 	if not manifest.is_empty() and int(manifest.get("version", 0)) > 0:
@@ -3516,8 +3631,8 @@ func _load_assets_async() -> void:
 	# Restante em segundo plano: jogador já está no mundo.
 	if not background_items.is_empty():
 		var bg_failed := await _download_queue(background_items)
-		_build_vegetation_background()
-		_apply_textures()
+		await _build_vegetation_background()
+		await _apply_textures()
 		if not bg_failed.is_empty():
 			print("ELDORIA_CONTENT background failed=", bg_failed.size())
 			status_label.modulate.a = 1.0
@@ -4613,6 +4728,7 @@ func _build_city() -> void:
 			var block_node := Node3D.new()
 			city.add_child(block_node)
 			_flush_parts(block_node, house_store, "quarteirao")
+			await _loading_yield()
 	print("ELDORIA_HOUSES buildings=", buildings)
 	# Avenidas de pedra cruzando a praça + calçadas: cidade com rua de
 	# verdade, não só gramado entre casas (barato: 4 caixas achatadas).
@@ -4787,7 +4903,8 @@ func _build_city() -> void:
 	_box(gate, Vector3(0, 9.3, 0), Vector3(13.5, 1.6, 2.6), stone_material)
 	_sign(gate, Vector3(0, 11.6, 0), CITY_NAME)
 	print("ELDORIA_CITY buildings=", buildings, " shops=", shop_i)
-	_build_medieval_props(city)
+	await _loading_yield(true)
+	await _build_medieval_props(city)
 
 # ---------- Pacote medieval do Ryan (MedievalPackSTY, build 177) ----------
 # Modelos principais do pacote que o Ryan enviou, convertidos do .blend,
@@ -4837,17 +4954,25 @@ func _build_medieval_props(city: Node3D) -> void:
 	# Poco de pedra no canto da praca, perto das casas e do ferreiro,
 	# fora das avenidas e da diagonal, com espaco para andar ao redor.
 	_medieval_prop(city, "poco", Vector3(c.x - 18.0, gy, c.z - 20.0), 0.9, 1.12, Vector3.ZERO, 175.0)
+	await _loading_yield()
 	_add_static_cylinder(city, Vector3(c.x - 18.0, gy + 0.55, c.z - 20.0), 1.6, 1.1)
 	_medieval_prop(city, "balde", Vector3(c.x - 15.4, gy, c.z - 17.8), 0.4, 1.1, Vector3.ZERO, 95.0)
+	await _loading_yield()
 	_medieval_prop(city, "lanterna", Vector3(c.x - 20.6, gy, c.z - 17.6), 0.0, 1.1, Vector3.ZERO, 75.0, false)
+	await _loading_yield()
 	_medieval_prop(city, "bau", Vector3(c.x - 21.5, gy, c.z - 22.5), -0.4, 1.15, Vector3.ZERO, 110.0)
+	await _loading_yield()
 	# Carrocas: uma na entrada oeste, outra perto do porto.
 	_medieval_prop(city, "carroca", Vector3(c.x - 24.0, gy, c.z + 15.0), 0.5, 1.1, Vector3.ZERO, 175.0)
+	await _loading_yield()
 	_add_static_box(city, Vector3(c.x - 24.0, gy + 0.7, c.z + 15.0), Vector3(3.4, 1.5, 1.7), Vector3(0, 0.5, 0))
 	_medieval_prop(city, "carroca", Vector3(428.0, ground_height_at(428.0, 58.0), 58.0), -0.5, 1.0, Vector3.ZERO, 175.0)
+	await _loading_yield()
 	_add_static_box(city, Vector3(428.0, ground_height_at(428.0, 58.0) + 0.7, 58.0), Vector3(3.1, 1.4, 1.6), Vector3(0, -0.5, 0))
 	_medieval_prop(city, "bau", Vector3(c.x - 25.5, gy, c.z + 18.0), 0.9, 1.15, Vector3.ZERO, 110.0)
+	await _loading_yield()
 	_medieval_prop(city, "bau", Vector3(c.x + 8.0, gy, c.z + 13.5), -0.6, 1.15, Vector3.ZERO, 110.0)
+	await _loading_yield()
 	_add_static_box(city, Vector3(c.x + 8.0, gy + 0.4, c.z + 13.5), Vector3(1.3, 0.8, 0.85), Vector3(0, -0.6, 0))
 	# Bancos em volta da fonte, virados para ela.
 	var bench_spots := [Vector2(12.5, 5.5), Vector2(-12.5, 5.5), Vector2(12.5, -5.5), Vector2(-12.5, -5.5)]
@@ -4857,83 +4982,126 @@ func _build_medieval_props(city: Node3D) -> void:
 		slab.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_medieval_prop(city, "banco" if i % 2 == 0 else "banco_tronco", bp + Vector3(0, 0.12, 0),
 			atan2(-bench_spots[i].y, bench_spots[i].x), 1.0, Vector3.ZERO, 110.0)
+		await _loading_yield()
 	# Mesa de taverna na praca: cadeiras, garrafas, caneca, prato, vela, livros.
 	var mesa1 := Vector3(c.x - 16.0, gy, c.z + 26.5)
 	var mesa_slab := _box(city, mesa1 + Vector3(0, 0.06, 0), Vector3(5.6, 0.12, 5.6), _mat(Color(0.72, 0.62, 0.47), 0.95))
 	mesa_slab.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_medieval_prop(city, "mesa", mesa1, 0.3, 1.12, Vector3.ZERO, 120.0)
+	await _loading_yield()
 	_add_static_cylinder(city, mesa1 + Vector3(0, 0.4, 0), 0.85, 0.8)
 	for i in 3:
 		var ang2 := i * TAU / 3.0 + 0.5
 		_medieval_prop(city, "cadeira", mesa1 + Vector3(cos(ang2) * 1.35, 0, sin(ang2) * 1.35), -ang2 - PI * 0.5, 1.12, Vector3.ZERO, 100.0)
+		await _loading_yield()
 	_medieval_prop(city, "banquinho", mesa1 + Vector3(1.5, 0, -0.9), 0.8, 1.0, Vector3.ZERO, 95.0)
+	await _loading_yield()
 	var top1 := mesa1 + Vector3(0, 0.88, 0)
 	_medieval_prop(city, "garrafa1", top1 + Vector3(0.35, 0, 0.2), 0.0, 1.0, Vector3.ZERO, 70.0, false)
+	await _loading_yield()
 	_medieval_prop(city, "garrafa3", top1 + Vector3(-0.3, 0, -0.35), 0.0, 1.0, Vector3.ZERO, 70.0, false)
+	await _loading_yield()
 	_medieval_prop(city, "caneca", top1 + Vector3(0.05, 0, 0.45), 0.0, 1.0, Vector3.ZERO, 65.0, false)
+	await _loading_yield()
 	_medieval_prop(city, "prato", top1 + Vector3(-0.45, 0, 0.25), 0.0, 1.0, Vector3.ZERO, 65.0, false)
+	await _loading_yield()
 	_medieval_prop(city, "vela", top1 + Vector3(0.0, 0, -0.05), 0.0, 1.0, Vector3.ZERO, 70.0, false)
+	await _loading_yield()
 	_medieval_prop(city, "livros", top1 + Vector3(0.5, 0, -0.4), 0.5, 1.0, Vector3.ZERO, 70.0, false)
+	await _loading_yield()
 	# Segunda mesa a leste, com guitarra encostada no banco de tronco.
 	var mesa2 := Vector3(c.x + 25.0, gy, c.z + 13.0)
 	_medieval_prop(city, "mesa", mesa2, -0.2, 1.12, Vector3.ZERO, 120.0)
+	await _loading_yield()
 	_add_static_cylinder(city, mesa2 + Vector3(0, 0.4, 0), 0.85, 0.8)
 	_medieval_prop(city, "cadeira", mesa2 + Vector3(-1.45, 0, 0.3), PI * 0.5, 1.12, Vector3.ZERO, 100.0)
+	await _loading_yield()
 	_medieval_prop(city, "cadeira", mesa2 + Vector3(0.4, 0, 1.5), PI, 1.12, Vector3.ZERO, 100.0)
+	await _loading_yield()
 	_medieval_prop(city, "banco_tronco", mesa2 + Vector3(2.6, 0, -1.2), 0.4, 1.0, Vector3.ZERO, 110.0)
+	await _loading_yield()
 	_medieval_prop(city, "guitarra", mesa2 + Vector3(2.2, 0.06, -0.55), 0.4, 1.0, Vector3(-0.28, 0, 0), 80.0, false)
+	await _loading_yield()
 	var top2 := mesa2 + Vector3(0, 0.88, 0)
 	_medieval_prop(city, "garrafa2", top2 + Vector3(-0.3, 0, 0.3), 0.0, 1.0, Vector3.ZERO, 70.0, false)
+	await _loading_yield()
 	_medieval_prop(city, "lanterna", top2 + Vector3(0.4, 0, -0.2), 0.0, 1.0, Vector3.ZERO, 75.0, false)
+	await _loading_yield()
 	_medieval_prop(city, "caneca", top2 + Vector3(0.15, 0, 0.5), 0.0, 1.0, Vector3.ZERO, 65.0, false)
+	await _loading_yield()
 	# Canto do ferreiro: bigorna, ferramentas, barril e balde.
 	var fer := Vector3(c.x - 25.0, gy, c.z - 16.0)
 	_cylinder(city, fer + Vector3(0, 0.21, 0), 0.34, 0.42, _mat(Color(0.45, 0.32, 0.2), 0.95), 14)
 	_medieval_prop(city, "bigorna", fer + Vector3(0, 0.42, 0), 0.5, 1.35, Vector3.ZERO, 95.0)
+	await _loading_yield()
 	_add_static_box(city, fer + Vector3(0, 0.25, 0), Vector3(0.95, 0.5, 0.5), Vector3(0, 0.5, 0))
 	_medieval_prop(city, "martelo", fer + Vector3(0.8, 0.03, 0.6), 1.1, 1.4, Vector3.ZERO, 65.0, false)
+	await _loading_yield()
 	_medieval_prop(city, "alicate", fer + Vector3(-0.7, 0.03, 0.8), -0.4, 1.4, Vector3.ZERO, 65.0, false)
+	await _loading_yield()
 	_medieval_prop(city, "machado", fer + Vector3(1.35, 0.05, -0.5), 0.2, 1.15, Vector3(0, 0, 0.32), 80.0, false)
+	await _loading_yield()
 	_medieval_prop(city, "barril", fer + Vector3(1.9, 0, -0.9), 0.0, 1.0, Vector3.ZERO, 110.0)
+	await _loading_yield()
 	_medieval_prop(city, "balde", fer + Vector3(-1.2, 0, -0.6), 0.9, 1.0, Vector3.ZERO, 95.0)
+	await _loading_yield()
 	_medieval_prop(city, "tocha", fer + Vector3(-1.8, 0, 0.9), 0.0, 1.15, Vector3(0, 0, 0.1), 85.0, false)
+	await _loading_yield()
 	# Fogueira com caldeirao, banco e vasos (canto de descanso).
 	var fog := Vector3(c.x + 31.0, gy, c.z - 19.0)
 	_medieval_prop(city, "fogueira", fog, 0.7, 1.0, Vector3.ZERO, 125.0)
+	await _loading_yield()
 	_add_static_cylinder(city, fog + Vector3(0, 0.3, 0), 0.95, 0.6)
 	_medieval_prop(city, "caldeirao", fog + Vector3(1.7, 0, 0.8), 0.0, 1.0, Vector3.ZERO, 105.0)
+	await _loading_yield()
 	_medieval_prop(city, "banco_tronco", fog + Vector3(-0.4, 0, 2.6), 0.1, 1.0, Vector3.ZERO, 110.0)
+	await _loading_yield()
 	_medieval_prop(city, "vaso1", fog + Vector3(-2.0, 0, -0.8), 0.0, 1.0, Vector3.ZERO, 95.0)
+	await _loading_yield()
 	_medieval_prop(city, "vaso3", fog + Vector3(-2.7, 0, 0.2), 0.0, 1.0, Vector3.ZERO, 95.0)
+	await _loading_yield()
 	_medieval_prop(city, "ancinho", fog + Vector3(2.6, 0.05, -0.9), -0.6, 1.0, Vector3(0.3, 0, 0), 80.0, false)
+	await _loading_yield()
 	_medieval_prop(city, "lanterna", fog + Vector3(1.1, 0, 2.2), 0.0, 1.0, Vector3.ZERO, 75.0, false)
+	await _loading_yield()
 	# Barris e vasos junto as bancas e lojas da praca.
 	var barris := [Vector3(14.5, 0, 9.0), Vector3(15.4, 0, 7.8), Vector3(-14.0, 0, -9.0),
 		Vector3(-30.0, 0, 12.0), Vector3(34.0, 0, -11.0), Vector3(10.0, 0, -27.0)]
 	for bp2 in barris:
 		_medieval_prop(city, "barril", Vector3(c.x + bp2.x, gy + 0.02, c.z + bp2.z), bp2.x * 0.37, 1.0, Vector3.ZERO, 110.0)
+		await _loading_yield()
 		_add_static_cylinder(city, Vector3(c.x + bp2.x, gy + 0.45, c.z + bp2.z), 0.42, 0.9)
 	var vasos := [["vaso2", -13.0, 6.0], ["vaso1", 14.0, 9.5], ["vaso3", -18.0, -11.0], ["vaso2", 30.0, 18.0]]
 	for v in vasos:
 		_medieval_prop(city, v[0], Vector3(c.x + v[1], gy, c.z + v[2]), 0.0, 1.0, Vector3.ZERO, 95.0)
+		await _loading_yield()
 	# Vestir as bancas com modelos medievais: prop ao lado e garrafa no balcao.
 	for i in stall_positions.size():
 		var sp: Vector3 = stall_positions[i]
 		var side_prop: String = ["barril", "bau", "vaso1", "balde"][i % 4]
 		_medieval_prop(city, side_prop, sp + Vector3(2.7, 0, 0.6), 0.4, 1.05, Vector3.ZERO, 105.0)
+		await _loading_yield()
 		_medieval_prop(city, ["garrafa1", "garrafa2", "garrafa3", "garrafa4"][i % 4],
 			sp + Vector3(-1.35, 1.0, -0.35), 0.0, 1.0, Vector3.ZERO, 70.0, false)
+		await _loading_yield()
 	# Porta encostada, escada apoiada e tochas no portao oeste.
 	_medieval_prop(city, "porta", Vector3(c.x - 28.2, gy + 0.02, c.z + 19.0), PI * 0.5, 1.0, Vector3.ZERO, 140.0)
+	await _loading_yield()
 	_medieval_prop(city, "escada", Vector3(c.x + 21.0, gy + 0.05, c.z + 18.0), -0.35, 1.0, Vector3(0.24, 0, 0), 140.0)
+	await _loading_yield()
 	_medieval_prop(city, "tocha", Vector3(241.0, gy + 2.1, 34.0), 0.0, 1.25, Vector3(0, 0, 0.18), 100.0, false)
+	await _loading_yield()
 	_medieval_prop(city, "tocha", Vector3(251.0, gy + 2.1, 34.0), 0.0, 1.25, Vector3(0, 0, -0.18), 100.0, false)
+	await _loading_yield()
 	_medieval_prop(city, "lanterna", Vector3(c.x - 6.0, gy, c.z - 18.0), 0.0, 1.0, Vector3.ZERO, 75.0, false)
+	await _loading_yield()
 	# Cercas de quintal: dois trechos curtos fora das ruas.
 	for i in 5:
 		_medieval_prop(city, "cerca", Vector3(c.x - 34.0 + i * 1.16, gy, c.z + 19.0), PI * 0.5, 1.0, Vector3.ZERO, 105.0)
+		await _loading_yield()
 	for i in 4:
 		_medieval_prop(city, "cerca", Vector3(c.x + 38.0, gy, c.z + 4.0 + i * 1.16), 0.0, 1.0, Vector3.ZERO, 105.0)
+		await _loading_yield()
 	# Vila do vale: bau, barris, fogueira, banco, cerca e vasos.
 	var vila := Vector3(-40.0, 0, 88.0)
 	var vila_props := [
@@ -4945,13 +5113,16 @@ func _build_medieval_props(city: Node3D) -> void:
 		var px: float = vila.x + vp[1]
 		var pz: float = vila.z + vp[2]
 		_medieval_prop(city, vp[0], Vector3(px, height_at(px, pz) + 0.03, pz), vp[3], 1.0, Vector3.ZERO, 115.0)
+		await _loading_yield()
 	for i in 4:
 		var fx := vila.x - 8.0 + i * 1.16
 		_medieval_prop(city, "cerca", Vector3(fx, height_at(fx, vila.z + 13.0) + 0.03, vila.z + 13.0), PI * 0.5, 1.0, Vector3.ZERO, 105.0)
+		await _loading_yield()
 	# Porto: barris e bau perto da doca.
 	var porto := [[442.0, 66.0, "barril"], [443.0, 67.2, "barril"], [441.2, 67.4, "bau"], [446.0, 70.0, "balde"]]
 	for pp in porto:
 		_medieval_prop(city, pp[2], Vector3(pp[0], ground_height_at(pp[0], pp[1]) + 0.03, pp[1]), 0.4, 1.0, Vector3.ZERO, 115.0)
+		await _loading_yield()
 	print("ELDORIA_MEDIEVAL props=", medieval_props_count)
 
 # ---------- NPCs únicos (100 na cidade, pool por proximidade) ----------
@@ -5087,6 +5258,8 @@ func _build_npcs() -> void:
 			if guard > 40:
 				name = firsts[i % firsts.size()] + " " + lasts[(i * 7) % lasts.size()] + " " + str(i)
 		used_names[name] = true
+		if i % 10 == 9:
+			await _loading_yield()
 		var role: String = roles[i % roles.size()]
 		var ang := rng.randf_range(0.0, TAU)
 		var rad := rng.randf_range(10.0, 78.0)
@@ -5410,6 +5583,7 @@ func _build_mobs() -> void:
 			mobs.append({"kind": kind, "node": node, "pos": pos, "home": pos, "target": pos,
 				"wait": rng.randf_range(0.0, 3.0), "hp": 40.0 if kind == "wolf" else 25.0,
 				"phase": rng.randf_range(0.0, TAU), "yaw": rng.randf_range(0.0, TAU), "dead": 0.0})
+			await _loading_yield()
 	print("ELDORIA_MOBS total=", mobs.size())
 
 func _update_mobs(delta: float) -> void:
@@ -5796,6 +5970,7 @@ func _build_expansion() -> void:
 	expansion_built = true
 	for embedded in ["horse_war.glb", "horse_vila.glb", "mob_sheep.glb", "guardiao_dragao.glb", "mob_deer.glb", "barco_cog.glb", "fonte_praca.glb", "medieval_pack.glb"]:
 		_extract_embedded_model(embedded)
+		await _loading_yield()
 	# Oceano gigante (o vale tinha só a faixa sul).
 	var ocean := MeshInstance3D.new()
 	var plane := PlaneMesh.new()
@@ -5830,15 +6005,22 @@ func _build_expansion() -> void:
 			cone.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(cone)
 		_sign(self, pos + Vector3(0, 430, 0), s[2], Color(1, 1, 1, 0.85))
-	_build_city()
-	_build_npcs()
-	_build_mobs()
+	await _loading_yield(true)
+	await _build_city()
+	await _loading_yield(true)
+	await _build_npcs()
+	await _loading_yield(true)
+	await _build_mobs()
+	await _loading_yield(true)
 	_build_locomotion_and_items()
+	await _loading_yield(true)
 	_build_expansion_hud()
 	_build_chat()
+	await _loading_yield(true)
 	_rpg_panel_build()
 	_build_boss()
 	_load_progress()
+	await _loading_yield(true)
 	# Chunks iniciais ao redor do spawn e da cidade (sem esperar andar).
 	chunk_timer = 0.0
 	_update_chunks(0.0)
@@ -5847,6 +6029,8 @@ func _build_expansion() -> void:
 			break
 		var c: Vector2i = chunk_queue.pop_front()
 		_build_chunk(c.x, c.y)
+		if i % 2 == 1:
+			await _loading_yield()
 	print("ELDORIA_EXPANSION chunks=", chunks.size(), " npcs=", npcs.size(), " mobs=", mobs.size(), " items=", items.size())
 	if OS.get_environment("ELDORIA_CHAT_TEST") == "1":
 		chat_panel.visible = true
