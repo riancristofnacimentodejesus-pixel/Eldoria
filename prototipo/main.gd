@@ -403,8 +403,8 @@ func height_at(x: float, z: float) -> float:
 	var river_h := lerpf(-0.85, h, _smoothstep(2.6, 17.0, river_d))
 	h = lerpf(river_h, h, _smoothstep(-55.0, -105.0, z))
 	# Lago oval a leste.
-	var lake_q := Vector2((x - 74.0) / 31.0, (z + 30.0) / 22.0).length()
-	h = lerpf(-1.55, h, _smoothstep(0.82, 1.28, lake_q))
+	var lake_q := Vector2((x - 74.0) / 34.0, (z + 30.0) / 24.0).length()
+	h = lerpf(-1.35, h, _smoothstep(0.70, 1.20, lake_q))
 	# Oceano ao sul.
 	h = lerpf(h, -2.5, _smoothstep(112.0, 142.0, z))
 	# Platô das ruínas e clareira do spawn.
@@ -864,12 +864,12 @@ func _build_water() -> void:
 	var disc := CylinderMesh.new()
 	disc.top_radius = 1.0
 	disc.bottom_radius = 1.0
-	disc.height = 0.08
-	disc.radial_segments = 48
+	disc.height = 0.04
+	disc.radial_segments = 64
 	lake.mesh = disc
 	lake.material_override = _water_material(Color(0.01, 0.22, 0.52, 1), Color(0.08, 0.48, 0.88, 1))
-	lake.position = Vector3(74.0, 0.18, -30.0)
-	lake.scale = Vector3(28.0, 1.0, 20.0)
+	lake.position = Vector3(74.0, 0.16, -30.0)
+	lake.scale = Vector3(30.5, 1.0, 21.5)
 	lake.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(lake)
 	# Oceano.
@@ -1082,8 +1082,9 @@ func _build_player() -> void:
 	pitch_node = Node3D.new()
 	yaw_node.add_child(pitch_node)
 	spring = SpringArm3D.new()
-	spring.spring_length = cam_dist + (2.6 if fly_mode else 0.0)
-	spring.margin = 0.35
+	spring.spring_length = cam_dist + (1.6 if fly_mode else 0.0)
+	spring.margin = 0.45
+	spring.collision_mask = LAYER_WORLD | LAYER_PROPS
 	pitch_node.add_child(spring)
 	camera = Camera3D.new()
 	camera.fov = 58.0
@@ -1422,18 +1423,18 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif d.index == cam_touch_id:
 			cam_yaw -= d.relative.x * 0.005 * cfg_cam_sens
 			var pitch_dir := -1.0 if cfg_cam_invert else 1.0
-			cam_pitch = clampf(cam_pitch + d.relative.y * 0.004 * cfg_cam_sens * pitch_dir, -0.25, 1.15)
+			cam_pitch = clampf(cam_pitch + d.relative.y * 0.004 * cfg_cam_sens * pitch_dir, -0.18, 0.82)
 	elif event is InputEventMouseMotion and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
 		var m := event as InputEventMouseMotion
 		cam_yaw -= m.relative.x * 0.005 * cfg_cam_sens
 		var pitch_dir2 := -1.0 if cfg_cam_invert else 1.0
-		cam_pitch = clampf(cam_pitch + m.relative.y * 0.004 * cfg_cam_sens * pitch_dir2, -0.25, 1.15)
+		cam_pitch = clampf(cam_pitch + m.relative.y * 0.004 * cfg_cam_sens * pitch_dir2, -0.18, 0.82)
 	elif event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_WHEEL_UP and mb.pressed:
-			cam_dist = clampf(cam_dist - 0.7, 4.5, 14.0)
+			cam_dist = clampf(cam_dist - 0.7, 4.0, 11.0)
 		elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN and mb.pressed:
-			cam_dist = clampf(cam_dist + 0.7, 4.5, 14.0)
+			cam_dist = clampf(cam_dist + 0.7, 4.0, 11.0)
 
 func _move_input(delta: float) -> Vector2:
 	var raw := _input_vector()
@@ -1465,8 +1466,8 @@ func _input_vector() -> Vector2:
 func water_level_at(x: float, z: float) -> float:
 	if absf(x - river_x(z)) < 4.6 and z < 138.0:
 		return 0.22 if z < 112.0 else lerpf(0.22, 0.05, _smoothstep(112.0, 140.0, z))
-	if Vector2((x - 74.0) / 28.0, (z + 30.0) / 20.0).length() < 1.0:
-		return 0.18
+	if Vector2((x - 74.0) / 30.5, (z + 30.0) / 21.5).length() < 1.0:
+		return 0.16
 	if z > 122.0 and height_at(x, z) < 0.25:
 		return 0.05
 	return -999.0
@@ -1628,7 +1629,7 @@ func _physics_process(delta: float) -> void:
 	move_speed_now = Vector2(player.velocity.x, player.velocity.z).length()
 	if wish.length() > 0.12:
 		facing = facing.slerp(wish.normalized(), clampf(delta * 10.0, 0.0, 1.0)).normalized()
-	var swim_tilt := -0.52 if swimming else 0.0
+	var swim_tilt := -0.52 if swimming and not landing_mode else 0.0
 	var fly_tilt := 0.0
 	if fly_mode:
 		fly_tilt = clampf(move_speed_now * 0.038, 0.0, 0.62) - clampf(vel_y, -7.0, 7.0) * 0.022
@@ -1637,7 +1638,7 @@ func _physics_process(delta: float) -> void:
 	else:
 		fly_bank = lerpf(fly_bank, 0.0, clampf(delta * 6.0, 0.0, 1.0))
 	hero_visual.rotation.x = lerpf(hero_visual.rotation.x, swim_tilt + fly_tilt, clampf(delta * 5.0, 0.0, 1.0))
-	hero_visual.rotation.z = fly_bank
+	hero_visual.rotation.z = fly_bank if not landing_mode else lerpf(hero_visual.rotation.z, 0.0, clampf(delta * 8.0, 0.0, 1.0))
 	hero_visual.position.y = lerpf(hero_visual.position.y, 1.22 if mounted == "horse" else (-0.18 if swimming else 0.0), clampf(delta * 6.0, 0.0, 1.0))
 	hero_visual.rotation.y = lerp_angle(hero_visual.rotation.y, atan2(facing.x, facing.z) + PI, clampf(delta * 12.0, 0.0, 1.0))
 	if player.is_on_floor() and not was_on_floor and vel_y <= 0.0:
@@ -1669,9 +1670,17 @@ func _update_camera(delta: float) -> void:
 	yaw_node.global_position = target if delta == 0.0 else yaw_node.global_position.lerp(target, clampf(delta * 18.0, 0.0, 1.0))
 	yaw_node.rotation.y = cam_yaw
 	pitch_node.rotation.x = -cam_pitch
-	spring.spring_length = cam_dist + (2.6 if fly_mode else 0.0)
-	camera.position = Vector3(0, 0, cam_dist)
+	spring.spring_length = cam_dist + (1.6 if fly_mode else 0.0)
+	camera.position = Vector3(0, 0, spring.get_hit_length())
 	camera.rotation = Vector3.ZERO
+	# Camera nunca embaixo do terreno nem da agua (bug do lago invertido).
+	var cp := camera.global_position
+	var min_y := ground_height_at(cp.x, cp.z) + 0.45
+	var wy := water_level_at(cp.x, cp.z)
+	if wy > -100.0:
+		min_y = maxf(min_y, wy + 0.35)
+	if cp.y < min_y:
+		camera.global_position = Vector3(cp.x, min_y, cp.z)
 
 func _find_skeleton(node: Node) -> Skeleton3D:
 	if node is Skeleton3D:
@@ -1760,6 +1769,14 @@ func _hero_anim_update(delta: float) -> void:
 func _animate_hero(delta: float) -> void:
 	if hero_anim != null and hero_anim.has_animation("Walk"):
 		_hero_anim_update(delta)
+		# Bracos junto ao corpo balancando opostos as pernas (sem rigido/aberto).
+		if hero_skeleton != null and hero_anim_state in ["Walk", "Run"]:
+			gait_phase = fmod(gait_phase + move_speed_now * maxf(delta, 0.001) * TAU / lerpf(1.55, 2.75, clampf(move_speed_now / 8.6, 0.0, 1.0)), TAU)
+			var sw := sin(gait_phase) * (0.42 if hero_anim_state == "Walk" else 0.62)
+			_pose_bone_euler("arm_l", Vector3(-sw, 0.0, 1.02))
+			_pose_bone_euler("arm_r", Vector3(sw, 0.0, -1.02))
+			_pose_bone("fore_l", Vector3.RIGHT, -0.45 - maxf(sin(gait_phase), 0.0) * 0.35)
+			_pose_bone("fore_r", Vector3.RIGHT, -0.45 - maxf(-sin(gait_phase), 0.0) * 0.35)
 		return
 	if hero_skeleton == null:
 		if fallback_visual != null:
@@ -1941,6 +1958,10 @@ func _process(_delta: float) -> void:
 				" min=", snappedf(float(s["min_fps"]), 0.1),
 				" draw_calls=", s["draw_calls"], " primitives=", s["primitives"],
 				" objects=", s["objects"])
+	if status_timer > 0.0:
+		status_timer -= _delta
+		if status_timer <= 0.0 and status_label != null:
+			status_label.modulate.a = 0.0
 	dash_timer = maxf(dash_timer - _delta, 0.0)
 	if attack_timer > 0.0:
 		attack_timer = maxf(attack_timer - _delta, 0.0)
@@ -3171,6 +3192,7 @@ func _build_ruins_assets() -> void:
 		var holder := _place_asset("column.glb", Vector3(RUINS.x + spec[0], height_at(RUINS.x + spec[0], RUINS.z + spec[1]) + 0.55, RUINS.z + spec[1]), 5.2, spec[2])
 		if holder != null:
 			holder.rotation.z = PI * 0.5
+			_add_static_box(self, Vector3(RUINS.x + spec[0], height_at(RUINS.x + spec[0], RUINS.z + spec[1]) + 0.55, RUINS.z + spec[1]), Vector3(1.1, 1.1, 5.0), Vector3(0, spec[2], 0))
 
 func _build_hero_asset() -> bool:
 	var scene := _load_glb_scene("hero_vivi_anim.glb" if hero_is_female else "hero_male_anim.glb")
@@ -3983,7 +4005,9 @@ func _update_far_terrain() -> void:
 		for ix in seg + 1:
 			var x := pc.x - span * 0.5 + ix * step
 			var z := pc.y - span * 0.5 + iz * step
-			hs[iz * (seg + 1) + ix] = world_height_at(x, z) - 0.35
+			var dc := Vector2(x - pc.x, z - pc.y).length()
+			var drop := lerpf(3.4, 0.35, _smoothstep(190.0, 430.0, dc))
+			hs[iz * (seg + 1) + ix] = world_height_at(x, z) - drop
 	for iz in seg + 1:
 		for ix in seg + 1:
 			var x := pc.x - span * 0.5 + ix * step
@@ -4684,9 +4708,10 @@ func _build_city() -> void:
 	_sign(plaza, Vector3(0, 6.4, 0), CITY_NAME + " — Continente dos Reinos", Color(1.0, 0.9, 0.55))
 	# Area de mercado ao sul da praca, sobre piso proprio e fora das
 	# ruas (pedido do Ryan: tenda nao fica no caminho de pedra).
-	for floor_x in [-9.5, 9.5]:
-		_box(city, Vector3(CITY_CENTER.x + floor_x, 3.0, CITY_CENTER.z + 19.5),
-			Vector3(15.5, 0.08, 13.0), _mat(Color(0.72, 0.62, 0.47), 0.95))
+	for floor_x in [-11.0, 11.0]:
+		var mf := _box(city, Vector3(CITY_CENTER.x + floor_x, 3.06, CITY_CENTER.z + 19.5),
+			Vector3(13.0, 0.12, 13.0), _mat(Color(0.72, 0.62, 0.47), 0.95))
+		mf.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	stall_positions.clear()
 	# Bancas fundidas por material (poucos desenhos, fiscal agradece).
 	var stall_store: Dictionary = {}
@@ -4730,16 +4755,17 @@ func _build_city() -> void:
 			Vector2(30, 7), Vector2(-30, 7), Vector2(30, -7), Vector2(-30, -7),
 			Vector2(7, 30), Vector2(-7, -30)]:
 		var lamp_pos := Vector3(CITY_CENTER.x + lamp_rel.x, 3.0, CITY_CENTER.z + lamp_rel.y)
-		_cylinder(city, lamp_pos + Vector3(0, 1.9, 0), 0.09, 3.8, _mat(Color(0.16, 0.16, 0.2), 0.6), 8)
+		_cylinder(city, lamp_pos + Vector3(0, 1.6, 0), 0.08, 3.2, _mat(Color(0.16, 0.16, 0.2), 0.6), 8)
+		_add_static_cylinder(city, lamp_pos + Vector3(0, 1.6, 0), 0.22, 3.2)
 		var bulb := MeshInstance3D.new()
 		var bm := SphereMesh.new()
-		bm.radius = 0.3
-		bm.height = 0.6
+		bm.radius = 0.24
+		bm.height = 0.48
 		bm.radial_segments = 12
 		bm.rings = 8
 		bm.material = _mat(Color(1.0, 0.8, 0.42), 0.3, 1.6)
 		bulb.mesh = bm
-		bulb.position = lamp_pos + Vector3(0, 4.0, 0)
+		bulb.position = lamp_pos + Vector3(0, 3.35, 0)
 		city.add_child(bulb)
 	# Torre do farol no porto (o que só Lume do Porto tem) + doca.
 	var tower := Node3D.new()
@@ -4824,15 +4850,17 @@ func _build_medieval_props(city: Node3D) -> void:
 	_medieval_prop(city, "bau", Vector3(c.x + 8.0, gy, c.z + 13.5), -0.6, 1.15, Vector3.ZERO, 110.0)
 	_add_static_box(city, Vector3(c.x + 8.0, gy + 0.4, c.z + 13.5), Vector3(1.3, 0.8, 0.85), Vector3(0, -0.6, 0))
 	# Bancos em volta da fonte, virados para ela.
-	var bench_spots := [Vector2(11.0, 11.0), Vector2(-11.0, 11.0), Vector2(11.0, -11.0), Vector2(-11.0, -11.0)]
+	var bench_spots := [Vector2(12.5, 5.5), Vector2(-12.5, 5.5), Vector2(12.5, -5.5), Vector2(-12.5, -5.5)]
 	for i in 4:
 		var bp := Vector3(c.x + bench_spots[i].x, gy, c.z + bench_spots[i].y)
-		_cylinder(city, bp + Vector3(0, 0.04, 0), 2.0, 0.08, _mat(Color(0.72, 0.62, 0.47), 0.95), 20)
-		_medieval_prop(city, "banco" if i % 2 == 0 else "banco_tronco", bp,
+		var slab := _box(city, bp + Vector3(0, 0.06, 0), Vector3(3.6, 0.12, 2.4), _mat(Color(0.72, 0.62, 0.47), 0.95))
+		slab.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_medieval_prop(city, "banco" if i % 2 == 0 else "banco_tronco", bp + Vector3(0, 0.12, 0),
 			atan2(-bench_spots[i].y, bench_spots[i].x), 1.0, Vector3.ZERO, 110.0)
 	# Mesa de taverna na praca: cadeiras, garrafas, caneca, prato, vela, livros.
 	var mesa1 := Vector3(c.x - 16.0, gy, c.z + 26.5)
-	_cylinder(city, mesa1 + Vector3(0, 0.03, 0), 3.1, 0.07, _mat(Color(0.72, 0.62, 0.47), 0.95), 24)
+	var mesa_slab := _box(city, mesa1 + Vector3(0, 0.06, 0), Vector3(5.6, 0.12, 5.6), _mat(Color(0.72, 0.62, 0.47), 0.95))
+	mesa_slab.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_medieval_prop(city, "mesa", mesa1, 0.3, 1.12, Vector3.ZERO, 120.0)
 	_add_static_cylinder(city, mesa1 + Vector3(0, 0.4, 0), 0.85, 0.8)
 	for i in 3:
@@ -5006,8 +5034,8 @@ func _npc_anime_body(data: Dictionary) -> Node3D:
 	var label := Label3D.new()
 	label.text = str(data["name"]) + "\n" + str(data["role"])
 	label.font_size = 32
-	label.pixel_size = 0.0022
-	label.visibility_range_end = 16.0
+	label.pixel_size = 0.0026
+	label.visibility_range_end = 20.0
 	label.modulate = Color(1, 1, 1, 0.92)
 	label.outline_size = 8
 	label.outline_modulate = Color(0, 0, 0, 0.75)
@@ -5145,6 +5173,8 @@ func _update_npcs(delta: float) -> void:
 		if not node.visible:
 			continue
 		node.global_position = pos
+		node.rotation.x = 0.0
+		node.rotation.z = 0.0
 		node.rotation.y = lerp_angle(node.rotation.y, float(n.get("yaw", 0.0)) + PI, clampf(delta * 6.0, 0.0, 1.0))
 		if node.has_meta("anim"):
 			var ap := node.get_meta("anim") as AnimationPlayer
@@ -5535,7 +5565,9 @@ func _build_locomotion_and_items() -> void:
 		var hull_m := _mat(Color(0.45, 0.28, 0.15), 0.85)
 		_box(boat_node, Vector3(0, 0.55, 0), Vector3(2.6, 1.0, 7.2), hull_m)
 		_cylinder(boat_node, Vector3(0, 4.0, 0.4), 0.11, 6.4, _mat(Color(0.4, 0.27, 0.16), 0.9), 10)
-		_box(boat_node, Vector3(0, 4.5, 0.15), Vector3(0.08, 4.4, 3.4), _mat(Color(0.96, 0.93, 0.85), 0.85))
+		for si in 4:
+			var sail_seg := _box(boat_node, Vector3(sin(float(si) * 0.7) * 0.22, 4.5, -1.28 + si * 0.85), Vector3(0.07, 4.4, 0.88), _mat(Color(0.96, 0.93, 0.85) if si % 2 == 0 else Color(0.72, 0.3, 0.24), 0.85))
+			sail_seg.rotation.y = sin(float(si) * 0.7) * 0.18
 	boat_pos.y = 0.05
 	boat_node.global_position = boat_pos
 	add_child(boat_node)
@@ -5584,11 +5616,14 @@ func _build_locomotion_and_items() -> void:
 		items.append({"kind": kind, "node": node, "pos": node.global_position, "phase": rng.randf_range(0, TAU)})
 	print("ELDORIA_ITEMS total=", items.size())
 
+var status_timer := 0.0
+
 func _show_status(text: String) -> void:
 	if status_label == null:
 		return
 	status_label.modulate.a = 1.0
 	status_label.text = text
+	status_timer = 3.5
 
 func _update_inventory_label() -> void:
 	if inventory_label != null:
@@ -5669,7 +5704,6 @@ func _magic_dash() -> void:
 	target.y = ground_height_at(target.x, target.z) + 0.6
 	player.global_position = target
 	vel_y = 1.5
-	_spawn_damage_number(player.global_position + Vector3(0, 2.0, 0), 0, true)
 	_show_status("Impulso do Véu! ✨")
 
 func _toggle_mount() -> void:
@@ -5936,12 +5970,12 @@ func _build_chat() -> void:
 			chat_input.grab_focus())
 	root.add_child(btn)
 	chat_panel = PanelContainer.new()
-	chat_panel.set_anchors_preset(Control.PRESET_CENTER_LEFT)
+	chat_panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	# Tamanho FIXO (build 178): mensagem acumulando não empurra mais
 	# o campo de digitar para fora da tela.
-	chat_panel.position = Vector2(18, -235)
-	chat_panel.size = Vector2(545, 470)
-	chat_panel.custom_minimum_size = Vector2(545, 470)
+	chat_panel.position = Vector2(104, 84)
+	chat_panel.size = Vector2(560, 430)
+	chat_panel.custom_minimum_size = Vector2(560, 430)
 	chat_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.02, 0.05, 0.1, 0.88), 18))
 	chat_panel.visible = false
 	root.add_child(chat_panel)
@@ -5969,7 +6003,7 @@ func _build_chat() -> void:
 	vb.add_child(chat_scroll)
 	chat_panel.set_meta("scroll", chat_scroll)
 	chat_history = Label.new()
-	chat_history.custom_minimum_size = Vector2(500, 0)
+	chat_history.custom_minimum_size = Vector2(480, 0)
 	chat_history.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	chat_history.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	chat_history.add_theme_font_size_override("font_size", 17)
@@ -6401,7 +6435,7 @@ func _show_banner(text: String) -> void:
 	if banner_label != null:
 		# Com a mochila aberta, banner vai para baixo: nunca cobre o painel.
 		var vp_h := get_viewport().get_visible_rect().size.y
-		banner_label.position = Vector2(-320, vp_h - 82.0) if rpg_panel != null and rpg_panel.visible else Vector2(-320, 24)
+		banner_label.position = Vector2(-320, vp_h - 82.0) if rpg_panel != null and rpg_panel.visible else Vector2(-320, 96)
 		banner_label.text = text
 		banner_label.modulate.a = 1.0
 		var tw := create_tween()
@@ -6417,8 +6451,8 @@ func _toggle_muse() -> void:
 	muse_companion = Node3D.new()
 	var orb := MeshInstance3D.new()
 	var sm := SphereMesh.new()
-	sm.radius = 0.22
-	sm.height = 0.44
+	sm.radius = 0.13
+	sm.height = 0.26
 	sm.radial_segments = 24
 	sm.rings = 16
 	orb.mesh = sm
@@ -6429,10 +6463,31 @@ func _toggle_muse() -> void:
 	mat.emission_energy_multiplier = 2.2
 	orb.material_override = mat
 	muse_companion.add_child(orb)
+	# Asinhas de fadinha (esferas achatadas translucidas) + halo fino.
+	for wing_side in [-1.0, 1.0]:
+		var wing := MeshInstance3D.new()
+		var wm := SphereMesh.new()
+		wm.radius = 0.16
+		wm.height = 0.32
+		wm.radial_segments = 14
+		wm.rings = 8
+		wing.mesh = wm
+		wing.scale = Vector3(1.5, 0.55, 0.18)
+		wing.position = Vector3(wing_side * 0.20, 0.05, -0.06)
+		wing.rotation_degrees = Vector3(0, wing_side * 28.0, wing_side * 24.0)
+		var wmat := StandardMaterial3D.new()
+		wmat.albedo_color = Color(0.65, 0.9, 1.0, 0.55)
+		wmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		wmat.emission_enabled = true
+		wmat.emission = Color(0.45, 0.75, 1.0)
+		wmat.emission_energy_multiplier = 0.9
+		wing.material_override = wmat
+		wing.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		muse_companion.add_child(wing)
 	var ring := MeshInstance3D.new()
 	var tm := TorusMesh.new()
-	tm.inner_radius = 0.3
-	tm.outer_radius = 0.36
+	tm.inner_radius = 0.17
+	tm.outer_radius = 0.21
 	ring.mesh = tm
 	ring.rotation_degrees = Vector3(72, 0, 0)
 	var rmat := StandardMaterial3D.new()
@@ -6444,10 +6499,10 @@ func _toggle_muse() -> void:
 	muse_companion.add_child(ring)
 	var label := Label3D.new()
 	label.text = "Xodó ✨"
-	label.font_size = 64
-	label.pixel_size = 0.004
+	label.font_size = 48
+	label.pixel_size = 0.003
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	label.position = Vector3(0, 0.42, 0)
+	label.position = Vector3(0, 0.34, 0)
 	label.modulate = Color(1.0, 0.9, 0.6)
 	label.outline_size = 10
 	muse_companion.add_child(label)
@@ -6463,7 +6518,7 @@ func _toggle_muse() -> void:
 func _update_muse(delta: float) -> void:
 	if muse_companion == null or player == null:
 		return
-	var target := player.global_position + Vector3(-facing.z, 0, facing.x) * 1.1 + Vector3(0, 2.05 + sin(Time.get_ticks_msec() * 0.003) * 0.14, 0)
+	var target := player.global_position + Vector3(-facing.z, 0, facing.x) * 1.35 - facing * 0.55 + Vector3(0, 2.2 + sin(Time.get_ticks_msec() * 0.003) * 0.12, 0)
 	muse_companion.global_position = muse_companion.global_position.lerp(target, clampf(delta * 3.2, 0.0, 1.0))
 	muse_companion.rotation.y += delta * 1.4
 
@@ -6871,13 +6926,22 @@ func _update_boss(delta: float) -> void:
 		return
 	var pos: Vector3 = boss["pos"]
 	var dist := player.global_position.distance_to(pos)
-	if dist < 42.0 and dist > 3.4:
+	if dist < 42.0 and dist > 5.6:
 		var dir := player.global_position - pos
 		dir.y = 0.0
 		pos += dir.normalized() * 3.1 * delta
+		# Nao entra na plataforma das ruinas nem foge longe de casa.
+		var rd := Vector2(pos.x - RUINS.x, pos.z - RUINS.z)
+		if rd.length() < 15.5 and rd.length() > 0.01:
+			pos.x = RUINS.x + rd.normalized().x * 15.5
+			pos.z = RUINS.z + rd.normalized().y * 15.5
+		var hd: Vector3 = pos - (boss["home"] as Vector3)
+		hd.y = 0.0
+		if hd.length() > 36.0:
+			pos = (boss["home"] as Vector3) + hd.normalized() * 36.0
 		boss["yaw"] = atan2(dir.x, dir.z)
 		_play_mob_anim(node, "Gallop")
-	elif dist <= 3.4:
+	elif dist <= 5.6:
 		boss["attack_cd"] = float(boss["attack_cd"]) - delta
 		if float(boss["attack_cd"]) <= 0.0 and not invincible:
 			boss["attack_cd"] = 1.4
@@ -6894,7 +6958,7 @@ func _update_boss(delta: float) -> void:
 	var hover := 0.55 + sin(Time.get_ticks_msec() * 0.0016) * 0.35
 	node.global_position = pos + Vector3(0, hover, 0)
 	node.rotation.y = lerp_angle(node.rotation.y, float(boss["yaw"]), clampf(delta * 4.0, 0.0, 1.0))
-	node.rotation.x = lerpf(node.rotation.x, 0.16 if dist < 42.0 and dist > 3.4 else 0.0, clampf(delta * 3.0, 0.0, 1.0))
+	node.rotation.x = lerpf(node.rotation.x, 0.16 if dist < 42.0 and dist > 5.6 else 0.0, clampf(delta * 3.0, 0.0, 1.0))
 
 func _update_rpg(delta: float) -> void:
 	_update_boss(delta)

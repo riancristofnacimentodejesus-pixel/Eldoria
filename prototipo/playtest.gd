@@ -575,6 +575,79 @@ func _ready() -> void:
 	g.dev_admin_free = true; g.admin_unlocked = true
 	g._chat_command("/help")
 	check("help admin ve comandos", str(g.chat_lines[-1]).contains("/bloquear") or str(g.chat_lines[-2]).contains("Comandos"))
+
+	# ===== Build 181: bugs do video/prints do Ryan =====
+	g.day_time = 10.0
+	g.mounted = ""
+	g.fly_mode = false
+	# Lago: entrar nadando, boiar na superficie certa, sair andando.
+	g.player.global_position = Vector3(74.0, 1.2, -30.0)
+	g.cam_yaw = 0.6
+	g.cam_pitch = 0.35
+	g.cam_dist = 8.0
+	await wait_sec(2.0)
+	check("lago nada na superficie", g.swimming and g.player.global_position.y > -1.15 and g.player.global_position.y < 0.35,
+		"y=%.2f swim=%s anim=%s" % [g.player.global_position.y, g.swimming, g.hero_anim_state])
+	await shot("28-lago-nadando.png")
+	g.cam_yaw = -PI * 0.5
+	g.joy_vec = Vector2(0, -1)
+	await wait_sec(4.5)
+	g.joy_vec = Vector2.ZERO
+	check("lago sai andando margem", not g.swimming and g.player.global_position.x > 96.0,
+		"x=%.1f y=%.2f swim=%s" % [g.player.global_position.x, g.player.global_position.y, g.swimming])
+	await shot("29-lago-margem.png")
+	# Bancos fora da rua/diagonal, vista de cima sem disco piscando.
+	g.player.global_position = Vector3(g.CITY_CENTER.x + 12.5, 4.2, g.CITY_CENTER.z + 13.0)
+	g.cam_yaw = 0.0
+	g.cam_pitch = 0.82
+	g.cam_dist = 11.0
+	await wait_sec(1.2)
+	await shot("30-bancos-de-cima.png")
+	check("camera pitch limitado", g.cam_pitch <= 0.83, "pitch=%.2f" % g.cam_pitch)
+	# Xodo fadinha pequena ao lado, sem tampar a tela.
+	if g.muse_companion == null:
+		g._toggle_muse()
+	g.player.global_position = Vector3(g.CITY_CENTER.x - 10.0, 3.6, g.CITY_CENTER.z + 10.0)
+	g.cam_yaw = 2.4
+	g.cam_pitch = 0.25
+	g.cam_dist = 6.0
+	await wait_sec(1.5)
+	check("xodo companheiro pequeno", g.muse_companion != null and g.muse_companion.global_position.distance_to(g.player.global_position) < 3.2,
+		"dist=%.2f" % (g.muse_companion.global_position.distance_to(g.player.global_position) if g.muse_companion else -1.0))
+	await shot("31-xodo-fadinha.png")
+	# Impulso sem dano zero; status some sozinho.
+	g.damage_numbers.clear()
+	g.mp_value = 100.0
+	g._magic_dash()
+	await wait_sec(0.4)
+	check("impulso sem dano zero", g.damage_numbers.is_empty(), "numeros=%d" % g.damage_numbers.size())
+	g._show_status("teste status some")
+	g.status_timer = 0.05
+	await wait_sec(0.5)
+	check("status some sozinho", g.status_label.modulate.a < 0.1, "alpha=%.2f" % g.status_label.modulate.a)
+	# Guardiao nao entra nas ruinas.
+	if not g.boss.is_empty():
+		g.boss["hp"] = g.boss["max_hp"]
+		g.boss["dead"] = 0.0
+		g.boss["pos"] = Vector3(g.RUINS.x + 26.0, 3.0, g.RUINS.z + 18.0)
+		g.player.global_position = Vector3(g.RUINS.x, 4.4, g.RUINS.z)
+		for bi in 24:
+			g._update_boss(0.25)
+		var bd := Vector2((g.boss["pos"] as Vector3).x - g.RUINS.x, (g.boss["pos"] as Vector3).z - g.RUINS.z).length()
+		check("guardiao fora das ruinas", bd >= 15.0, "dist_ruinas=%.1f" % bd)
+		g.cam_yaw = atan2(g.player.global_position.x - (g.boss["pos"] as Vector3).x, g.player.global_position.z - (g.boss["pos"] as Vector3).z)
+		g.cam_pitch = 0.3
+		g.cam_dist = 9.0
+		await wait_sec(1.0)
+		await shot("32-guardiao-ruinas.png")
+	# Perf lago.
+	g.player.global_position = Vector3(52.0, 3.0, -8.0)
+	g.cam_yaw = -0.9
+	g.cam_pitch = 0.35
+	await wait_sec(1.2)
+	var st_lake: Dictionary = g.get_fps_stats()
+	print("PLAYTEST_PERF lago draw=", st_lake["draw_calls"], " prim=", st_lake["primitives"])
+	await shot("33-lago-perf.png")
 	var fails := 0
 	for r in results:
 		if r.begins_with("FAIL"):
