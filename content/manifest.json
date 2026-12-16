@@ -1,5 +1,5 @@
 {
-  "version": 7,
+  "version": 8,
   "files": [
     {
       "name": "hero_male.glb",
@@ -339,7 +339,7 @@
     },
     {
       "name": "mob_sheep.glb",
-      "url": "https://static.poly.pizza/d42145b6-ae20-48cd-ba36-63b03f901c32.glb",
+      "url": "https://raw.githubusercontent.com/riancristofnacimentodejesus-pixel/Eldoria/main/content/files/mob_sheep.glb.gz.b64",
       "sha256": "0b259e1a5dbf4463901667e11529f229193a6f3869cecf30508f8cb5bbe3131f",
       "size": 223324,
       "essential": false,
@@ -432,6 +432,22 @@
       "size": 2694168,
       "essential": false,
       "priority": 2
+    },
+    {
+      "name": "horse_war.glb",
+      "url": "https://raw.githubusercontent.com/riancristofnacimentodejesus-pixel/Eldoria/main/content/files/horse_war.glb.gz.b64",
+      "sha256": "f3fdd88000577a8d149009213b7a10139a8480d6fa277c4cdd3896ae64b2236a",
+      "size": 1188888,
+      "essential": false,
+      "priority": 5
+    },
+    {
+      "name": "horse_vila.glb",
+      "url": "https://raw.githubusercontent.com/riancristofnacimentodejesus-pixel/Eldoria/main/content/files/horse_vila.glb.gz.b64",
+      "sha256": "2fb1d242ca0119dfa247a96e09d5ae430eb01c6d209c60ce25c05159dbfd37a9",
+      "size": 1452856,
+      "essential": false,
+      "priority": 5
     }
   ]
 }

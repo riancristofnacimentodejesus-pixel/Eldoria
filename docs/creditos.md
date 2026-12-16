@@ -112,3 +112,10 @@ para o projeto (livres, sem terceiros). Comando de amor usa, a pedido do
 Ryan e só para uso privado, o áudio do vídeo que ele enviou; a substituta
 livre pronta para publicação é `musica_amor_livre` (tema romântico
 original do projeto, mesma licença livre dos outros temas).
+
+- Cavalos: "War Horse" (montaria, pelagem escurecida) e "Draft Horse"
+  (castanho solto na vila) por vinish.dev
+  (https://vinish.dev/free-3d-models/horses), CC BY 4.0, simplificados
+  para o Redmi A5. O cavalo de guerra original escolhido (Warhorse Lite,
+  Literock Studios) não baixou pelo itch.io nesta máquina; foi usado o
+  cavalo de guerra com armadura e sela equivalente, marrom escuro.
