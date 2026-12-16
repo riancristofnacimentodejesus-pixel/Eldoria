@@ -673,3 +673,4 @@ func _ready() -> void:
 # build 181: CI falhou na instalacao de ferramentas; republicando a mesma correcao.
 
 # Build 184: CI falhou ao iniciar o container (infraestrutura); republicando igual.
+# Republicando de novo: container do CI nao iniciou.
