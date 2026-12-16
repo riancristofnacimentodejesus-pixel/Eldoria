@@ -3,17 +3,17 @@
   "files": [
     {
       "name": "hero_male.glb",
-      "url": "https://raw.githubusercontent.com/riancristofnacimentodejesus-pixel/Eldoria/main/content/files/hero_male.glb.b64",
+      "url": "https://raw.githubusercontent.com/riancristofnacimentodejesus-pixel/Eldoria/main/content/files/hero_male.glb.gz.b64",
       "sha256": "3c56cfdc1027edd0e4059beaf25016de46dc1ffaa769d10b7037bdf0a23aa542",
-      "size": 6499448,
+      "size": 1966356,
       "essential": true,
       "priority": 0
     },
     {
       "name": "hero_vivi.glb",
-      "url": "https://raw.githubusercontent.com/riancristofnacimentodejesus-pixel/Eldoria/main/content/files/hero_vivi.glb.b64",
+      "url": "https://raw.githubusercontent.com/riancristofnacimentodejesus-pixel/Eldoria/main/content/files/hero_vivi.glb.gz.b64",
       "sha256": "64c867167c73e62a6db23ea6d95dc02f809fe2296a47b6c4453c139d9bfc6d46",
-      "size": 6152748,
+      "size": 2301280,
       "essential": true,
       "priority": 0
     },

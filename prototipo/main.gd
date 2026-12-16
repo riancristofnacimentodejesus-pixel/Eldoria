@@ -117,8 +117,8 @@ const KAYKIT_BASE_URL := "https://raw.githubusercontent.com/KayKit-Game-Assets/K
 # mesmo hash, o arquivo embutido é usado e nada baixa. Se pedir hash
 # diferente, baixa a versão nova para o cache (que passa a ter prioridade).
 const EMBEDDED_ASSETS := {
-	"hero_male.glb": {"sha256": "3c56cfdc1027edd0e4059beaf25016de46dc1ffaa769d10b7037bdf0a23aa542", "size": 6499448, "essential": true, "priority": 0},
-	"hero_vivi.glb": {"sha256": "64c867167c73e62a6db23ea6d95dc02f809fe2296a47b6c4453c139d9bfc6d46", "size": 6152752, "essential": true, "priority": 0},
+	"hero_male.glb": {"sha256": "3c56cfdc1027edd0e4059beaf25016de46dc1ffaa769d10b7037bdf0a23aa542", "size": 1966356, "essential": true, "priority": 0},
+	"hero_vivi.glb": {"sha256": "64c867167c73e62a6db23ea6d95dc02f809fe2296a47b6c4453c139d9bfc6d46", "size": 2301280, "essential": true, "priority": 0},
 	"pine.glb": {"sha256": "4902bbecd22a9503871f48e5815f33dd7d51f4077299c16e0dd968217e46d435", "size": 2228032, "essential": true, "priority": 1},
 	"tree_a.glb": {"sha256": "f38d3e28803609be98fc0fe2d3315f505ae2cd338168f12fec1f93299b4d39b6", "size": 2430844, "essential": true, "priority": 1},
 	"tree_b.glb": {"sha256": "2bbb3d68b88f9d05cddcc1d6d9cd1ec83c8652eda62bc26e973dee2b870415a9", "size": 2385192, "essential": true, "priority": 1},
@@ -160,8 +160,8 @@ const ASSET_URLS := {
 	"grass.glb": "https://static.poly.pizza/0a84d74b-eb09-4794-ad58-dd10eed6b11e.glb",
 	# Personagens anime VRoid CC0 otimizados, hospedados no repo em base64
 	# (o conector do GitHub só publica texto); o jogo decodifica ao baixar.
-	"hero_male.glb": "https://raw.githubusercontent.com/riancristofnacimentodejesus-pixel/Eldoria/main/content/files/hero_male.glb.b64",
-	"hero_vivi.glb": "https://raw.githubusercontent.com/riancristofnacimentodejesus-pixel/Eldoria/main/content/files/hero_vivi.glb.b64",
+	"hero_male.glb": "https://raw.githubusercontent.com/riancristofnacimentodejesus-pixel/Eldoria/main/content/files/hero_male.glb.gz.b64",
+	"hero_vivi.glb": "https://raw.githubusercontent.com/riancristofnacimentodejesus-pixel/Eldoria/main/content/files/hero_vivi.glb.gz.b64",
 	"leafy_grass_diff.jpg": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/leafy_grass/leafy_grass_diff_1k.jpg",
 	"leafy_grass_nor_gl.jpg": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/leafy_grass/leafy_grass_nor_gl_1k.jpg",
 	"forest_ground_04_diff.jpg": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/forest_ground_04/forest_ground_04_diff_1k.jpg",
@@ -1723,6 +1723,8 @@ func _on_download_completed(result: int, code: int, _headers: PackedStringArray,
 	if ok and str(item["url"]).ends_with(".b64"):
 		# Conteúdo hospedado em base64 no repo: decodifica e só então valida.
 		var decoded := Marshalls.base64_to_raw(FileAccess.get_file_as_string(part_path))
+		if ok and str(item["url"]).ends_with(".gz.b64"):
+			decoded = decoded.decompress_dynamic(32 * 1024 * 1024, FileAccess.COMPRESSION_GZIP)
 		ok = decoded.size() > 1024
 		if ok:
 			var out := FileAccess.open(part_path, FileAccess.WRITE)
