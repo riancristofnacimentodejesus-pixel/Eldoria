@@ -379,6 +379,137 @@ func _ready() -> void:
 	g.run_held = false
 	await shot("11-cavalo.png")
 	check("cavalo galopa", g.move_speed_now >= 0.0, "vel=%.1f" % g.move_speed_now)
+
+	# ===== Build 178: bugs dos prints do Ryan =====
+	g.day_time = 10.0
+	g.mounted = ""
+	g.fly_mode = false
+	# Chat cheio: campo de enviar sempre visível dentro do painel.
+	g.chat_panel.visible = true
+	for ci in 30:
+		g._chat_receive("Teste", "mensagem numero %d para encher o chat do Ryan" % ci)
+	g._chat_command("/help")
+	await wait_sec(0.8)
+	var panel_rect: Rect2 = g.chat_panel.get_global_rect()
+	var input_rect: Rect2 = g.chat_input.get_global_rect()
+	check("chat campo visivel cheio", panel_rect.encloses(input_rect) and g.chat_input.visible,
+		"painel=%s campo=%s" % [str(panel_rect), str(input_rect)])
+	await shot("16-chat-cheio.png")
+	g._close_chat()
+	# Ponte andando (sem correr/pular), dos dois lados da entrada oeste.
+	var bcx: float = g.river_x(g.BRIDGE_Z)
+	g.player.global_position = Vector3(bcx - 21.0, g.height_at(bcx - 21.0, g.BRIDGE_Z) + 0.6, g.BRIDGE_Z)
+	g.cam_yaw = -PI * 0.5
+	g.cam_pitch = 0.25
+	g.cam_dist = 8.0
+	g.run_held = false
+	g.joy_vec = Vector2(0, -1)
+	await wait_sec(5.0)
+	g.joy_vec = Vector2.ZERO
+	check("ponte atravessa andando", g.player.global_position.x > bcx + 8.0,
+		"x=%.1f centro=%.1f y=%.1f" % [g.player.global_position.x, bcx, g.player.global_position.y])
+	await shot("17-ponte-andando.png")
+	# Vale -> cidade: sem faixa sem chão na borda do vale.
+	g.player.global_position = Vector3(178.0, g.ground_height_at(178.0, 42.0) + 6.0, 42.0)
+	g.cam_yaw = -PI * 0.5
+	g.cam_pitch = 0.55
+	g.cam_dist = 14.0
+	for fi in 12:
+		g._update_chunks(1.0)
+		await wait_sec(0.25)
+	check("borda vale-cidade com chao", g.chunks.has("2,0") and g.far_terrain != null,
+		"chunks=%d far=%s" % [g.chunks.size(), str(g.far_terrain != null)])
+	await shot("18-vale-cidade-sem-buraco.png")
+	# Fonte a pé: não atravessa a bacia.
+	g.player.global_position = Vector3(g.CITY_CENTER.x, 3.6, g.CITY_CENTER.z + 15.0)
+	g.cam_yaw = 0.0
+	g.cam_pitch = 0.35
+	g.cam_dist = 9.0
+	g.joy_vec = Vector2(0, -1)
+	g.run_held = true
+	await wait_sec(3.0)
+	g.joy_vec = Vector2.ZERO
+	g.run_held = false
+	var fdist := Vector2(g.player.global_position.x - g.CITY_CENTER.x, g.player.global_position.z - g.CITY_CENTER.z).length()
+	check("fonte nao atravessa a pe", fdist >= 4.9, "dist=%.2f" % fdist)
+	await shot("19-fonte-bacia.png")
+	# Fonte montado: cavalo para ao lado, sem atravessar/deitar dentro.
+	g.player.global_position = Vector3(g.CITY_CENTER.x, 4.6, g.CITY_CENTER.z - 17.0)
+	g.mounted = "horse"
+	g.horse_pos = g.player.global_position - Vector3(0, 1.55, 0)
+	g.cam_yaw = PI
+	g.joy_vec = Vector2(0, -1)
+	g.run_held = true
+	await wait_sec(3.0)
+	g.joy_vec = Vector2.ZERO
+	g.run_held = false
+	fdist = Vector2(g.player.global_position.x - g.CITY_CENTER.x, g.player.global_position.z - g.CITY_CENTER.z).length()
+	check("fonte nao atravessa montado", fdist >= 6.1, "dist=%.2f" % fdist)
+	await shot("20-cavalo-ao-lado-da-fonte.png")
+	g.mounted = ""
+	# Cavalo solto longe da fonte (pasto) e NPCs fora da bacia.
+	var vila_dist := 999.0
+	for m in g.mobs:
+		if m["kind"] == "horse_vila":
+			vila_dist = Vector2((m["pos"] as Vector3).x - g.CITY_CENTER.x, (m["pos"] as Vector3).z - g.CITY_CENTER.z).length()
+	check("cavalo solto no pasto", vila_dist > 30.0, "dist_fonte=%.1f" % vila_dist)
+	# Voo bem longe: chão continua (terreno distante), cidade não flutua no nada.
+	g.fly_mode = true
+	g.player.global_position = Vector3(820.0, 85.0, -420.0)
+	g.cam_yaw = 2.4
+	g.cam_pitch = 0.7
+	g.cam_dist = 16.0
+	for fi in 8:
+		g._update_chunks(1.0)
+		await wait_sec(0.3)
+	check("chao longe existe", g.far_terrain != null and g.far_terrain_center.distance_to(Vector2(820, -420)) < 200.0,
+		"centro=%s" % str(g.far_terrain_center))
+	await shot("21-voo-longe-chao.png")
+	g.fly_mode = false
+	# Mochila + banner sem sobrepor.
+	g.player.global_position = Vector3(g.CITY_CENTER.x - 14.0, 3.6, g.CITY_CENTER.z + 14.0)
+	g._open_backpack()
+	g._show_banner("Teste de banner da build 178")
+	await wait_sec(0.7)
+	check("mochila abre 178", g.rpg_panel.visible)
+	await shot("22-mochila-banner.png")
+	g.rpg_panel.visible = false
+	# Doca detalhada e mob sem oval.
+	g.player.global_position = Vector3(27.0, 3.0, 116.0)
+	g.cam_yaw = 2.8
+	g.cam_pitch = 0.45
+	await wait_sec(1.0)
+	await shot("23-doca-detalhada.png")
+	var fallback_mob: Node3D = g._mob_visual("wolf", Color(0.55, 0.55, 0.6))
+	g.add_child(fallback_mob)
+	fallback_mob.global_position = Vector3(g.SPAWN.x + 3.0, g.height_at(g.SPAWN.x + 3.0, g.SPAWN.z) , g.SPAWN.z)
+	g.player.global_position = Vector3(g.SPAWN.x, g.height_at(g.SPAWN.x, g.SPAWN.z) + 0.6, g.SPAWN.z + 5.0)
+	g.cam_yaw = 0.0
+	g.cam_dist = 7.0
+	await wait_sec(0.8)
+	await shot("24-mob-sem-oval.png")
+	fallback_mob.queue_free()
+	# Essenciais embutidos: herói não depende de download.
+	var plan: Dictionary = g._plan_downloads(g._fallback_manifest())
+	var hero_needs_download := false
+	for item in plan["essential"]:
+		if str(item["name"]).begins_with("hero_"):
+			hero_needs_download = true
+	check("heroi embutido offline", not hero_needs_download,
+		"essenciais_pendentes_local=%d (no APK o CI embute assets/visual)" % (plan["essential"] as Array).size())
+	# Perf: cidade e vale (draw calls/primitivas, sem prometer FPS).
+	g.player.global_position = Vector3(g.CITY_CENTER.x - 18.0, 5.0, g.CITY_CENTER.z + 18.0)
+	g.cam_yaw = -0.7
+	await wait_sec(1.2)
+	var st_city: Dictionary = g.get_fps_stats()
+	print("PLAYTEST_PERF cidade draw=", st_city["draw_calls"], " prim=", st_city["primitives"])
+	await shot("25-cidade-perf.png")
+	g.player.global_position = Vector3(g.SPAWN.x, g.height_at(g.SPAWN.x, g.SPAWN.z) + 2.0, g.SPAWN.z)
+	g.cam_yaw = 0.6
+	await wait_sec(1.2)
+	var st_vale: Dictionary = g.get_fps_stats()
+	print("PLAYTEST_PERF vale draw=", st_vale["draw_calls"], " prim=", st_vale["primitives"])
+	await shot("26-vale-perf.png")
 	var fails := 0
 	for r in results:
 		if r.begins_with("FAIL"):
