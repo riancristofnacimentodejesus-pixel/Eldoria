@@ -244,6 +244,21 @@ var joy_vec := Vector2.ZERO
 var cam_touch_id := -1
 var run_held := false
 var jump_queued := false
+var jump_held := false
+var joy_smooth := Vector2.ZERO
+var fly_hvel := Vector3.ZERO
+var fly_bank := 0.0
+# Configurações (salvas): sons, câmera e HUD.
+var cfg_vol_musica := 0.8
+var cfg_vol_ambiente := 0.8
+var cfg_cam_sens := 1.0
+var cfg_cam_invert := false
+var cfg_hud_scale := 1.0
+var cfg_hud_alpha := 1.0
+var cfg_hud_y := 0.0
+var settings_panel: PanelContainer
+var action_buttons_box: VBoxContainer
+var hud_icon_buttons: Array = []
 var joy_base: Panel
 var joy_knob: Panel
 var status_label: Label
@@ -495,7 +510,7 @@ func _build_opening_video() -> bool:
 	opening_player.offset_right = 0.0
 	opening_player.offset_bottom = 0.0
 	var title := Label.new()
-	title.text = "ELDORIA"
+	title.text = "CRÔNICA VÉU"
 	title.add_theme_font_size_override("font_size", 54)
 	title.add_theme_color_override("font_color", Color(1.0, 0.92, 0.7))
 	title.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
@@ -1029,7 +1044,7 @@ func _build_player() -> void:
 	pitch_node = Node3D.new()
 	yaw_node.add_child(pitch_node)
 	spring = SpringArm3D.new()
-	spring.spring_length = cam_dist
+	spring.spring_length = cam_dist + (2.6 if fly_mode else 0.0)
 	spring.margin = 0.35
 	pitch_node.add_child(spring)
 	camera = Camera3D.new()
@@ -1097,7 +1112,7 @@ func _build_hud() -> void:
 	vb.add_theme_constant_override("separation", 5)
 	top.add_child(vb)
 	var title := Label.new()
-	title.text = "ELDORIA  •  Vale do Véu"
+	title.text = "CRÔNICA VÉU  •  Eldoria"
 	title.add_theme_font_size_override("font_size", 24)
 	title.add_theme_color_override("font_color", Color(1.0, 0.9, 0.62))
 	vb.add_child(title)
@@ -1172,34 +1187,164 @@ func _build_hud() -> void:
 	root.add_child(joy_knob)
 	_update_joy_visual()
 	var buttons := VBoxContainer.new()
-	buttons.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	buttons.position = Vector2(-178, -356)
+	action_buttons_box = buttons
+	buttons.anchor_left = 1.0
+	buttons.anchor_right = 1.0
+	buttons.anchor_top = 1.0
+	buttons.anchor_bottom = 1.0
+	buttons.offset_left = -124.0
+	buttons.offset_right = -28.0
+	buttons.offset_top = -448.0
+	buttons.offset_bottom = -28.0
+	buttons.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	buttons.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	buttons.add_theme_constant_override("separation", 12)
 	root.add_child(buttons)
-	for spec in [["ATACAR", "attack"], ["ARMA: Espada", "weapon"], ["PULAR", "jump"], ["CORRER", "run"]]:
+	for spec in [["atacar", "attack", "Atacar"], ["espada", "weapon", "Trocar arma"],
+			["pular", "jump", "Pular / subir voando"], ["correr", "run", "Correr / descer voando"]]:
 		var b := Button.new()
-		b.text = spec[0]
-		b.custom_minimum_size = Vector2(150, 64)
-		b.add_theme_font_size_override("font_size", 21)
-		b.add_theme_stylebox_override("normal", _panel_style(Color(0.04, 0.1, 0.18, 0.62), 36))
-		b.add_theme_stylebox_override("pressed", _panel_style(Color(0.16, 0.42, 0.8, 0.78), 36))
+		b.custom_minimum_size = Vector2(96, 96)
+		b.add_theme_stylebox_override("normal", _panel_style(Color(0.04, 0.1, 0.18, 0.62), 48))
+		b.add_theme_stylebox_override("pressed", _panel_style(Color(0.16, 0.42, 0.8, 0.78), 48))
+		_set_button_icon(b, spec[0], spec[2])
 		if spec[1] == "attack":
 			b.button_down.connect(func() -> void: _attack())
 		elif spec[1] == "weapon":
 			weapon_label = b
 			b.button_down.connect(func() -> void: _cycle_weapon())
 		elif spec[1] == "jump":
-			b.button_down.connect(func() -> void: jump_queued = true)
+			b.button_down.connect(func() -> void:
+				jump_queued = true
+				jump_held = true)
+			b.button_up.connect(func() -> void: jump_held = false)
 		else:
 			b.button_down.connect(func() -> void: run_held = true)
 			b.button_up.connect(func() -> void: run_held = false)
 		buttons.add_child(b)
+	_build_settings_button(root)
+
+
+## Ícones livres do game-icons.net (CC BY 3.0, crédito em docs/creditos.md):
+## botão vira desenho, sem nome escrito; o nome fica no tooltip.
+func _set_button_icon(b: Button, icon_name: String, label: String) -> void:
+	var path := "res://prototipo/icons/" + icon_name + ".svg"
+	if ResourceLoader.exists(path):
+		b.icon = load(path) as Texture2D
+	b.expand_icon = true
+	b.add_theme_constant_override("icon_max_width", 62)
+	b.clip_contents = true
+	b.text = ""
+	b.tooltip_text = label
+	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if not hud_icon_buttons.has(b):
+		hud_icon_buttons.append(b)
+		b.set_meta("base_size", b.custom_minimum_size)
+
+
+func _build_settings_button(root: Control) -> void:
+	var btn := Button.new()
+	btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	btn.position = Vector2(-92, 140)
+	btn.custom_minimum_size = Vector2(72, 64)
+	btn.add_theme_stylebox_override("normal", _panel_style(Color(0.04, 0.1, 0.18, 0.66), 30))
+	_set_button_icon(btn, "config", "Configurações")
+	btn.pressed.connect(func() -> void: _toggle_settings(root))
+	root.add_child(btn)
+	_apply_settings()
+
+func _settings_slider(vb: VBoxContainer, titulo: String, min_v: float, max_v: float,
+		valor: float, ao_mudar: Callable) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	var lab := Label.new()
+	lab.text = titulo
+	lab.custom_minimum_size = Vector2(300, 0)
+	lab.add_theme_font_size_override("font_size", 20)
+	row.add_child(lab)
+	var slider := HSlider.new()
+	slider.min_value = min_v
+	slider.max_value = max_v
+	slider.step = 0.01
+	slider.value = valor
+	slider.custom_minimum_size = Vector2(280, 44)
+	slider.value_changed.connect(ao_mudar)
+	row.add_child(slider)
+	vb.add_child(row)
+
+func _toggle_settings(root: Control) -> void:
+	if settings_panel != null:
+		settings_panel.visible = not settings_panel.visible
+		return
+	settings_panel = PanelContainer.new()
+	settings_panel.set_anchors_preset(Control.PRESET_CENTER)
+	settings_panel.position = Vector2(-340, -320)
+	settings_panel.custom_minimum_size = Vector2(680, 640)
+	settings_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.03, 0.06, 0.12, 0.95), 20))
+	root.add_child(settings_panel)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 10)
+	settings_panel.add_child(vb)
+	var header := HBoxContainer.new()
+	var title := Label.new()
+	title.text = "⚙️ Configurações"
+	title.add_theme_font_size_override("font_size", 28)
+	header.add_child(title)
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(spacer)
+	var close_btn := Button.new()
+	close_btn.text = "✕"
+	close_btn.custom_minimum_size = Vector2(56, 48)
+	close_btn.add_theme_font_size_override("font_size", 22)
+	close_btn.pressed.connect(func() -> void: settings_panel.visible = false)
+	header.add_child(close_btn)
+	vb.add_child(header)
+	var gfx := HBoxContainer.new()
+	gfx.add_theme_constant_override("separation", 10)
+	var gfx_lab := Label.new()
+	gfx_lab.text = "Gráficos"
+	gfx_lab.custom_minimum_size = Vector2(300, 0)
+	gfx_lab.add_theme_font_size_override("font_size", 20)
+	gfx.add_child(gfx_lab)
+	for q in 3:
+		var qb := Button.new()
+		qb.text = QUALITY_NAMES[q]
+		qb.custom_minimum_size = Vector2(88, 48)
+		qb.add_theme_font_size_override("font_size", 18)
+		qb.pressed.connect(func() -> void:
+			quality = q
+			_apply_quality()
+			_save_settings())
+		gfx.add_child(qb)
+	vb.add_child(gfx)
+	_settings_slider(vb, "Volume da música", 0.0, 1.0, cfg_vol_musica,
+		func(v: float) -> void: cfg_vol_musica = v; _save_settings())
+	_settings_slider(vb, "Volume do ambiente", 0.0, 1.0, cfg_vol_ambiente,
+		func(v: float) -> void: cfg_vol_ambiente = v; _save_settings())
+	_settings_slider(vb, "Sensibilidade da câmera", 0.4, 2.2, cfg_cam_sens,
+		func(v: float) -> void: cfg_cam_sens = v; _save_settings())
+	var inv := CheckBox.new()
+	inv.text = "Inverter câmera (vertical)"
+	inv.button_pressed = cfg_cam_invert
+	inv.add_theme_font_size_override("font_size", 20)
+	inv.toggled.connect(func(on: bool) -> void: cfg_cam_invert = on; _save_settings())
+	vb.add_child(inv)
+	_settings_slider(vb, "Tamanho dos botões (HUD)", 0.75, 1.35, cfg_hud_scale,
+		func(v: float) -> void: cfg_hud_scale = v; _save_settings())
+	_settings_slider(vb, "Transparência dos botões", 0.35, 1.0, cfg_hud_alpha,
+		func(v: float) -> void: cfg_hud_alpha = v; _save_settings())
+	_settings_slider(vb, "Posição dos botões (altura)", -140.0, 60.0, cfg_hud_y,
+		func(v: float) -> void: cfg_hud_y = v; _save_settings())
+	var note := Label.new()
+	note.text = "Tudo salva sozinho e fica do seu jeito na próxima abertura 💛"
+	note.add_theme_font_size_override("font_size", 17)
+	vb.add_child(note)
 
 func _update_joy_visual() -> void:
 	var viewport := get_viewport().get_visible_rect().size
 	var base_pos := Vector2(34, viewport.y - 184) if not joy_active else joy_origin - Vector2(75, 75)
 	joy_base.position = base_pos
-	joy_knob.position = base_pos + Vector2(44, 44) + joy_vec * 42.0
+	joy_knob.position = base_pos + Vector2(44, 44) + joy_vec * 40.0
 
 func _unhandled_input(event: InputEvent) -> void:
 	if loading_active:
@@ -1226,23 +1371,42 @@ func _unhandled_input(event: InputEvent) -> void:
 		var d := event as InputEventScreenDrag
 		if d.index == joy_id:
 			var delta := d.position - joy_origin
-			joy_vec = delta / 58.0
+			# Origem acompanha o dedo além do raio: nunca trava na borda
+			# nem inverte quando o dedo passa do centro.
+			if delta.length() > 52.0:
+				joy_origin += delta - delta.normalized() * 52.0
+				delta = d.position - joy_origin
+			joy_vec = delta / 52.0
 			if joy_vec.length() > 1.0:
 				joy_vec = joy_vec.normalized()
 			_update_joy_visual()
 		elif d.index == cam_touch_id:
-			cam_yaw -= d.relative.x * 0.005
-			cam_pitch = clampf(cam_pitch + d.relative.y * 0.004, 0.05, 1.05)
+			cam_yaw -= d.relative.x * 0.005 * cfg_cam_sens
+			var pitch_dir := -1.0 if cfg_cam_invert else 1.0
+			cam_pitch = clampf(cam_pitch + d.relative.y * 0.004 * cfg_cam_sens * pitch_dir, -0.25, 1.15)
 	elif event is InputEventMouseMotion and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
 		var m := event as InputEventMouseMotion
-		cam_yaw -= m.relative.x * 0.005
-		cam_pitch = clampf(cam_pitch + m.relative.y * 0.004, 0.05, 1.05)
+		cam_yaw -= m.relative.x * 0.005 * cfg_cam_sens
+		var pitch_dir2 := -1.0 if cfg_cam_invert else 1.0
+		cam_pitch = clampf(cam_pitch + m.relative.y * 0.004 * cfg_cam_sens * pitch_dir2, -0.25, 1.15)
 	elif event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_WHEEL_UP and mb.pressed:
 			cam_dist = clampf(cam_dist - 0.7, 4.5, 14.0)
 		elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN and mb.pressed:
 			cam_dist = clampf(cam_dist + 0.7, 4.5, 14.0)
+
+func _move_input(delta: float) -> Vector2:
+	var raw := _input_vector()
+	var mag := raw.length()
+	var target := Vector2.ZERO
+	if mag > 0.14:  # zona morta: dedo parado não anda sozinho
+		target = raw.normalized() * clampf((mag - 0.14) / 0.86, 0.0, 1.0)
+	# Suavização: resposta firme sem tranco nem atraso perceptível.
+	joy_smooth = joy_smooth.lerp(target, clampf(delta * 14.0, 0.0, 1.0))
+	if target == Vector2.ZERO and joy_smooth.length() < 0.03:
+		joy_smooth = Vector2.ZERO
+	return joy_smooth
 
 func _input_vector() -> Vector2:
 	var v := Vector2.ZERO
@@ -1271,14 +1435,17 @@ func water_level_at(x: float, z: float) -> float:
 func _physics_process(delta: float) -> void:
 	if player == null or loading_active:
 		return
-	var input := _input_vector()
+	var input := _move_input(delta)
 	var forward := Vector3(-sin(cam_yaw), 0, -cos(cam_yaw))
 	var right := Vector3(cos(cam_yaw), 0, -sin(cam_yaw))
 	var wish := (right * input.x - forward * input.y)
 	if wish.length() > 1.0:
 		wish = wish.normalized()
-	var running := run_held or Input.is_key_pressed(KEY_SHIFT)
+	var joy_mag := input.length()
+	var running := (run_held and not fly_mode) or Input.is_key_pressed(KEY_SHIFT) or joy_mag > 0.92
 	var speed := 8.6 if running else 5.2
+	if fly_mode:
+		speed = 19.0 if Input.is_key_pressed(KEY_SHIFT) else 13.5
 	if mounted == "horse":
 		speed = 14.5 if running else 9.0
 	speed *= speed_mult * (1.0 + int(skills.get("velocidade", 0)) * 0.06)
@@ -1319,7 +1486,21 @@ func _physics_process(delta: float) -> void:
 	if swimming or in_shallow_water:
 		horizontal += river_current_at(player.global_position) * (1.0 if swimming else 0.45)
 	if fly_mode:
-		vel_y = 6.5 if (jump_queued or Input.is_key_pressed(KEY_SPACE)) else (-6.5 if running else 0.0)
+		# Voo de verdade: subir segurando PULAR, descer segurando CORRER,
+		# pairar suave no meio e pouso macio perto do chão.
+		var target_vy := 0.0
+		if jump_held or Input.is_key_pressed(KEY_SPACE):
+			target_vy = 7.5
+		elif run_held or Input.is_key_pressed(KEY_CTRL):
+			target_vy = -7.0
+		else:
+			target_vy = sin(Time.get_ticks_msec() * 0.0022) * 0.35
+		var ground_d := player.global_position.y - ground_height_at(player.global_position.x, player.global_position.z)
+		if target_vy < 0.0 and ground_d < 2.4:
+			target_vy = maxf(target_vy, -0.6 - ground_d * 1.4)
+		vel_y = move_toward(vel_y, target_vy, 16.0 * delta)
+		fly_hvel = fly_hvel.lerp(horizontal, clampf(delta * 3.2, 0.0, 1.0))
+		horizontal = fly_hvel
 	elif swimming:
 		var float_y := water_y - 0.82  # peito na água, cabeça fora
 		swim_boost_timer = maxf(swim_boost_timer - delta, 0.0)
@@ -1342,6 +1523,8 @@ func _physics_process(delta: float) -> void:
 	else:
 		vel_y = maxf(vel_y - 21.0 * delta, -28.0)
 	jump_queued = false
+	if not fly_mode:
+		fly_hvel = horizontal
 	player.velocity = Vector3(horizontal.x, vel_y, horizontal.z)
 	player.move_and_slide()
 	if mounted == "horse":
@@ -1381,7 +1564,15 @@ func _physics_process(delta: float) -> void:
 	if wish.length() > 0.12:
 		facing = facing.slerp(wish.normalized(), clampf(delta * 10.0, 0.0, 1.0)).normalized()
 	var swim_tilt := -0.52 if swimming else 0.0
-	hero_visual.rotation.x = lerpf(hero_visual.rotation.x, swim_tilt, clampf(delta * 6.0, 0.0, 1.0))
+	var fly_tilt := 0.0
+	if fly_mode:
+		fly_tilt = clampf(move_speed_now * 0.038, 0.0, 0.62) - clampf(vel_y, -7.0, 7.0) * 0.022
+		var bank_target := clampf(-input.x * clampf(move_speed_now / 13.5, 0.0, 1.0) * 0.55, -0.55, 0.55)
+		fly_bank = lerpf(fly_bank, bank_target, clampf(delta * 5.0, 0.0, 1.0))
+	else:
+		fly_bank = lerpf(fly_bank, 0.0, clampf(delta * 6.0, 0.0, 1.0))
+	hero_visual.rotation.x = lerpf(hero_visual.rotation.x, swim_tilt + fly_tilt, clampf(delta * 5.0, 0.0, 1.0))
+	hero_visual.rotation.z = fly_bank
 	hero_visual.position.y = lerpf(hero_visual.position.y, 1.55 if mounted == "horse" else (-0.18 if swimming else 0.0), clampf(delta * 6.0, 0.0, 1.0))
 	hero_visual.rotation.y = lerp_angle(hero_visual.rotation.y, atan2(facing.x, facing.z), clampf(delta * 12.0, 0.0, 1.0))
 	if player.is_on_floor() and not was_on_floor and vel_y <= 0.0:
@@ -1478,6 +1669,9 @@ func _hero_anim_update(delta: float) -> void:
 	elif swimming:
 		want = "Swim"
 		spd = 0.9
+	elif fly_mode and player != null and not player.is_on_floor():
+		want = "Jump"
+		spd = 0.55
 	elif player != null and not player.is_on_floor() and mounted == "" and not fly_mode:
 		want = "Jump"
 		spd = 1.0
@@ -1711,11 +1905,42 @@ func _load_settings() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(SETTINGS_PATH) == OK:
 		quality = clampi(int(cfg.get_value("video", "quality", quality)), 0, 2)
+		cfg_vol_musica = clampf(float(cfg.get_value("audio", "musica", cfg_vol_musica)), 0.0, 1.0)
+		cfg_vol_ambiente = clampf(float(cfg.get_value("audio", "ambiente", cfg_vol_ambiente)), 0.0, 1.0)
+		cfg_cam_sens = clampf(float(cfg.get_value("camera", "sensibilidade", cfg_cam_sens)), 0.4, 2.2)
+		cfg_cam_invert = bool(cfg.get_value("camera", "inverter_y", cfg_cam_invert))
+		cfg_hud_scale = clampf(float(cfg.get_value("hud", "tamanho", cfg_hud_scale)), 0.75, 1.35)
+		cfg_hud_alpha = clampf(float(cfg.get_value("hud", "transparencia", cfg_hud_alpha)), 0.35, 1.0)
+		cfg_hud_y = clampf(float(cfg.get_value("hud", "posicao_y", cfg_hud_y)), -140.0, 60.0)
 
 func _save_settings() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("video", "quality", quality)
+	cfg.set_value("audio", "musica", cfg_vol_musica)
+	cfg.set_value("audio", "ambiente", cfg_vol_ambiente)
+	cfg.set_value("camera", "sensibilidade", cfg_cam_sens)
+	cfg.set_value("camera", "inverter_y", cfg_cam_invert)
+	cfg.set_value("hud", "tamanho", cfg_hud_scale)
+	cfg.set_value("hud", "transparencia", cfg_hud_alpha)
+	cfg.set_value("hud", "posicao_y", cfg_hud_y)
 	cfg.save(SETTINGS_PATH)
+	_apply_settings()
+
+func _apply_settings() -> void:
+	if music_player != null:
+		music_player.volume_db = lerpf(-36.0, -6.0, cfg_vol_musica) if cfg_vol_musica > 0.02 else -80.0
+	for b in hud_icon_buttons:
+		if is_instance_valid(b):
+			var base_size: Vector2 = b.get_meta("base_size", b.custom_minimum_size)
+			b.custom_minimum_size = base_size * cfg_hud_scale
+			b.modulate.a = cfg_hud_alpha
+	if action_buttons_box != null:
+		action_buttons_box.offset_bottom = -28.0 + cfg_hud_y
+		action_buttons_box.offset_top = -28.0 + cfg_hud_y - 420.0 * cfg_hud_scale
+		action_buttons_box.offset_left = -28.0 - 96.0 * cfg_hud_scale
+	if joy_base != null:
+		joy_base.modulate.a = cfg_hud_alpha
+		joy_knob.modulate.a = cfg_hud_alpha
 
 func _density_factor(_file_name: String) -> float:
 	# Detalhe do mapa continua em TODA qualidade (pedido do Ryan):
@@ -1780,7 +2005,7 @@ func _build_loading_screen() -> void:
 	center.size = Vector2(680, 460)
 	root.add_child(center)
 	var title := Label.new()
-	title.text = "E L D O R I A"
+	title.text = "C R Ô N I C A   V É U"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var title_settings := LabelSettings.new()
 	title_settings.font_size = 76
@@ -2527,7 +2752,8 @@ func _build_hero_asset() -> bool:
 func _cycle_weapon() -> void:
 	weapon_index = (weapon_index + 1) % weapon_names.size()
 	if weapon_label != null:
-		weapon_label.text = "ARMA: " + weapon_names[weapon_index]
+		_set_button_icon(weapon_label, ["espada", "magia-arma", "arco"][weapon_index],
+			"Arma: " + weapon_names[weapon_index] + " (toque para trocar)")
 	status_label.modulate.a = 1.0
 	status_label.text = "Arma: " + weapon_names[weapon_index]
 
@@ -3170,12 +3396,12 @@ func _update_life(delta: float) -> void:
 				ap.play()
 	# --- Volumes da natureza ---
 	if audio_birds != null:
-		audio_birds.volume_db = lerpf(-34.0, -17.0, daylight) - weather_rain * 9.0
+		audio_birds.volume_db = lerpf(-34.0, -17.0, daylight) - weather_rain * 9.0 + lerpf(-24.0, 0.0, cfg_vol_ambiente)
 	if audio_river != null and player != null:
 		var rd := absf(player.global_position.x - river_x(player.global_position.z))
-		audio_river.volume_db = clampf(-8.0 - rd * 0.55, -34.0, -9.0)
+		audio_river.volume_db = clampf(-8.0 - rd * 0.55, -34.0, -9.0) + lerpf(-24.0, 0.0, cfg_vol_ambiente)
 	if audio_rain != null:
-		audio_rain.volume_db = lerpf(-60.0, -15.0, weather_rain)
+		audio_rain.volume_db = lerpf(-60.0, -15.0, weather_rain) + lerpf(-24.0, 0.0, cfg_vol_ambiente)
 
 # ================= Expansão do mundo (continentes / chunks) =================
 # Mundo em chunks estilo Minecraft: terreno/vegetação carregam em pedaços
@@ -3337,7 +3563,7 @@ func _build_chunk(cx: int, cz: int) -> void:
 			if x > 100.0 and x < 262.0 and absf(z - (58.0 - (x - 100.0) * 0.16)) < 3.4:
 				path = 1.0
 			var city_d := Vector2(x - CITY_CENTER.x, z - CITY_CENTER.z).length()
-			if city_d < 88.0 and (absf(fmod(x - CITY_CENTER.x + 200.0, 26.0) - 13.0) < 3.0 or absf(fmod(z - CITY_CENTER.z + 200.0, 26.0) - 13.0) < 3.0):
+			if city_d < 112.0 and (absf(fmod(x - CITY_CENTER.x + 204.0, 34.0) - 17.0) < 3.6 or absf(fmod(z - CITY_CENTER.z + 204.0, 34.0) - 17.0) < 3.6):
 				path = 0.9
 			colors.append(Color(path, sand, 0.0, 1.0))
 			uvs.append(Vector2(x, z) * 0.05)
@@ -3711,6 +3937,29 @@ func _sign(parent: Node3D, pos: Vector3, text: String, color := Color(1.0, 0.92,
 	label.position = pos
 	parent.add_child(label)
 
+
+## Quintal da casa: cerca viva ao redor, arbustos floridos e caminho de
+## pedra até a rua — espaço de verdade entre uma casa e outra.
+func _build_yard(store: Dictionary, rng: RandomNumberGenerator, origin: Vector3,
+		rot_y: float, w: float, d: float) -> void:
+	var base := Transform3D(Basis(Vector3.UP, rot_y), origin)
+	var hedge := _mat(Color(0.16, 0.42, 0.18), 0.95)
+	var stone := _mat(Color(0.62, 0.60, 0.55), 0.9)
+	var hw := w * 0.5 + 3.4
+	var hd := d * 0.5 + 3.4
+	for side in [-1.0, 1.0]:
+		_queue_box(store, hedge, base, Vector3(side * hw, 0.45, 0), Vector3(0.55, 0.9, hd * 2.0))
+		_queue_box(store, hedge, base, Vector3(0, 0.45, side * hd), Vector3(hw * 2.0, 0.9, 0.55))
+	for i in 6:
+		var gx := rng.randf_range(-hw + 0.8, hw - 0.8)
+		var gz := (hd - rng.randf_range(0.7, 1.6)) * (1.0 if i % 2 == 0 else -1.0)
+		_queue_sphere(store, hedge, base, Vector3(gx, 0.42, gz), rng.randf_range(0.4, 0.62), 0.8)
+		_queue_sphere(store, _mat(Color(0.95, 0.45, 0.6), 0.7), base,
+			Vector3(gx + 0.3, 0.72, gz), 0.13, 0.85)
+	for i in 4:
+		_queue_box(store, stone, base, Vector3(0, 0.06, d * 0.5 + 0.9 + i * 0.95),
+			Vector3(1.15, 0.12, 0.8))
+
 func _build_city() -> void:
 	var city := Node3D.new()
 	city.name = "CidadeLumeDoPorto"
@@ -3721,27 +3970,30 @@ func _build_city() -> void:
 	var shop_i := 0
 	var buildings := 0
 	var house_store: Dictionary = {}
-	# Grade de ruas: quarteirões de 26 m, praça no centro. Cada casa com
-	# cor, formato, andares, varanda, chaminé e floreiras próprios.
+	# Grade de ruas largas: quarteirões de 34 m, praça no centro, casas
+	# espaçadas com quintal (pedido do Ryan: nada de casa colada na outra).
 	for gx in range(-3, 4):
 		for gz in range(-3, 4):
 			if gx == 0 and gz == 0:
 				continue  # praça
-			var bx := CITY_CENTER.x + gx * 26.0 + rng.randf_range(-2.0, 2.0)
-			var bz := CITY_CENTER.z + gz * 26.0 + rng.randf_range(-2.0, 2.0)
-			if Vector2(bx - CITY_CENTER.x, bz - CITY_CENTER.z).length() > 86.0:
+			var bx := CITY_CENTER.x + gx * 34.0
+			var bz := CITY_CENTER.z + gz * 34.0
+			if Vector2(bx - CITY_CENTER.x, bz - CITY_CENTER.z).length() > 108.0:
 				continue
-			var per_block := 1 if rng.randf() < 0.55 else 2
+			if (gx + gz) % 5 == 3:
+				continue  # pracinha vazia entre os quarteirões
+			var per_block := 1 if rng.randf() < 0.72 else 2
 			for b in per_block:
-				var hx := bx + (rng.randf_range(-6.0, 6.0) if per_block == 2 else 0.0)
-				var hz := bz + (rng.randf_range(-6.0, 6.0) if per_block == 2 else 0.0)
-				var w := rng.randf_range(6.0, 9.5)
-				var d := rng.randf_range(5.5, 8.5)
+				var hx := bx + (8.6 if b == 1 else (-8.6 if per_block == 2 else rng.randf_range(-2.5, 2.5)))
+				var hz := bz + (8.6 if b == 1 else (-8.6 if per_block == 2 else rng.randf_range(-2.5, 2.5)))
+				var w := rng.randf_range(5.8, 8.6)
+				var d := rng.randf_range(5.2, 7.8)
 				var floors := 1 + (1 if rng.randf() < 0.45 else 0) + (1 if rng.randf() < 0.12 else 0)
 				var rot_y: float = [0.0, PI * 0.5, PI, -PI * 0.5][rng.randi_range(0, 3)] + rng.randf_range(-0.04, 0.04)
 				var is_shop := shop_i < shops.size() and (gx + gz) % 2 == 0 and b == 0
 				var origin := Vector3(hx, 2.75, hz)
 				var total_h := _build_house_detailed(house_store, rng, origin, rot_y, w, d, floors, is_shop)
+				_build_yard(house_store, rng, origin, rot_y, w, d)
 				_add_static_box(city, origin + Vector3(0, total_h * 0.42, 0), Vector3(w, total_h * 0.84, d), Vector3(0, rot_y, 0))
 				buildings += 1
 				if is_shop:
@@ -4413,24 +4665,24 @@ func _build_expansion_hud() -> void:
 	col.add_theme_constant_override("separation", 10)
 	root.add_child(col)
 	mount_button = Button.new()
-	mount_button.text = "MONTAR"
-	mount_button.custom_minimum_size = Vector2(150, 58)
+	mount_button.custom_minimum_size = Vector2(84, 72)
+	_set_button_icon(mount_button, "montar", "Montar / desmontar")
 	mount_button.add_theme_font_size_override("font_size", 20)
 	mount_button.add_theme_stylebox_override("normal", _panel_style(Color(0.1, 0.3, 0.14, 0.7), 30))
 	mount_button.visible = false
 	mount_button.button_down.connect(func() -> void: _toggle_mount())
 	col.add_child(mount_button)
 	talk_button = Button.new()
-	talk_button.text = "FALAR"
-	talk_button.custom_minimum_size = Vector2(150, 58)
+	talk_button.custom_minimum_size = Vector2(84, 72)
+	_set_button_icon(talk_button, "falar", "Falar")
 	talk_button.add_theme_font_size_override("font_size", 20)
 	talk_button.add_theme_stylebox_override("normal", _panel_style(Color(0.35, 0.22, 0.5, 0.7), 30))
 	talk_button.visible = false
 	talk_button.button_down.connect(func() -> void: _talk_to_npc())
 	col.add_child(talk_button)
 	var dash := Button.new()
-	dash.text = "IMPULSO ✨"
-	dash.custom_minimum_size = Vector2(150, 58)
+	dash.custom_minimum_size = Vector2(84, 72)
+	_set_button_icon(dash, "impulso", "Impulso do Véu")
 	dash.add_theme_font_size_override("font_size", 19)
 	dash.add_theme_stylebox_override("normal", _panel_style(Color(0.12, 0.3, 0.62, 0.7), 30))
 	dash.button_down.connect(func() -> void: _magic_dash())
@@ -4655,10 +4907,10 @@ func _build_chat() -> void:
 		return
 	var root := hud_layer.get_child(0) as Control
 	var btn := Button.new()
-	btn.text = "💬 CHAT"
 	btn.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	btn.position = Vector2(18, 196)
-	btn.custom_minimum_size = Vector2(150, 52)
+	btn.custom_minimum_size = Vector2(72, 60)
+	_set_button_icon(btn, "chat", "Chat")
 	btn.add_theme_font_size_override("font_size", 20)
 	btn.add_theme_stylebox_override("normal", _panel_style(Color(0.04, 0.1, 0.18, 0.66), 26))
 	btn.pressed.connect(func() -> void:
@@ -4734,8 +4986,8 @@ const MUSIC_TRACKS := {
 	"cidade": {"arquivo": "musica_cidade", "titulo": "Tema de Lume do Porto 🏙️"},
 	"batalha": {"arquivo": "musica_batalha", "titulo": "Tema de Batalha ⚔️"},
 	"abertura": {"arquivo": "musica_abertura", "titulo": "Tema da Abertura 🌧️"},
-	# Música enviada pelo Ryan (edit "Garota eu te amo"): terceiros —
-	# trocar por tema próprio antes do lançamento público.
+	# Música do vídeo que o Ryan escolheu (uso privado, sem publicar).
+	# Substituta livre pronta p/ postar: musica_amor_livre (tema original).
 	"amor": {"arquivo": "musica_amor", "titulo": "Garota, eu te amo 💖"},
 }
 var music_player: AudioStreamPlayer
@@ -4764,7 +5016,7 @@ func _play_music(nome: String) -> bool:
 	stream.loop = true
 	if music_player == null:
 		music_player = AudioStreamPlayer.new()
-		music_player.volume_db = -9.0
+		music_player.volume_db = lerpf(-36.0, -6.0, cfg_vol_musica) if cfg_vol_musica > 0.02 else -80.0
 		add_child(music_player)
 	music_player.stream = stream
 	music_player.play()
@@ -5169,19 +5421,19 @@ func _rpg_panel_build() -> void:
 		return
 	var root := hud_layer.get_child(0) as Control
 	var btn := Button.new()
-	btn.text = "🎒 MOCHILA"
 	btn.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	btn.position = Vector2(18, 258)
-	btn.custom_minimum_size = Vector2(170, 52)
+	btn.position = Vector2(18, 266)
+	btn.custom_minimum_size = Vector2(72, 60)
+	_set_button_icon(btn, "mochila", "Mochila")
 	btn.add_theme_font_size_override("font_size", 19)
 	btn.add_theme_stylebox_override("normal", _panel_style(Color(0.16, 0.10, 0.04, 0.72), 26))
 	btn.pressed.connect(func() -> void: _open_backpack())
 	root.add_child(btn)
 	var spell_btn := Button.new()
-	spell_btn.text = "🔥 MAGIA"
 	spell_btn.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	spell_btn.position = Vector2(18, 320)
-	spell_btn.custom_minimum_size = Vector2(170, 52)
+	spell_btn.position = Vector2(18, 336)
+	spell_btn.custom_minimum_size = Vector2(72, 60)
+	_set_button_icon(spell_btn, "magia", "Magia")
 	spell_btn.add_theme_font_size_override("font_size", 19)
 	spell_btn.add_theme_stylebox_override("normal", _panel_style(Color(0.35, 0.10, 0.30, 0.72), 26))
 	spell_btn.pressed.connect(func() -> void: _cast_spell())

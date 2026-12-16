@@ -136,6 +136,65 @@ func _ready() -> void:
 		"banner=" + g.banner_label.text)
 	await shot("07b-amor-barbara.png")
 	g._chat_command("/musica parar")
+	# Joystick: zona morta, força e suavização sem inverter.
+	g.joy_vec = Vector2(0.05, 0.0)
+	g.joy_smooth = Vector2.ZERO
+	var dead: Vector2 = g._move_input(0.5)
+	g.joy_vec = Vector2(0, -1)
+	var full := Vector2.ZERO
+	for i in 30:
+		full = g._move_input(1.0 / 30.0)
+	check("joystick zona morta e forca", dead.length() < 0.05 and full.y < -0.9,
+		"morto=%.2f cheio=%.2f" % [dead.length(), full.y])
+	g.joy_vec = Vector2.ZERO
+	g.joy_smooth = Vector2.ZERO
+	# Ícones nos botões (sem nome escrito) + configurações salvando.
+	var icon_ok: bool = g.weapon_label != null and g.weapon_label.icon != null and g.weapon_label.text == ""
+	check("botoes com icone", icon_ok and g.hud_icon_buttons.size() >= 8,
+		"icones=%d" % g.hud_icon_buttons.size())
+	g._toggle_settings(g.hud_layer.get_child(0))
+	await wait_sec(0.4)
+	check("configuracoes abre", g.settings_panel != null and g.settings_panel.visible)
+	await shot("07c-configuracoes.png")
+	g.cfg_cam_sens = 1.6
+	g.cfg_hud_scale = 1.15
+	g._save_settings()
+	g.cfg_cam_sens = 1.0
+	g._load_settings()
+	check("configuracoes salva", absf(g.cfg_cam_sens - 1.6) < 0.01 and absf(g.cfg_hud_scale - 1.15) < 0.01)
+	g.cfg_cam_sens = 1.0
+	g.cfg_hud_scale = 1.0
+	g._save_settings()
+	g.settings_panel.visible = false
+	# Voo de verdade: sobe segurando, avança inclinado, desce e pousa suave.
+	g.player.global_position = Vector3(g.SPAWN.x, g.height_at(g.SPAWN.x, g.SPAWN.z) + 0.6, g.SPAWN.z)
+	g.fly_mode = true
+	g.jump_held = true
+	var fy0: float = g.player.global_position.y
+	await wait_sec(1.6)
+	g.jump_held = false
+	var fy1: float = g.player.global_position.y
+	g.joy_vec = Vector2(0, -1)
+	await wait_sec(1.6)
+	var fly_speed: float = g.move_speed_now
+	var fly_tilt: float = g.hero_visual.rotation.x
+	await shot("07d-voando.png")
+	g.joy_vec = Vector2.ZERO
+	g.run_held = true
+	await wait_sec(2.6)
+	g.run_held = false
+	var fy2: float = g.player.global_position.y
+	g.fly_mode = false
+	check("voo sobe avanca desce", fy1 > fy0 + 3.0 and fly_speed > 8.0 and fly_tilt > 0.2 and fy2 < fy1 - 3.0,
+		"y %.1f->%.1f->%.1f vel=%.1f inclinacao=%.2f" % [fy0, fy1, fy2, fly_speed, fly_tilt])
+	# Cidade espaçada: vista de cima das ruas e quintais.
+	g.player.global_position = Vector3(g.CITY_CENTER.x - 30.0, 26.0, g.CITY_CENTER.z + 42.0)
+	g.cam_yaw = -2.6
+	g.cam_pitch = 0.75
+	g.cam_dist = 13.0
+	await wait_sec(1.6)
+	await shot("07e-cidade-espacada.png")
+	g.cam_pitch = 0.35
 	# Mochila + loja + missão.
 	g._open_backpack()
 	await wait_sec(0.4)

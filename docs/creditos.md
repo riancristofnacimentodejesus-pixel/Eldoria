@@ -99,3 +99,16 @@ HairSample_Female, otimizadas (texturas 384, sem morphs) e com tintura
 (Idle/Walk/Run/Jump/Attack/Magic/Bow/Swim) foram refeitas direto no
 esqueleto VRoid com biomecânica conferida frame a frame, substituindo
 o retarget KayKit que deixava braços abertos e joelhos exagerados.
+
+## Ícones dos botões (build 173)
+Ícones de game-icons.net, licença CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/):
+Lorc (espada, magia, impulso/asas, falar, engrenagem) e Delapouite
+(atacar, arco, pular, correr, mochila, chat, montar) — arquivos em
+prototipo/icons/, recolhidos em branco sobre transparente.
+
+## Músicas (build 172/173)
+Temas vale/cidade/batalha/abertura: composições originais sintetizadas
+para o projeto (livres, sem terceiros). Comando de amor usa, a pedido do
+Ryan e só para uso privado, o áudio do vídeo que ele enviou; a substituta
+livre pronta para publicação é `musica_amor_livre` (tema romântico
+original do projeto, mesma licença livre dos outros temas).
