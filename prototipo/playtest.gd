@@ -654,3 +654,5 @@ func _ready() -> void:
 			fails += 1
 	print("PLAYTEST_RESUMO total=", results.size(), " fails=", fails)
 	get_tree().quit(1 if fails > 0 else 0)
+
+# build 181: CI falhou na instalacao de ferramentas; republicando a mesma correcao.
