@@ -119,3 +119,9 @@ original do projeto, mesma licença livre dos outros temas).
   para o Redmi A5. O cavalo de guerra original escolhido (Warhorse Lite,
   Literock Studios) não baixou pelo itch.io nesta máquina; foi usado o
   cavalo de guerra com armadura e sela equivalente, marrom escuro.
+
+## Build 175 — modelos dignos embutidos (CC0, verificados 2026-12-16)
+- Guardião do Véu: "Red Winged Dragon" (Mint, https://mint.gg/free-3d-models/red-winged-dragon), CC0 1.0, texturas reduzidas p/ 1024. Estático; flutuação/investida procedurais no jogo.
+- Cervo: "Stag" (Quaternius via Poly Pizza https://poly.pizza/m/tQdzbZ1Cmw), CC0, normais suaves recalculadas, animações originais.
+- Barco: "Medieval Cog Ship" (Mint, https://mint.gg/free-3d-models/medieval-cog-ship), CC0 1.0, texturas reduzidas.
+- Fonte da praça: "Stone Garden Fountain" (Mint, https://mint.gg/free-3d-models/stone-garden-fountain), CC0 1.0, texturas reduzidas.
