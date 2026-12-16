@@ -384,16 +384,19 @@ func _smoothstep(edge0: float, edge1: float, x: float) -> float:
 func height_at(x: float, z: float) -> float:
 	var h := 2.4 + noise_a.get_noise_2d(x, z) * 2.3 + noise_b.get_noise_2d(x, z) * 0.55
 	# Montanhas recortadas ao norte, oeste e leste, como a foto-conceito.
-	var north := _smoothstep(-68.0, -152.0, z)
+	var north := _smoothstep(-58.0, -178.0, z)
 	var west := _smoothstep(-116.0, -170.0, x) * 0.62
 	var east := _smoothstep(122.0, 174.0, x) * 0.62
 	var mountain := maxf(north, maxf(west, east))
-	var ridge := 1.0 - absf(noise_a.get_noise_2d(x * 1.35, z * 1.35))
-	ridge = ridge * ridge
-	h += mountain * (13.0 + ridge * 42.0 + maxf(noise_c.get_noise_2d(x, z), 0.0) * 16.0)
+	# Montanha natural: crista larga de baixa frequência, sem serrilhado.
+	var ridge := 1.0 - absf(noise_c.get_noise_2d(x * 0.55, z * 0.55))
+	ridge = ridge * ridge * ridge
+	h += mountain * (9.0 + ridge * 24.0 + maxf(noise_c.get_noise_2d(x, z), 0.0) * 8.0)
 	# Rio serpenteando pelo centro do vale.
 	var river_d := absf(x - river_x(z))
-	h = lerpf(-0.85, h, _smoothstep(3.4, 10.5, river_d))
+	# Margem natural: vale largo e suave, sem parede vertical.
+	var river_h := lerpf(-0.85, h, _smoothstep(2.6, 17.0, river_d))
+	h = lerpf(river_h, h, _smoothstep(-55.0, -105.0, z))
 	# Lago oval a leste.
 	var lake_q := Vector2((x - 74.0) / 31.0, (z + 30.0) / 22.0).length()
 	h = lerpf(-1.55, h, _smoothstep(0.82, 1.28, lake_q))
@@ -427,7 +430,7 @@ func path_mask(x: float, z: float) -> float:
 var world_started := false
 
 func _ready() -> void:
-	Engine.max_fps = 30
+	Engine.max_fps = 120
 	Engine.physics_ticks_per_second = 30
 	_load_settings()
 	if shot_mode == "heroine":
@@ -473,13 +476,17 @@ var opening_player: VideoStreamPlayer
 func _build_opening_video() -> bool:
 	if shot_mode != "" and shot_mode != "abertura":
 		return false
-	var ogv_path := "user://abertura_v2.ogv"
+	var ogv_path := "user://abertura_v3.ogv"
 	if not FileAccess.file_exists(ogv_path):
-		var b64_path := "res://content/files/abertura_v2.ogv.gz.b64"
-		if not FileAccess.file_exists(b64_path):
-			print("ELDORIA_ABERTURA sem arquivo, pulando")
-			return false
-		var decoded := Marshalls.base64_to_raw(FileAccess.get_file_as_string(b64_path))
+		# Abertura em 3 partes (limite de envio); o jogo junta na 1ª vez.
+		var b64_text := ""
+		for part_i in 3:
+			var part_path := "res://content/files/abertura_v3_part" + str(part_i) + ".b64"
+			if not FileAccess.file_exists(part_path):
+				print("ELDORIA_ABERTURA sem parte ", part_i, ", pulando")
+				return false
+			b64_text += FileAccess.get_file_as_string(part_path)
+		var decoded := Marshalls.base64_to_raw(b64_text)
 		decoded = decoded.decompress_dynamic(16 * 1024 * 1024, FileAccess.COMPRESSION_GZIP)
 		if decoded.size() < 1024:
 			print("ELDORIA_ABERTURA decode falhou, pulando")
@@ -528,7 +535,7 @@ func _build_opening_video() -> bool:
 	opening_player.finished.connect(_close_opening_video)
 	opening_player.play()
 	print("ELDORIA_ABERTURA tocando duracao=", opening_player.get_stream_length())
-	# Segurança: nunca fica preso na abertura (vídeo tem 21,6 s inteiros;
+	# Segurança: nunca fica preso na abertura (vídeo tem 21,55 s inteiros,
 	# só fecha sozinho no fim ou se o Ryan tocar em Pular).
 	get_tree().create_timer(30.0).timeout.connect(_close_opening_video)
 	return true
@@ -1573,7 +1580,7 @@ func _physics_process(delta: float) -> void:
 		fly_bank = lerpf(fly_bank, 0.0, clampf(delta * 6.0, 0.0, 1.0))
 	hero_visual.rotation.x = lerpf(hero_visual.rotation.x, swim_tilt + fly_tilt, clampf(delta * 5.0, 0.0, 1.0))
 	hero_visual.rotation.z = fly_bank
-	hero_visual.position.y = lerpf(hero_visual.position.y, 1.55 if mounted == "horse" else (-0.18 if swimming else 0.0), clampf(delta * 6.0, 0.0, 1.0))
+	hero_visual.position.y = lerpf(hero_visual.position.y, 1.22 if mounted == "horse" else (-0.18 if swimming else 0.0), clampf(delta * 6.0, 0.0, 1.0))
 	hero_visual.rotation.y = lerp_angle(hero_visual.rotation.y, atan2(facing.x, facing.z), clampf(delta * 12.0, 0.0, 1.0))
 	if player.is_on_floor() and not was_on_floor and vel_y <= 0.0:
 		land_timer = 0.22
@@ -1831,9 +1838,9 @@ func _process(_delta: float) -> void:
 			# Resolução dinâmica: segura o FPS sem sumir detalhe nenhum.
 			var avg: float = float(get_fps_stats()["avg_fps"])
 			var vp2 := get_viewport()
-			var cap := 0.45 if quality == 0 else (0.7 if quality == 1 else 1.0)
-			if avg < 26.0 and vp2.scaling_3d_scale > 0.34:
-				vp2.scaling_3d_scale = maxf(vp2.scaling_3d_scale - 0.07, 0.34)
+			var cap := 0.62 if quality == 0 else (0.78 if quality == 1 else 1.0)
+			if avg < 24.0 and vp2.scaling_3d_scale > 0.50:
+				vp2.scaling_3d_scale = maxf(vp2.scaling_3d_scale - 0.05, 0.50)
 			elif avg > 29.0 and vp2.scaling_3d_scale < cap:
 				vp2.scaling_3d_scale = minf(vp2.scaling_3d_scale + 0.05, cap)
 		if _fps_log_timer > 10.0:
@@ -1972,8 +1979,8 @@ func _apply_quality(log_it := true) -> void:
 		(cloud_nodes[i] as Node3D).visible = true  # nuvem é 1 draw call (MultiMesh)
 	var vp := get_viewport()
 	if vp != null:
-		vp.scaling_3d_scale = 0.45 if quality == 0 else (0.7 if quality == 1 else 1.0)
-		Engine.max_fps = [30, 45, 60][quality]  # teto estável: menos calor, FPS firme no Redmi
+		vp.scaling_3d_scale = 0.62 if quality == 0 else (0.78 if quality == 1 else 1.0)
+		Engine.max_fps = [60, 90, 120][quality]  # tela 125 Hz do Ryan: fluido sem teto baixo
 		vp.msaa_3d = Viewport.MSAA_DISABLED if quality < 2 else Viewport.MSAA_2X
 	if rain_particles != null:
 		rain_particles.amount = [220, 550, 1100][quality]
@@ -1994,9 +2001,42 @@ func _build_loading_screen() -> void:
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_STOP  # bloqueia o jogo atrás
 	loading_layer.add_child(root)
-	var art := LoadingArt.new()
-	art.set_anchors_preset(Control.PRESET_FULL_RECT)
-	root.add_child(art)
+	# Fundo anime em alta resolução (foto-conceito aprovada, 1920px) com
+	# zoom lento em loop + partículas de luz — nada de vetor chapado.
+	var bg := TextureRect.new()
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	bg.pivot_offset = Vector2(640, 360)
+	var b64_path := "res://content/files/loading_anime.jpg.gz.b64"
+	if FileAccess.file_exists(b64_path):
+		var raw := Marshalls.base64_to_raw(FileAccess.get_file_as_string(b64_path))
+		raw = raw.decompress_dynamic(8 * 1024 * 1024, FileAccess.COMPRESSION_GZIP)
+		var img := Image.new()
+		if img.load_jpg_from_buffer(raw) == OK:
+			bg.texture = ImageTexture.create_from_image(img)
+	root.add_child(bg)
+	var zoom := create_tween().set_loops()
+	zoom.tween_property(bg, "scale", Vector2(1.10, 1.10), 9.0).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	zoom.tween_property(bg, "scale", Vector2(1.0, 1.0), 9.0).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	var shade := ColorRect.new()
+	shade.color = Color(0.02, 0.04, 0.10, 0.34)
+	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.add_child(shade)
+	var sparks := CPUParticles2D.new()
+	sparks.amount = 90
+	sparks.lifetime = 5.0
+	sparks.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
+	sparks.emission_rect_extents = Vector2(640, 360)
+	sparks.position = Vector2(640, 360)
+	sparks.direction = Vector2(0, -1)
+	sparks.spread = 24.0
+	sparks.initial_velocity_min = 9.0
+	sparks.initial_velocity_max = 30.0
+	sparks.scale_amount_min = 1.4
+	sparks.scale_amount_max = 3.2
+	sparks.color = Color(1.0, 0.92, 0.66, 0.75)
+	root.add_child(sparks)
 	var center := VBoxContainer.new()
 	center.set_anchors_preset(Control.PRESET_CENTER)
 	center.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -2497,7 +2537,7 @@ func _scatter_multimesh(file_name: String, transforms: Array[Transform3D], visib
 	# Divide em quadrantes para o Android descartar floresta fora da tela.
 	var chunks: Dictionary = {}
 	for xf in transforms:
-		var key := Vector2i(floori((xf.origin.x + 180.0) / 90.0), floori((xf.origin.z + 180.0) / 90.0))
+		var key := Vector2i(floori((xf.origin.x + 180.0) / 45.0), floori((xf.origin.z + 180.0) / 45.0))  # quadrantes de 45 m: fora da tela, não desenha
 		if not chunks.has(key):
 			chunks[key] = []
 		chunks[key].append(xf)
@@ -3307,7 +3347,7 @@ func _update_life(delta: float) -> void:
 	var dusk := clampf(1.0 - absf(elevation) * 2.6, 0.0, 1.0)
 	if sun_light != null:
 		sun_light.rotation_degrees = Vector3(-maxf(rad_to_deg(sun_angle), -12.0), -38.0, 0.0)
-		sun_light.light_energy = lerpf(0.42, 1.45, daylight) * (1.0 - weather_rain * 0.35)
+		sun_light.light_energy = lerpf(0.58, 1.45, daylight) * (1.0 - weather_rain * 0.35)
 		sun_light.light_color = Color(0.62, 0.74, 1.0).lerp(Color(1.0, 0.94, 0.84), daylight).lerp(Color(1.0, 0.52, 0.3), dusk * 0.75)
 	if sky_material != null:
 		sky_material.sky_top_color = Color(0.10, 0.16, 0.38).lerp(Color(0.16, 0.42, 0.92), daylight).lerp(Color(0.32, 0.3, 0.55), dusk * 0.45)
@@ -3315,8 +3355,8 @@ func _update_life(delta: float) -> void:
 		sky_material.ground_horizon_color = sky_material.sky_horizon_color
 		sky_material.sky_energy_multiplier = lerpf(0.85, 1.25, daylight)
 	if world_env != null:
-		world_env.ambient_light_energy = lerpf(0.68, 0.82, daylight)
-		world_env.tonemap_exposure = lerpf(1.28, 1.08, daylight)
+		world_env.ambient_light_energy = lerpf(0.92, 0.82, daylight)
+		world_env.tonemap_exposure = lerpf(1.42, 1.08, daylight)
 		world_env.fog_light_color = Color(0.20, 0.27, 0.48).lerp(Color(0.74, 0.84, 1.0), daylight)
 		world_env.fog_density = 0.00026 + weather_rain * 0.0011 + (1.0 - daylight) * 0.00012
 	if cloud_mat != null:
@@ -3462,7 +3502,7 @@ func world_height_at(x: float, z: float) -> float:
 		return height_at(x, z)
 	var h := 2.6 + noise_a.get_noise_2d(x * 0.7, z * 0.7) * 2.6 + noise_b.get_noise_2d(x, z) * 0.6
 	# Montanhas ao norte e longe a oeste (continente da floresta).
-	h += _smoothstep(-240.0, -560.0, z) * (18.0 + (1.0 - absf(noise_a.get_noise_2d(x * 1.2, z * 1.2))) * 46.0)
+	h += _smoothstep(-240.0, -620.0, z) * (14.0 + pow(1.0 - absf(noise_c.get_noise_2d(x * 0.5, z * 0.5)), 3.0) * 30.0)
 	h += _smoothstep(-420.0, -760.0, x) * 14.0
 	# Deserto longe a leste: dunas suaves.
 	if x > 620.0:
@@ -3928,8 +3968,9 @@ func _build_house_detailed(store: Dictionary, rng: RandomNumberGenerator, origin
 func _sign(parent: Node3D, pos: Vector3, text: String, color := Color(1.0, 0.92, 0.7)) -> void:
 	var label := Label3D.new()
 	label.text = text
-	label.font_size = 64
-	label.pixel_size = 0.0038
+	label.font_size = 48
+	label.pixel_size = 0.0026
+	label.visibility_range_end = 70.0
 	label.modulate = color
 	label.outline_size = 10
 	label.outline_modulate = Color(0.08, 0.05, 0.02, 0.9)
@@ -3943,13 +3984,17 @@ func _sign(parent: Node3D, pos: Vector3, text: String, color := Color(1.0, 0.92,
 func _build_yard(store: Dictionary, rng: RandomNumberGenerator, origin: Vector3,
 		rot_y: float, w: float, d: float) -> void:
 	var base := Transform3D(Basis(Vector3.UP, rot_y), origin)
-	var hedge := _mat(Color(0.16, 0.42, 0.18), 0.95)
+	var hedge := _mat(Color(0.30, 0.58, 0.26), 0.95)
 	var stone := _mat(Color(0.62, 0.60, 0.55), 0.9)
 	var hw := w * 0.5 + 3.4
 	var hd := d * 0.5 + 3.4
+	# Cerca viva baixa em tufos, com entrada na frente (sem moldura preta).
 	for side in [-1.0, 1.0]:
-		_queue_box(store, hedge, base, Vector3(side * hw, 0.45, 0), Vector3(0.55, 0.9, hd * 2.0))
-		_queue_box(store, hedge, base, Vector3(0, 0.45, side * hd), Vector3(hw * 2.0, 0.9, 0.55))
+		for seg_i in 5:
+			var t := -0.8 + seg_i * 0.4
+			_queue_sphere(store, hedge, base, Vector3(side * hw, 0.36, t * hd), 0.78, 0.66)
+			if not (side > 0.0 and seg_i == 2):
+				_queue_sphere(store, hedge, base, Vector3(t * hw, 0.36, side * hd), 0.78, 0.66)
 	for i in 6:
 		var gx := rng.randf_range(-hw + 0.8, hw - 0.8)
 		var gz := (hd - rng.randf_range(0.7, 1.6)) * (1.0 if i % 2 == 0 else -1.0)
@@ -3969,27 +4014,27 @@ func _build_city() -> void:
 	var shops := ["Estalagem do Farol", "Ferreiro Brasa Viva", "Mercado das Marés", "Alquimia da Lume", "Pão & Mel", "Tecidos da Aurora", "Armas do Porto", "Ervas da Serra", "Joias do Véu", "Mapas & Rotas", "Couro & Sela", "Vinhos da Colina"]
 	var shop_i := 0
 	var buildings := 0
-	var house_store: Dictionary = {}
 	# Grade de ruas largas: quarteirões de 34 m, praça no centro, casas
 	# espaçadas com quintal (pedido do Ryan: nada de casa colada na outra).
 	for gx in range(-3, 4):
 		for gz in range(-3, 4):
 			if gx == 0 and gz == 0:
 				continue  # praça
-			var bx := CITY_CENTER.x + gx * 34.0
-			var bz := CITY_CENTER.z + gz * 34.0
-			if Vector2(bx - CITY_CENTER.x, bz - CITY_CENTER.z).length() > 108.0:
+			var bx := CITY_CENTER.x + gx * 44.0 + rng.randf_range(-6.0, 6.0)
+			var bz := CITY_CENTER.z + gz * 44.0 + rng.randf_range(-6.0, 6.0)
+			if Vector2(bx - CITY_CENTER.x, bz - CITY_CENTER.z).length() > 132.0:
 				continue
 			if (gx + gz) % 5 == 3:
 				continue  # pracinha vazia entre os quarteirões
-			var per_block := 1 if rng.randf() < 0.72 else 2
+			var house_store: Dictionary = {}
+			var per_block := 1 if rng.randf() < 0.86 else 2
 			for b in per_block:
-				var hx := bx + (8.6 if b == 1 else (-8.6 if per_block == 2 else rng.randf_range(-2.5, 2.5)))
-				var hz := bz + (8.6 if b == 1 else (-8.6 if per_block == 2 else rng.randf_range(-2.5, 2.5)))
+				var hx := bx + (11.0 if b == 1 else (-11.0 if per_block == 2 else rng.randf_range(-3.5, 3.5)))
+				var hz := bz + (11.0 if b == 1 else (-11.0 if per_block == 2 else rng.randf_range(-3.5, 3.5)))
 				var w := rng.randf_range(5.8, 8.6)
 				var d := rng.randf_range(5.2, 7.8)
 				var floors := 1 + (1 if rng.randf() < 0.45 else 0) + (1 if rng.randf() < 0.12 else 0)
-				var rot_y: float = [0.0, PI * 0.5, PI, -PI * 0.5][rng.randi_range(0, 3)] + rng.randf_range(-0.04, 0.04)
+				var rot_y: float = [0.0, PI * 0.5, PI, -PI * 0.5][rng.randi_range(0, 3)] + rng.randf_range(-0.38, 0.38)
 				var is_shop := shop_i < shops.size() and (gx + gz) % 2 == 0 and b == 0
 				var origin := Vector3(hx, 2.75, hz)
 				var total_h := _build_house_detailed(house_store, rng, origin, rot_y, w, d, floors, is_shop)
@@ -4000,8 +4045,20 @@ func _build_city() -> void:
 					var front := Vector3(sin(rot_y), 0, cos(rot_y))
 					_sign(city, origin + front * (d * 0.5 + 1.6) + Vector3(0, 4.1, 0), shops[shop_i])
 					shop_i += 1
-	var house_draws := _flush_parts(city, house_store, "cidade_casas")
-	print("ELDORIA_HOUSES buildings=", buildings, " draw_calls_casas=", house_draws)
+			# Funde por quarteirão: casa fora da tela não desenha (corte de visão).
+			var block_node := Node3D.new()
+			city.add_child(block_node)
+			_flush_parts(block_node, house_store, "quarteirao")
+	print("ELDORIA_HOUSES buildings=", buildings)
+	# Avenidas de pedra cruzando a praça + calçadas: cidade com rua de
+	# verdade, não só gramado entre casas (barato: 4 caixas achatadas).
+	var road_mat := _mat(Color(0.58, 0.52, 0.44), 0.95)
+	_box(city, Vector3(CITY_CENTER.x, 3.04, CITY_CENTER.z), Vector3(250.0, 0.10, 7.0), road_mat)
+	_box(city, Vector3(CITY_CENTER.x, 3.04, CITY_CENTER.z), Vector3(7.0, 0.10, 250.0), road_mat)
+	var diag := _box(city, Vector3(CITY_CENTER.x - 55.0, 3.03, CITY_CENTER.z + 55.0), Vector3(150.0, 0.10, 5.5), road_mat)
+	diag.rotation.y = PI * 0.25
+	var diag2 := _box(city, Vector3(CITY_CENTER.x + 55.0, 3.03, CITY_CENTER.z - 55.0), Vector3(150.0, 0.10, 5.5), road_mat)
+	diag2.rotation.y = PI * 0.25
 	# Praça: fonte, poço, bancas de mercado, lampiões.
 	var plaza := Node3D.new()
 	plaza.position = Vector3(CITY_CENTER.x, 3.0, CITY_CENTER.z)
@@ -4149,8 +4206,9 @@ func _npc_anime_body(data: Dictionary) -> Node3D:
 			ap.seek(fmod(float(data["phase"]), maxf(ap.get_animation("Idle").length, 0.1)), true)
 	var label := Label3D.new()
 	label.text = str(data["name"]) + "\n" + str(data["role"])
-	label.font_size = 40
-	label.pixel_size = 0.006
+	label.font_size = 32
+	label.pixel_size = 0.0022
+	label.visibility_range_end = 16.0
 	label.modulate = Color(1, 1, 1, 0.92)
 	label.outline_size = 8
 	label.outline_modulate = Color(0, 0, 0, 0.75)
@@ -4271,6 +4329,9 @@ func _update_npcs(delta: float) -> void:
 		var pos: Vector3 = n["pos"]
 		var moving := float(n["wait"]) <= 0.0
 		var node := n["node"] as Node3D
+		node.visible = camera == null or player == null or player.global_position.distance_to(pos) < 12.0 or camera.is_position_in_frustum(pos + Vector3(0, 1.2, 0))
+		if not node.visible:
+			continue
 		node.global_position = pos
 		node.rotation.y = lerp_angle(node.rotation.y, float(n.get("yaw", 0.0)), clampf(delta * 6.0, 0.0, 1.0))
 		if node.has_meta("anim"):
@@ -4316,20 +4377,32 @@ func _refresh_npc_pool() -> void:
 # ---------- Mobs pacíficos / floresta ----------
 func _mob_visual(kind: String, tint: Color) -> Node3D:
 	var model: Node3D = null
+	# Cavalos escolhidos pelo Ryan: 1 guerra marrom com sela (montar),
+	# 2 castanho de crina loira solto na vila.
+	var file_name: String = {"horse": "horse_war.glb", "horse_vila": "horse_vila.glb"}.get(kind, "mob_" + kind + ".glb")
 	if mob_scene_cache.has(kind):
 		model = (mob_scene_cache[kind] as Node3D).duplicate() as Node3D
 	else:
-		var fresh := _load_glb_scene("mob_" + kind + ".glb")
+		var fresh := _load_glb_scene(file_name)
 		if fresh != null:
 			mob_scene_cache[kind] = fresh
 			model = fresh.duplicate() as Node3D
 	if model != null:
 		var aabb := _node_aabb(model)
-		var target_h = {"deer": 1.55, "rabbit": 0.5, "fox": 0.75, "sheep": 0.95, "chicken": 0.55, "wolf": 0.95, "horse": 1.75}.get(kind, 1.0)
-		var s := float(target_h) / maxf(aabb.size.y * 100.0, 0.01)
+		var target_h = {"deer": 1.55, "rabbit": 0.5, "fox": 0.75, "sheep": 0.95, "chicken": 0.55, "wolf": 0.95, "horse": 2.05, "horse_vila": 2.0}.get(kind, 1.0)
+		# Modelos Poly Pizza vêm em centímetros; os cavalos novos, em metros.
+		var unit := 100.0 if aabb.size.y > 10.0 else 1.0
+		var s := float(target_h) / maxf(aabb.size.y * unit, 0.01)
 		var holder := Node3D.new()
 		model.scale = Vector3.ONE * s
-		model.position = Vector3(-aabb.get_center().x * s * 100.0, -aabb.position.y * s * 100.0, -aabb.get_center().z * s * 100.0)
+		model.position = Vector3(-aabb.get_center().x * s * unit, -aabb.position.y * s * unit, -aabb.get_center().z * s * unit)
+		var stack2: Array[Node] = [model]
+		while not stack2.is_empty():
+			var nd: Node = stack2.pop_back()
+			if nd is MeshInstance3D:
+				(nd as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			for ch in nd.get_children():
+				stack2.append(ch)
 		holder.add_child(model)
 		var ap := _find_anim_player(model)
 		if ap != null:
@@ -4495,7 +4568,8 @@ func _update_mobs(delta: float) -> void:
 			continue
 		var pos: Vector3 = m["pos"]
 		var dist_player := player.global_position.distance_to(pos) if player != null else 999.0
-		node.visible = dist_player < 190.0
+		# Corte de visão (ideia do Ryan): fora do campo da câmera, desliga.
+		node.visible = dist_player < 150.0 and (camera == null or dist_player < 14.0 or camera.is_position_in_frustum(pos + Vector3(0, 1.0, 0)))
 		if not node.visible:
 			continue
 		if node.has_meta("anim"):
@@ -4569,6 +4643,15 @@ func _build_locomotion_and_items() -> void:
 	horse_node.rotation.y = horse_yaw
 	add_child(horse_node)
 	_sign(horse_node, Vector3(0, 2.7, 0), "Cavalo — chegue perto e toque MONTAR", Color(1, 0.95, 0.8))
+	# Cavalo castanho solto na vila (escolha do Ryan), pastando na praça.
+	var vila := _mob_visual("horse_vila", Color(0.62, 0.4, 0.24))
+	var vila_pos := Vector3(CITY_CENTER.x + 16.0, 0.0, CITY_CENTER.z + 14.0)
+	vila_pos.y = ground_height_at(vila_pos.x, vila_pos.z)
+	vila.global_position = vila_pos
+	vila.rotation.y = 2.4
+	add_child(vila)
+	mobs.append({"kind": "horse_vila", "node": vila, "pos": vila_pos, "home": vila_pos,
+		"target": vila_pos, "wait": 2.0, "hp": 60.0, "phase": 1.3, "yaw": 2.4, "dead": 0.0})
 	# Barco na praia ao sul (doca simples) para cruzar o oceano.
 	boat_node = Node3D.new()
 	var boat_model := _load_glb_scene("boat_sailship.glb")
@@ -4781,10 +4864,33 @@ func _update_expansion(delta: float) -> void:
 		boat_node.position.y = 0.05 + sin(t * 1.1) * 0.09
 		boat_node.rotation.z = sin(t * 0.9) * 0.025
 
+## Modelos dignos embutidos no APK (cavalos escolhidos pelo Ryan e ovelha):
+## extrai do .b64 para o cache na primeira vez — nunca aparece blob oval
+## esperando download, nem sem internet.
+func _extract_embedded_model(file_name: String) -> void:
+	var dest := CONTENT_FILES_DIR + file_name
+	if FileAccess.file_exists(dest):
+		return
+	var b64_path := "res://content/files/" + file_name + ".gz.b64"
+	if not FileAccess.file_exists(b64_path):
+		return
+	DirAccess.make_dir_recursive_absolute(CONTENT_FILES_DIR)
+	var decoded := Marshalls.base64_to_raw(FileAccess.get_file_as_string(b64_path))
+	decoded = decoded.decompress_dynamic(16 * 1024 * 1024, FileAccess.COMPRESSION_GZIP)
+	if decoded.size() < 1024:
+		return
+	var out := FileAccess.open(dest, FileAccess.WRITE)
+	if out != null:
+		out.store_buffer(decoded)
+		out.close()
+	print("ELDORIA_EMBEDDED ", file_name, " bytes=", decoded.size())
+
 func _build_expansion() -> void:
 	if expansion_built:
 		return
 	expansion_built = true
+	for embedded in ["horse_war.glb", "horse_vila.glb", "mob_sheep.glb"]:
+		_extract_embedded_model(embedded)
 	# Oceano gigante (o vale tinha só a faixa sul).
 	var ocean := MeshInstance3D.new()
 	var plane := PlaneMesh.new()
@@ -4988,7 +5094,7 @@ const MUSIC_TRACKS := {
 	"abertura": {"arquivo": "musica_abertura", "titulo": "Tema da Abertura 🌧️"},
 	# Música do vídeo que o Ryan escolheu (uso privado, sem publicar).
 	# Substituta livre pronta p/ postar: musica_amor_livre (tema original).
-	"amor": {"arquivo": "musica_amor", "titulo": "Garota, eu te amo 💖"},
+	"amor": {"arquivo": "musica_amor_v2", "titulo": "Garota, eu te amo 💖"},
 }
 var music_player: AudioStreamPlayer
 var music_now := ""

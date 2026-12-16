@@ -30,10 +30,18 @@ func _ready() -> void:
 	await wait_sec(4.0)
 	var pos2: float = g.opening_player.stream_position if g.opening_player else -1.0
 	await shot("00-abertura-6s.png")
-	check("abertura video rodando", pos1 > 0.5 and pos2 > pos1 + 2.0 and not g.world_started,
+	check("abertura video rodando", pos1 > 0.5 and pos2 > pos1 + 2.0 and not g.world_started and g.opening_player.get_stream_length() < 21.65,
 		"pos %.1f -> %.1f duracao=%.1f" % [pos1, pos2,
 		g.opening_player.get_stream_length() if g.opening_player else 0.0])
 	g._close_opening_video()
+	await wait_sec(1.2)
+	g._build_loading_screen()
+	g.loading_bar.value = 62.0
+	g._set_loading_stage("Plantando a floresta do Vale do Véu…")
+	await wait_sec(1.0)
+	await shot("00b-carregamento-anime.png")
+	g.loading_layer.queue_free()
+	g.loading_layer = null
 	Engine.time_scale = 3.0  # render por software é lento; acelera o relógio do teste
 	# Espera carregar (cache local: essencial + fundo).
 	var t := 0.0
@@ -132,7 +140,7 @@ func _ready() -> void:
 	check("musica parar", g.music_now == "" and not g.music_player.playing)
 	g._chat_command("/ I love you Barbara love")
 	await wait_sec(0.8)
-	check("comando amor barbara", g.music_now == "amor" and g.music_player.playing and g.banner_label.visible,
+	check("comando amor barbara", g.music_now == "amor" and g.music_player.playing and g.banner_label.visible and g.music_player.stream.get_length() < 25.7,
 		"banner=" + g.banner_label.text)
 	await shot("07b-amor-barbara.png")
 	g._chat_command("/musica parar")
@@ -223,6 +231,62 @@ func _ready() -> void:
 	g.inventory["moedas"] = 0
 	g._load_progress()
 	check("salvar/carregar", g._inv("moedas") == 777, "moedas=%d nivel=%d" % [g._inv("moedas"), g.level_value])
+	# Cavalos escolhidos + ovelha dignos (modelo animado, nada de blob).
+	var vila_ok := false
+	var sheep_ok := false
+	for m in g.mobs:
+		if m["kind"] == "horse_vila" and (m["node"] as Node3D).has_meta("anim"):
+			vila_ok = true
+		if m["kind"] == "sheep" and (m["node"] as Node3D).has_meta("anim"):
+			sheep_ok = true
+	check("cavalo vila e ovelha dignos", vila_ok and sheep_ok and g.horse_node.has_meta("anim"),
+		"vila=%s ovelha=%s guerra=%s" % [vila_ok, sheep_ok, g.horse_node.has_meta("anim")])
+	g.player.global_position = Vector3(g.CITY_CENTER.x + 16.0, 3.6, g.CITY_CENTER.z + 22.0)
+	g.cam_yaw = 0.0
+	g.cam_dist = 9.0
+	await wait_sec(1.2)
+	await shot("10b-cavalo-vila.png")
+	# Corte de visão: mob atrás da câmera desliga, na frente religa.
+	var cull_mob: Dictionary = {}
+	for m in g.mobs:
+		if m["kind"] == "horse_vila":
+			cull_mob = m
+	g.player.global_position = Vector3(g.CITY_CENTER.x + 16.0, 3.6, g.CITY_CENTER.z + 44.0)
+	g.cam_yaw = 3.14
+	await wait_sec(0.8)
+	var behind_off: bool = not (cull_mob["node"] as Node3D).visible
+	g.cam_yaw = 0.0
+	await wait_sec(0.8)
+	check("corte de visao", behind_off and (cull_mob["node"] as Node3D).visible,
+		"atras_desligado=%s frente_ligado=%s" % [behind_off, (cull_mob["node"] as Node3D).visible])
+	# Vistas do vídeo do Ryan: rio com margem suave, montanha, cidade.
+	g.day_time = 10.0
+	g.player.global_position = Vector3(g.river_x(20.0) + 14.0, g.height_at(g.river_x(20.0) + 14.0, 20.0) + 2.0, 20.0)
+	g.cam_yaw = 1.2
+	g.cam_pitch = 0.35
+	g.cam_dist = 11.0
+	await wait_sec(1.4)
+	await shot("12-rio-margem.png")
+	g.player.global_position = Vector3(-40.0, g.height_at(-40.0, -80.0) + 3.0, -80.0)
+	g.cam_yaw = 0.0
+	await wait_sec(1.4)
+	await shot("13-montanha.png")
+	g.fly_mode = true
+	g.player.global_position = Vector3(g.CITY_CENTER.x - 60.0, 55.0, g.CITY_CENTER.z + 80.0)
+	g.cam_yaw = -2.6
+	g.cam_pitch = 0.85
+	g.cam_dist = 16.0
+	await wait_sec(1.6)
+	await shot("14-cidade-cima.png")
+	g.fly_mode = false
+	g.day_time = 21.5
+	g.player.global_position = Vector3(g.CITY_CENTER.x - 10.0, 3.6, g.CITY_CENTER.z + 16.0)
+	g.cam_yaw = -0.6
+	g.cam_pitch = 0.32
+	g.cam_dist = 8.0
+	await wait_sec(1.8)
+	await shot("15-cidade-noite.png")
+	g.day_time = 10.0
 	# Cavalo e barco (locomoção).
 	g.player.global_position = g.horse_pos + Vector3(1.5, 0.6, 0)
 	await wait_sec(0.5)
