@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "files": [
     {
       "name": "hero_male.glb",
@@ -62,16 +62,16 @@
       "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0/main/addons/kaykit_dungeon_remastered/Assets/gltf/barrel_large.gltf.glb",
       "sha256": "9fae6a79056241baf253fe9272dc7a7ddb174e1caf153eb5013c58a596722148",
       "size": 44292,
-      "essential": true,
-      "priority": 2
+      "essential": false,
+      "priority": 4
     },
     {
       "name": "chest.glb",
-      "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0/main/addons/kaykit_dungeon_remastered/Assets/gltf/chest.gltf.glb",
+      "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0/main/addons/kaykit_dungeon_remastered/Assets/gltf/chest.glb",
       "sha256": "f72fd2201cd42ad399928a0b7bcc34d5b0e6d0624aeaf824fef81852109955f8",
       "size": 81412,
-      "essential": true,
-      "priority": 2
+      "essential": false,
+      "priority": 4
     },
     {
       "name": "column.glb",
@@ -94,8 +94,8 @@
       "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0/main/addons/kaykit_dungeon_remastered/Assets/gltf/torch_lit.gltf.glb",
       "sha256": "45fcfeb3b129722019d42aef0acae8f6c5f8f6dbdf5d3346ceea1f084b69b396",
       "size": 31244,
-      "essential": true,
-      "priority": 2
+      "essential": false,
+      "priority": 4
     },
     {
       "name": "wall_arched.glb",
