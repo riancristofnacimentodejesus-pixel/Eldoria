@@ -1,5 +1,5 @@
 {
-  "version": 4,
+  "version": 6,
   "files": [
     {
       "name": "hero_male.glb",
@@ -304,6 +304,86 @@
       "size": 13064,
       "essential": false,
       "priority": 4
+    },
+    {
+      "name": "mob_horse.glb",
+      "url": "https://static.poly.pizza/d37dbc87-ca61-4b2c-a2da-d2f0c4240bef.glb",
+      "sha256": "fae7a7ec91e0d6a33554efb896fac9c4e8c632644183bcb8cc962f673d3ce609",
+      "size": 1108124,
+      "essential": false,
+      "priority": 5
+    },
+    {
+      "name": "mob_deer.glb",
+      "url": "https://static.poly.pizza/a9c69fbc-bf7c-4585-9a49-a82e0be1ac6b.glb",
+      "sha256": "3c2df7c13a3d37c8660684e46aa1e5a2bf7e91a9b279983921d48bd93d0b67ed",
+      "size": 1044172,
+      "essential": false,
+      "priority": 5
+    },
+    {
+      "name": "mob_fox.glb",
+      "url": "https://static.poly.pizza/e18e86df-1692-48d8-ac6e-1e25ab4ad574.glb",
+      "sha256": "9917771e1414c46557b011cbaaee6de82a827605008227a364c3862f0be62ddc",
+      "size": 960228,
+      "essential": false,
+      "priority": 5
+    },
+    {
+      "name": "mob_wolf.glb",
+      "url": "https://static.poly.pizza/f1d12388-e39b-4157-b32a-646a1d089fc4.glb",
+      "sha256": "16ac96339d06f7def9af20d5d9b27622d61e53580dab43970c9edb1bffbe8f84",
+      "size": 986712,
+      "essential": false,
+      "priority": 5
+    },
+    {
+      "name": "mob_sheep.glb",
+      "url": "https://static.poly.pizza/d42145b6-ae20-48cd-ba36-63b03f901c32.glb",
+      "sha256": "0b259e1a5dbf4463901667e11529f229193a6f3869cecf30508f8cb5bbe3131f",
+      "size": 223324,
+      "essential": false,
+      "priority": 5
+    },
+    {
+      "name": "mob_chicken.glb",
+      "url": "https://static.poly.pizza/9ba093a4-6525-4f3b-927d-98dca72e1e40.glb",
+      "sha256": "89876da1f94d735b6e1cf0a2ca7151b18623c48fd9b8cb469271de370e092730",
+      "size": 172692,
+      "essential": false,
+      "priority": 5
+    },
+    {
+      "name": "mob_rabbit.glb",
+      "url": "https://static.poly.pizza/ee445a10-2e3d-45c6-84c0-e7d2348f50c9.glb",
+      "sha256": "23c3e1fa15a7c56e8d59f8be5361adffaf21d4191903484e2254f920bc1b86b4",
+      "size": 129656,
+      "essential": false,
+      "priority": 5
+    },
+    {
+      "name": "boat_sailship.glb",
+      "url": "https://static.poly.pizza/941391c3-04a0-43fe-9f7a-c8e7d3b3a77d.glb",
+      "sha256": "797c86a5d558e543a623b7e963982f2c447941d79eeff19ee5ac77a4f02dc8ea",
+      "size": 214464,
+      "essential": false,
+      "priority": 5
+    },
+    {
+      "name": "hero_male_anim.glb",
+      "url": "https://raw.githubusercontent.com/riancristofnacimentodejesus-pixel/Eldoria/main/content/files/hero_male_anim.glb.gz.b64",
+      "sha256": "36ec065f523846c0fbd0362c6ea8af975b0bdc51ee1fa180e7a8447d01241225",
+      "size": 5013960,
+      "essential": false,
+      "priority": 2
+    },
+    {
+      "name": "hero_vivi_anim.glb",
+      "url": "https://raw.githubusercontent.com/riancristofnacimentodejesus-pixel/Eldoria/main/content/files/hero_vivi_anim.glb.gz.b64",
+      "sha256": "8fc6e87ac0f5c575b98f1f464c2f2331e603a3e153beeb71bde09667c8eac59a",
+      "size": 4753380,
+      "essential": false,
+      "priority": 2
     }
   ]
 }
