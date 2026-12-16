@@ -1533,13 +1533,24 @@ func _physics_process(delta: float) -> void:
 		elif run_held or Input.is_key_pressed(KEY_CTRL):
 			target_vy = -7.0
 		else:
-			target_vy = sin(Time.get_ticks_msec() * 0.0022) * 0.35
+			# Olhar pra cima sobe, pra baixo desce (pedido do Ryan).
+			target_vy = clampf(-cam_pitch, -1.0, 1.0) * 7.5 + sin(Time.get_ticks_msec() * 0.0022) * 0.3
 		var ground_d := player.global_position.y - ground_height_at(player.global_position.x, player.global_position.z)
 		if target_vy < 0.0 and ground_d < 2.4:
 			target_vy = maxf(target_vy, -0.6 - ground_d * 1.4)
 		vel_y = move_toward(vel_y, target_vy, 16.0 * delta)
 		fly_hvel = fly_hvel.lerp(horizontal, clampf(delta * 3.2, 0.0, 1.0))
 		horizontal = fly_hvel
+	elif landing_mode:
+		# Pouso seguro do /dsvoar: desce devagar, sem cair de uma vez.
+		horizontal = horizontal * 0.35
+		var gh_land := ground_height_at(player.global_position.x, player.global_position.z)
+		var alt := player.global_position.y - gh_land
+		vel_y = move_toward(vel_y, -clampf(alt * 0.55, 0.7, 2.6), 10.0 * delta)
+		if player.is_on_floor() or alt < 0.25:
+			landing_mode = false
+			vel_y = -1.0
+			_show_status("Pousou! 🪂")
 	elif swimming:
 		var float_y := water_y - 0.82  # peito na água, cabeça fora
 		swim_boost_timer = maxf(swim_boost_timer - delta, 0.0)
@@ -1734,10 +1745,10 @@ func _hero_anim_update(delta: float) -> void:
 		spd = 1.0
 	elif move_speed_now > 6.4:
 		want = "Run"
-		spd = clampf(move_speed_now / 7.6, 0.8, 1.45)
+		spd = clampf(move_speed_now / 6.0, 0.95, 1.55)  # pernas: passada casa com a velocidade
 	elif move_speed_now > 0.4:
 		want = "Walk"
-		spd = clampf(move_speed_now / 4.4, 0.75, 1.4)
+		spd = clampf(move_speed_now / 3.4, 0.9, 1.6)  # pernas: sem deslizar
 	if hero_anim_state != want:
 		hero_anim_state = want
 		var anim := hero_anim.get_animation(want)
@@ -2107,11 +2118,44 @@ func _build_loading_screen() -> void:
 		if img.load_jpg_from_buffer(raw) == OK:
 			bg.texture = ImageTexture.create_from_image(img)
 	root.add_child(bg)
+	# Vídeo anime que o Ryan mandou como fundo animado do carregamento
+	# (cortado antes da tela do TikTok e reenquadrado sem marca/@;
+	# vídeo de terceiros, uso privado — trocar antes de publicar).
+	# Se falhar, fica a imagem provisória atrás.
+	var load_ogv := "user://carregamento_anime.ogv"
+	if not FileAccess.file_exists(load_ogv):
+		var b64_text := ""
+		for part_i in 3:
+			var part_path := "res://content/files/carregamento_anime_part" + str(part_i) + ".b64"
+			if FileAccess.file_exists(part_path):
+				b64_text += FileAccess.get_file_as_string(part_path)
+		if b64_text.length() > 1000:
+			var decoded := Marshalls.base64_to_raw(b64_text)
+			decoded = decoded.decompress_dynamic(16 * 1024 * 1024, FileAccess.COMPRESSION_GZIP)
+			if decoded.size() > 1024:
+				var out := FileAccess.open(load_ogv, FileAccess.WRITE)
+				if out != null:
+					out.store_buffer(decoded)
+					out.close()
+	if FileAccess.file_exists(load_ogv):
+		var load_stream := VideoStreamTheora.new()
+		load_stream.file = load_ogv
+		var load_player := VideoStreamPlayer.new()
+		load_player.stream = load_stream
+		load_player.expand = true
+		load_player.loop = true
+		load_player.volume_db = -80.0
+		root.add_child(load_player)
+		load_player.set_anchors_preset(Control.PRESET_FULL_RECT)
+		load_player.offset_left = 0.0; load_player.offset_top = 0.0
+		load_player.offset_right = 0.0; load_player.offset_bottom = 0.0
+		load_player.play()
+		loading_layer.set_meta("video", load_player)
 	var zoom := create_tween().set_loops()
 	zoom.tween_property(bg, "scale", Vector2(1.10, 1.10), 9.0).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	zoom.tween_property(bg, "scale", Vector2(1.0, 1.0), 9.0).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	var shade := ColorRect.new()
-	shade.color = Color(0.02, 0.04, 0.10, 0.34)
+	shade.color = Color(0.02, 0.04, 0.10, 0.18)  # discreto: não tapa a cena do vídeo
 	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.add_child(shade)
 	var sparks := CPUParticles2D.new()
@@ -5109,7 +5153,7 @@ func _update_npcs(delta: float) -> void:
 				node.set_meta("anim_state", want)
 				ap.play(want, 0.25)
 			if ap != null:
-				ap.speed_scale = (clampf(float(n["speed"]) / 2.1, 0.55, 1.0) if moving else 1.0) * (0.45 if dist_p > 34.0 else 1.0)
+				ap.speed_scale = (clampf(float(n["speed"]) / 1.55, 0.7, 1.35) if moving else 1.0) * (0.45 if dist_p > 34.0 else 1.0)
 
 func _refresh_npc_pool() -> void:
 	if player == null:
@@ -5868,6 +5912,7 @@ var admin_unlocked := DEV_ADMIN_FREE
 var admin_seq: Array[String] = []
 var admin_seq_time := 0.0
 var fly_mode := false
+var landing_mode := false  # /dsvoar: desce devagar até pousar
 var speed_mult := 1.0
 var invincible := false
 
@@ -5949,6 +5994,7 @@ func _close_chat() -> void:
 		chat_panel.visible = false
 	if chat_input != null:
 		chat_input.release_focus()
+
 
 func _chat_receive(author: String, text: String) -> void:
 	chat_lines.append(author + ": " + text)
@@ -6040,7 +6086,7 @@ func _chat_command(text: String) -> void:
 		if admin_seq.size() == secret.size():
 			admin_unlocked = true
 			admin_seq.clear()
-			_chat_receive("Sistema", "👑 Modo admin desbloqueado. Comandos: /voar /tp /tempo /clima /vida /mana /velocidade /invencivel /spawn")
+			_chat_receive("Sistema", "👑 Modo admin desbloqueado. Comandos: /voar /dsvoar /tp /tempo /clima /vida /mana /velocidade /invencivel /spawn")
 		return  # silencioso durante a sequência
 	admin_seq.clear()
 	if not DEV_ADMIN_FREE and full in secret:
@@ -6051,7 +6097,7 @@ func _chat_command(text: String) -> void:
 	if cmd == "/help":
 		_chat_receive("Sistema", "Comandos: /help, /mensagem [player] [texto], /adm help [texto], /codigo [código], /muse, /musica [vale|cidade|batalha|abertura|parar]")
 		if admin_unlocked:
-			_chat_receive("Admin", "/voar /tp /tempo /clima /vida /mana /velocidade /invencivel /spawn /item /xp /curar /matar /chuva /sol /montar /list play /ban /clear /kill /fill /texte /mensagem [aviso]")
+			_chat_receive("Admin", "/voar /dsvoar /tp /tempo /clima /vida /mana /velocidade /invencivel /spawn /item /xp /curar /matar /chuva /sol /montar /list play /ban /clear /kill /fill /texte /mensagem [aviso]")
 		return
 	# Comando especial criado pelo Ryan para a Barbara/Babi 💖
 	if full in ["/ i love you barbara love", "/i love you barbara love",
@@ -6115,9 +6161,17 @@ func _chat_command(text: String) -> void:
 		return
 	match cmd:
 		"/voar":
-			fly_mode = not fly_mode
+			fly_mode = true
+			landing_mode = false
 			vel_y = 0.0
-			_chat_receive("Admin", "Voo " + ("ligado 🪽 (PULAR sobe, CORRER desce)" if fly_mode else "desligado"))
+			_chat_receive("Admin", "Voo ligado 🪽 — analógico voa, olhar pra cima sobe, pra baixo desce. /dsvoar pousa.")
+		"/dsvoar":
+			if fly_mode:
+				fly_mode = false
+				landing_mode = true
+				_chat_receive("Admin", "Pousando devagar… 🪂")
+			else:
+				_chat_receive("Admin", "Você já está no chão. /voar para voar.")
 		"/tp":
 			var dest := ""
 			if parts.size() > 1:
@@ -6241,7 +6295,7 @@ func _chat_command(text: String) -> void:
 				_show_banner("🧪 Efeito de poção para todos!")
 				_chat_receive("Admin", "🧪 Efeito aplicado (vida/mana cheias, velocidade x1.6)")
 		_:
-			_chat_receive("Admin", "Comandos: /voar /tp /tempo /clima /vida /mana /velocidade /invencivel /spawn /item /xp /curar /matar /chuva /sol /montar — /help lista tudo")
+			_chat_receive("Admin", "Comandos: /voar /dsvoar /tp /tempo /clima /vida /mana /velocidade /invencivel /spawn /item /xp /curar /matar /chuva /sol /montar — /help lista tudo")
 
 var xp_value := 0
 var level_value := 1

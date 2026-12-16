@@ -40,6 +40,15 @@ func _ready() -> void:
 	g._set_loading_stage("Plantando a floresta do Vale do Véu…")
 	await wait_sec(1.0)
 	await shot("00b-carregamento-anime.png")
+	if g.loading_layer.has_meta("video"):
+		var lp = g.loading_layer.get_meta("video")
+		lp.stream_position = 1.0
+		await wait_sec(1.2)
+		await shot("00c-carregamento-floresta.png")
+		lp.stream_position = 11.0
+		await wait_sec(1.2)
+		await shot("00d-carregamento-noite.png")
+		check("video carregamento sem tiktok", lp.is_playing() and lp.get_stream_length() < 15.6, "dur=%.1f" % lp.get_stream_length())
 	g.loading_layer.queue_free()
 	g.loading_layer = null
 	Engine.time_scale = 3.0  # render por software é lento; acelera o relógio do teste
@@ -189,7 +198,10 @@ func _ready() -> void:
 	check("comando /codigo", g._inv("moedas") == coins0 + 100, "moedas=%d" % g._inv("moedas"))
 	g._chat_command("/voar")
 	check("comando /voar livre", g.fly_mode)
-	g._chat_command("/voar")
+	g._chat_command("/dsvoar")
+	check("comando /dsvoar pousa", not g.fly_mode and g.landing_mode)
+	await wait_sec(2.5)
+	check("pouso seguro terminou", not g.landing_mode, "y=%.1f chao=%.1f" % [g.player.global_position.y, g.ground_height_at(g.player.global_position.x, g.player.global_position.z)])
 	g._chat_command("/help")
 	g._chat_command("/muse")
 	await wait_sec(0.5)
@@ -510,6 +522,28 @@ func _ready() -> void:
 	var st_vale: Dictionary = g.get_fps_stats()
 	print("PLAYTEST_PERF vale draw=", st_vale["draw_calls"], " prim=", st_vale["primitives"])
 	await shot("26-vale-perf.png")
+
+	# Pernas (Ryan): sequência de lado e de trás, andando e correndo, os dois.
+	for who in ["heroi", "vivi"]:
+		g.hero_is_female = who == "vivi"
+		g._build_hero_asset()
+		await wait_sec(0.5)
+		for mode in ["andar", "correr"]:
+			g.player.global_position = Vector3(g.SPAWN.x - 14.0, g.height_at(g.SPAWN.x - 14.0, g.SPAWN.z - 18.0) + 0.6, g.SPAWN.z - 18.0)
+			g.cam_yaw = 0.0
+			g.cam_pitch = 0.12
+			g.cam_dist = 4.6
+			g.run_held = mode == "correr"
+			g.joy_vec = Vector2(1, 0)
+			for fi in 4:
+				await wait_sec(0.32)
+				await shot("27-pernas-%s-%s-lado-%d.png" % [who, mode, fi])
+			g.joy_vec = Vector2.ZERO
+			g.run_held = false
+		check("pernas %s animando" % who, g.hero_anim_state in ["Walk", "Run", "Idle"], g.hero_anim_state)
+	g.hero_is_female = false
+	g._build_hero_asset()
+
 	var fails := 0
 	for r in results:
 		if r.begins_with("FAIL"):
