@@ -409,6 +409,8 @@ func path_mask(x: float, z: float) -> float:
 	m = maxf(m, 1.0 - _smoothstep(1.4, 3.2, ruins_path))
 	return clampf(m, 0.0, 1.0)
 
+var world_started := false
+
 func _ready() -> void:
 	Engine.max_fps = 30
 	Engine.physics_ticks_per_second = 30
@@ -417,6 +419,19 @@ func _ready() -> void:
 		hero_is_female = true
 	DirAccess.make_dir_recursive_absolute(CACHE_DIR)
 	DirAccess.make_dir_recursive_absolute(CONTENT_FILES_DIR)
+	# Abertura em vídeo PRIMEIRO, rodando sozinha em tela cheia: o mundo
+	# só começa a construir quando o vídeo termina ou o Ryan pula.
+	# (Antes o mundo construía antes/junto e o vídeo congelava no Redmi.)
+	get_viewport().disable_3d = true
+	if _build_opening_video():
+		return
+	_start_world()
+
+func _start_world() -> void:
+	if world_started:
+		return
+	world_started = true
+	_build_loading_screen()
 	_build_environment()
 	_build_terrain()
 	_build_water()
@@ -425,8 +440,6 @@ func _ready() -> void:
 	_build_hud()
 	_build_weather_fx()
 	_apply_quality()
-	_build_loading_screen()
-	_build_opening_video()
 	# Não renderiza o mundo 3D atrás da tela de carregamento: abertura mais
 	# rápida e download sem disputar CPU/GPU com a cena.
 	get_viewport().disable_3d = true
@@ -442,23 +455,23 @@ func _ready() -> void:
 var opening_layer: CanvasLayer
 var opening_player: VideoStreamPlayer
 
-func _build_opening_video() -> void:
+func _build_opening_video() -> bool:
 	if shot_mode != "" and shot_mode != "abertura":
-		return
-	var ogv_path := "user://abertura.ogv"
+		return false
+	var ogv_path := "user://abertura_v2.ogv"
 	if not FileAccess.file_exists(ogv_path):
-		var b64_path := "res://content/files/abertura.ogv.gz.b64"
+		var b64_path := "res://content/files/abertura_v2.ogv.gz.b64"
 		if not FileAccess.file_exists(b64_path):
 			print("ELDORIA_ABERTURA sem arquivo, pulando")
-			return
+			return false
 		var decoded := Marshalls.base64_to_raw(FileAccess.get_file_as_string(b64_path))
 		decoded = decoded.decompress_dynamic(16 * 1024 * 1024, FileAccess.COMPRESSION_GZIP)
 		if decoded.size() < 1024:
 			print("ELDORIA_ABERTURA decode falhou, pulando")
-			return
+			return false
 		var out := FileAccess.open(ogv_path, FileAccess.WRITE)
 		if out == null:
-			return
+			return false
 		out.store_buffer(decoded)
 		out.close()
 	var stream := VideoStreamTheora.new()
@@ -473,8 +486,14 @@ func _build_opening_video() -> void:
 	opening_player = VideoStreamPlayer.new()
 	opening_player.stream = stream
 	opening_player.expand = true
-	opening_player.set_anchors_preset(Control.PRESET_FULL_RECT)
 	opening_layer.add_child(opening_player)
+	# Âncoras DEPOIS de entrar na árvore + offsets zerados: tela cheia
+	# de verdade (antes o vídeo ocupava só a metade de cima da tela).
+	opening_player.set_anchors_preset(Control.PRESET_FULL_RECT)
+	opening_player.offset_left = 0.0
+	opening_player.offset_top = 0.0
+	opening_player.offset_right = 0.0
+	opening_player.offset_bottom = 0.0
 	var title := Label.new()
 	title.text = "ELDORIA"
 	title.add_theme_font_size_override("font_size", 54)
@@ -493,16 +512,21 @@ func _build_opening_video() -> void:
 	opening_layer.add_child(skip)
 	opening_player.finished.connect(_close_opening_video)
 	opening_player.play()
-	print("ELDORIA_ABERTURA tocando")
-	# Segurança: nunca fica preso na abertura.
-	get_tree().create_timer(24.0).timeout.connect(_close_opening_video)
+	print("ELDORIA_ABERTURA tocando duracao=", opening_player.get_stream_length())
+	# Segurança: nunca fica preso na abertura (vídeo tem 21,6 s inteiros;
+	# só fecha sozinho no fim ou se o Ryan tocar em Pular).
+	get_tree().create_timer(30.0).timeout.connect(_close_opening_video)
+	return true
 
 func _close_opening_video() -> void:
 	if opening_layer != null and is_instance_valid(opening_layer):
+		if opening_player != null:
+			print("ELDORIA_ABERTURA fechada pos=", snappedf(opening_player.stream_position, 0.1))
 		opening_layer.queue_free()
 		opening_layer = null
 		opening_player = null
-		print("ELDORIA_ABERTURA fechada")
+	# Vídeo acabou ou foi pulado: agora sim constrói o mundo.
+	_start_world.call_deferred()
 
 func _build_environment() -> void:
 	var sun := DirectionalLight3D.new()
@@ -598,6 +622,7 @@ uniform sampler2D rock_nor : hint_normal, repeat_enable, filter_linear_mipmap_an
 uniform sampler2D cliff_diff : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D cobble_diff : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D cobble_nor : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform bool low_quality = false;
 varying vec3 wp;
 varying vec3 wn;
 varying vec4 mask;
@@ -617,7 +642,9 @@ void fragment() {
 	vec2 uv2 = wp.xz * 0.031;
 	float macro = vnoise(wp.xz * 0.035) * 0.65 + vnoise(wp.xz * 0.16) * 0.35;
 	vec3 grass = texture(grass_diff, uv1).rgb * vec3(0.72, 1.08, 0.52);
-	grass = mix(grass, texture(grass_diff, uv2).rgb * vec3(0.58, 0.95, 0.42), 0.45);
+	if (!low_quality) {
+		grass = mix(grass, texture(grass_diff, uv2).rgb * vec3(0.58, 0.95, 0.42), 0.45);
+	}
 	vec3 forest = texture(forest_diff, uv1 * 0.8).rgb * vec3(0.62, 0.78, 0.45);
 	float forest_w = smoothstep(0.55, 0.85, macro) * 0.55;
 	vec3 col = mix(grass, forest, forest_w);
@@ -635,11 +662,13 @@ void fragment() {
 	path = mix(path, vec3(0.58, 0.45, 0.3), 0.34);
 	col = mix(col, path, mask.r * 0.92);
 	ALBEDO = col;
-	vec3 nmap = mix(texture(grass_nor, uv1).rgb, texture(forest_nor, uv1 * 0.8).rgb, forest_w);
-	nmap = mix(nmap, texture(rock_nor, wp.xz * 0.055).rgb, rock_w);
-	nmap = mix(nmap, texture(cobble_nor, wp.xz * 0.48).rgb, mask.r);
-	NORMAL_MAP = nmap;
-	NORMAL_MAP_DEPTH = 0.85;
+	if (!low_quality) {
+		vec3 nmap = mix(texture(grass_nor, uv1).rgb, texture(forest_nor, uv1 * 0.8).rgb, forest_w);
+		nmap = mix(nmap, texture(rock_nor, wp.xz * 0.055).rgb, rock_w);
+		nmap = mix(nmap, texture(cobble_nor, wp.xz * 0.48).rgb, mask.r);
+		NORMAL_MAP = nmap;
+		NORMAL_MAP_DEPTH = 0.85;
+	}
 	ROUGHNESS = mix(0.96, 0.82, rock_w);
 	SPECULAR = 0.18;
 }
@@ -1580,7 +1609,17 @@ func get_fps_stats() -> Dictionary:
 		"objects": RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_OBJECTS_IN_FRAME),
 	}
 
+var opening_log_timer := 0.0
+
 func _process(_delta: float) -> void:
+	if not world_started:
+		if opening_player != null and is_instance_valid(opening_player):
+			opening_log_timer += _delta
+			if opening_log_timer > 2.0:
+				opening_log_timer = 0.0
+				print("ELDORIA_ABERTURA pos=", snappedf(opening_player.stream_position, 0.1),
+					" tocando=", opening_player.is_playing())
+		return
 	if assets_ready and not loading_active:
 		_update_life(_delta)
 		_update_expansion(_delta)
@@ -1598,9 +1637,9 @@ func _process(_delta: float) -> void:
 			# Resolução dinâmica: segura o FPS sem sumir detalhe nenhum.
 			var avg: float = float(get_fps_stats()["avg_fps"])
 			var vp2 := get_viewport()
-			var cap := 0.55 if quality == 0 else (0.75 if quality == 1 else 1.0)
-			if avg < 24.0 and vp2.scaling_3d_scale > 0.42:
-				vp2.scaling_3d_scale = maxf(vp2.scaling_3d_scale - 0.07, 0.42)
+			var cap := 0.45 if quality == 0 else (0.7 if quality == 1 else 1.0)
+			if avg < 26.0 and vp2.scaling_3d_scale > 0.34:
+				vp2.scaling_3d_scale = maxf(vp2.scaling_3d_scale - 0.07, 0.34)
 			elif avg > 29.0 and vp2.scaling_3d_scale < cap:
 				vp2.scaling_3d_scale = minf(vp2.scaling_3d_scale + 0.05, cap)
 		if _fps_log_timer > 10.0:
@@ -1684,6 +1723,8 @@ func _density_factor(_file_name: String) -> float:
 	return 1.0
 
 func _apply_quality(log_it := true) -> void:
+	if terrain_material != null:
+		terrain_material.set_shader_parameter("low_quality", quality == 0)
 	if quality_button != null:
 		quality_button.text = "Qualidade: " + QUALITY_NAMES[quality]
 	if sun_light != null:
@@ -1706,7 +1747,7 @@ func _apply_quality(log_it := true) -> void:
 		(cloud_nodes[i] as Node3D).visible = true  # nuvem é 1 draw call (MultiMesh)
 	var vp := get_viewport()
 	if vp != null:
-		vp.scaling_3d_scale = 0.55 if quality == 0 else (0.75 if quality == 1 else 1.0)
+		vp.scaling_3d_scale = 0.45 if quality == 0 else (0.7 if quality == 1 else 1.0)
 		Engine.max_fps = [30, 45, 60][quality]  # teto estável: menos calor, FPS firme no Redmi
 		vp.msaa_3d = Viewport.MSAA_DISABLED if quality < 2 else Viewport.MSAA_2X
 	if rain_particles != null:
@@ -2389,7 +2430,7 @@ func _build_vegetation_essential() -> void:
 			var xf := canopy[i]
 			xf.origin.y += 0.4
 			canopy[i] = xf
-		_scatter_group("canopy", "tree_b.glb", canopy, 140.0, true, Color(0.58, 0.88, 0.58), "leaves")
+		_scatter_group("canopy", "tree_b.glb", canopy, 115.0, true, Color(0.58, 0.88, 0.58), "leaves")
 	# Árvore ancestral torta junto às ruínas, como referência visual do Ryan.
 	if not built_groups.has("twisted_ruins") and _asset_path("twisted_tree.glb") != "":
 		built_groups["twisted_ruins"] = true
@@ -2400,11 +2441,12 @@ func _build_vegetation_essential() -> void:
 
 ## Detalhes (2º plano): entram quando baixarem, sem travar a abertura.
 func _build_vegetation_background() -> void:
-	_scatter_group("bush", "bush.glb", _make_transforms(64, 0.5, 1.0, 505, false), 85.0, false)
-	_scatter_group("fern", "fern.glb", _make_transforms(300, 0.20, 0.38, 606, false), 60.0, false)
-	_scatter_group("grass", "grass.glb", _make_transforms(1450, 0.09, 0.20, 707, false), 50.0, false)
-	# Flor em tamanho natural: ~10-19 cm de altura, proporcional ao herói de 1,72 m.
-	_scatter_group("flowers", "flower_red.glb", _make_transforms(420, 0.15, 0.29, 1212, false), 55.0, false)
+	_scatter_group("bush", "bush.glb", _make_transforms(64, 0.5, 1.0, 505, false), 70.0, false, Color(0.72, 0.95, 0.62))
+	_scatter_group("fern", "fern.glb", _make_transforms(300, 0.035, 0.06, 606, false), 45.0, false, Color(0.45, 0.85, 0.42))
+	_scatter_group("grass", "grass.glb", _make_transforms(1450, 0.055, 0.11, 707, false), 38.0, false, Color(0.58, 0.95, 0.48))
+	# Flor pequena e natural: pétala de poucos cm, proporcional ao herói
+	# de 1,72 m (antes virava estrela branca gigante e plana no chão).
+	_scatter_group("flowers", "flower_red.glb", _make_transforms(420, 0.06, 0.115, 1212, false), 42.0, false)
 	if not built_groups.has("rock") and _asset_path("rock.glb") != "":
 		var rock_transforms := _make_transforms(52, 0.32, 0.95, 808, false)
 		_scatter_group("rock", "rock.glb", rock_transforms, 120.0, true)
@@ -2644,18 +2686,63 @@ func _build_props() -> void:
 					visual.position = Vector3(-aabb.get_center().x * s, -0.52 - aabb.position.y * s, -aabb.get_center().z * s)
 				body.add_child(visual)
 			else:
-				_cylinder(body, Vector3.ZERO, 0.36, 1.0, wood, 16)
+				_build_barrel_visual(body)
 		else:
 			var bs := BoxShape3D.new()
 			bs.size = Vector3(0.85, 0.85, 0.85)
 			cs.shape = bs
-			_box(body, Vector3.ZERO, Vector3(0.85, 0.85, 0.85), wood)
-			_box(body, Vector3(0, 0, 0.44), Vector3(0.92, 0.14, 0.05), wood)
-			_box(body, Vector3(0, 0, -0.44), Vector3(0.92, 0.14, 0.05), wood)
+			_build_crate_visual(body)
 		body.add_child(cs)
 		add_child(body)
 		prop_bodies.append(body)
 	print("ELDORIA_PROPS ", prop_bodies.size())
+
+
+## Barril detalhado sem depender de download: aduelas + aros de ferro.
+func _build_barrel_visual(body: Node3D) -> void:
+	var wood := StandardMaterial3D.new()
+	wood.albedo_color = Color(0.52, 0.36, 0.20)
+	wood.roughness = 0.9
+	var wood_dark := StandardMaterial3D.new()
+	wood_dark.albedo_color = Color(0.40, 0.26, 0.14)
+	wood_dark.roughness = 0.92
+	var iron := StandardMaterial3D.new()
+	iron.albedo_color = Color(0.22, 0.22, 0.26)
+	iron.metallic = 0.75
+	iron.roughness = 0.45
+	for i in 12:
+		var a := TAU * float(i) / 12.0
+		var stave := _box(body, Vector3(cos(a) * 0.335, 0, sin(a) * 0.335),
+			Vector3(0.175, 1.0, 0.045), wood if i % 2 == 0 else wood_dark)
+		stave.rotation.y = -a + PI * 0.5
+	for y in [-0.38, 0.0, 0.38]:
+		_cylinder(body, Vector3(0, y, 0), 0.375, 0.07, iron, 20)
+	_cylinder(body, Vector3(0, 0.505, 0), 0.33, 0.03, wood_dark, 20)
+
+## Caixa detalhada: tábuas, moldura nas arestas e diagonal em cada face.
+func _build_crate_visual(body: Node3D) -> void:
+	var wood := StandardMaterial3D.new()
+	wood.albedo_color = Color(0.62, 0.45, 0.27)
+	wood.roughness = 0.9
+	var wood_dark := StandardMaterial3D.new()
+	wood_dark.albedo_color = Color(0.47, 0.32, 0.18)
+	wood_dark.roughness = 0.92
+	_box(body, Vector3.ZERO, Vector3(0.82, 0.82, 0.82), wood)
+	for face in 4:
+		var a := PI * 0.5 * float(face)
+		var n := Vector3(sin(a), 0, cos(a))
+		var t := Vector3(cos(a), 0, -sin(a))
+		for y in [-0.36, 0.36]:
+			var rail := _box(body, n * 0.425 + Vector3(0, y, 0), Vector3(0.88, 0.13, 0.04), wood_dark)
+			rail.rotation.y = a
+		for side in [-0.36, 0.36]:
+			var post := _box(body, n * 0.425 + t * side, Vector3(0.13, 0.88, 0.04), wood_dark)
+			post.rotation.y = a
+		var diag := _box(body, n * 0.425, Vector3(1.05, 0.13, 0.04), wood_dark)
+		diag.rotation.y = a
+		diag.rotate_object_local(Vector3.BACK, deg_to_rad(42.0))
+	for x in [-0.28, 0.0, 0.28]:
+		_box(body, Vector3(x, 0.425, 0), Vector3(0.24, 0.04, 0.86), wood_dark)
 
 func _load_assets_async() -> void:
 	var t0 := Time.get_ticks_msec()
@@ -4640,6 +4727,57 @@ func _chat_receive(author: String, text: String) -> void:
 	if chat_history != null:
 		chat_history.text = "\n".join(chat_lines)
 
+
+# ---------- Músicas do Eldoria (temas originais embutidos) ----------
+const MUSIC_TRACKS := {
+	"vale": {"arquivo": "musica_vale", "titulo": "Tema do Vale do Véu 🌿"},
+	"cidade": {"arquivo": "musica_cidade", "titulo": "Tema de Lume do Porto 🏙️"},
+	"batalha": {"arquivo": "musica_batalha", "titulo": "Tema de Batalha ⚔️"},
+	"abertura": {"arquivo": "musica_abertura", "titulo": "Tema da Abertura 🌧️"},
+	# Música enviada pelo Ryan (edit "Garota eu te amo"): terceiros —
+	# trocar por tema próprio antes do lançamento público.
+	"amor": {"arquivo": "musica_amor", "titulo": "Garota, eu te amo 💖"},
+}
+var music_player: AudioStreamPlayer
+var music_now := ""
+
+func _play_music(nome: String) -> bool:
+	var arquivo := str(MUSIC_TRACKS[nome]["arquivo"])
+	var ogg_path := "user://" + arquivo + ".ogg"
+	if not FileAccess.file_exists(ogg_path):
+		var b64_path := "res://content/files/" + arquivo + ".ogg.gz.b64"
+		if not FileAccess.file_exists(b64_path):
+			print("ELDORIA_MUSICA sem arquivo ", arquivo)
+			return false
+		var decoded := Marshalls.base64_to_raw(FileAccess.get_file_as_string(b64_path))
+		decoded = decoded.decompress_dynamic(4 * 1024 * 1024, FileAccess.COMPRESSION_GZIP)
+		if decoded.size() < 1024:
+			return false
+		var out := FileAccess.open(ogg_path, FileAccess.WRITE)
+		if out == null:
+			return false
+		out.store_buffer(decoded)
+		out.close()
+	var stream := AudioStreamOggVorbis.load_from_file(ogg_path)
+	if stream == null:
+		return false
+	stream.loop = true
+	if music_player == null:
+		music_player = AudioStreamPlayer.new()
+		music_player.volume_db = -9.0
+		add_child(music_player)
+	music_player.stream = stream
+	music_player.play()
+	music_now = nome
+	print("ELDORIA_MUSICA tocando ", nome)
+	return true
+
+func _stop_music() -> void:
+	if music_player != null:
+		music_player.stop()
+	music_now = ""
+	print("ELDORIA_MUSICA parada")
+
 func _chat_send() -> void:
 	var text := chat_input.text.strip_edges()
 	chat_input.text = ""
@@ -4674,9 +4812,29 @@ func _chat_command(text: String) -> void:
 			admin_seq.append(full)
 		return
 	if cmd == "/help":
-		_chat_receive("Sistema", "Comandos: /help, /mensagem [player] [texto], /adm help [texto], /codigo [código], /muse")
+		_chat_receive("Sistema", "Comandos: /help, /mensagem [player] [texto], /adm help [texto], /codigo [código], /muse, /musica [vale|cidade|batalha|abertura|parar]")
 		if admin_unlocked:
 			_chat_receive("Admin", "/voar /tp /tempo /clima /vida /mana /velocidade /invencivel /spawn /item /xp /curar /matar /chuva /sol /montar /list play /ban /clear /kill /fill /texte /mensagem [aviso]")
+		return
+	# Comando especial criado pelo Ryan para a Barbara/Babi 💖
+	if full in ["/ i love you barbara love", "/i love you barbara love",
+			"/ i love you babi love", "/i love you babi love"]:
+		_play_music("amor")
+		_show_banner("💖 Barbara, eu te amo! 💖")
+		_chat_receive("Sistema", "💖 Tocando para a Barbara: Garota, eu te amo 💖 (use /musica parar)")
+		return
+	if cmd == "/musica" or cmd == "/música":
+		var nome := parts[1].to_lower() if parts.size() > 1 else ""
+		if nome == "parar" or nome == "stop":
+			_stop_music()
+			_chat_receive("Sistema", "🎵 Música parada.")
+		elif nome in MUSIC_TRACKS:
+			if _play_music(nome):
+				_chat_receive("Sistema", "🎵 Tocando: " + str(MUSIC_TRACKS[nome]["titulo"]) + " (use /musica parar)")
+			else:
+				_chat_receive("Sistema", "Não consegui tocar essa música agora.")
+		else:
+			_chat_receive("Sistema", "🎵 Uso: /musica vale | cidade | batalha | abertura | parar")
 		return
 	if cmd == "/codigo":
 		var code := parts[1].to_upper() if parts.size() > 1 else ""

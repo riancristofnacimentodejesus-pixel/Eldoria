@@ -18,10 +18,23 @@ func wait_sec(s: float) -> void:
 	await get_tree().create_timer(s).timeout
 
 func _ready() -> void:
-	Engine.time_scale = 3.0  # render por software é lento; acelera o relógio do teste
+	Engine.time_scale = 1.0  # abertura em tempo real: provar o vídeo rodando
 	var scene: PackedScene = load("res://prototipo/main.tscn")
 	g = scene.instantiate()
 	add_child(g)
+	# Abertura: vídeo em tela cheia avançando de verdade, mundo ainda não
+	# construído; só pula quem quer (aqui o teste pula depois de conferir).
+	await wait_sec(2.5)
+	var pos1: float = g.opening_player.stream_position if g.opening_player else -1.0
+	await shot("00-abertura-2s.png")
+	await wait_sec(4.0)
+	var pos2: float = g.opening_player.stream_position if g.opening_player else -1.0
+	await shot("00-abertura-6s.png")
+	check("abertura video rodando", pos1 > 0.5 and pos2 > pos1 + 2.0 and not g.world_started,
+		"pos %.1f -> %.1f duracao=%.1f" % [pos1, pos2,
+		g.opening_player.get_stream_length() if g.opening_player else 0.0])
+	g._close_opening_video()
+	Engine.time_scale = 3.0  # render por software é lento; acelera o relógio do teste
 	# Espera carregar (cache local: essencial + fundo).
 	var t := 0.0
 	while not (g.assets_ready and g.background_done) and t < 120.0:
@@ -32,6 +45,12 @@ func _ready() -> void:
 	check("animacao presente", g.hero_anim != null, str(g.hero_anim.get_animation_list()) if g.hero_anim else "sem anim")
 	await wait_sec(1.0)
 	await shot("01-spawn.png")
+	# Vale de perto: flores pequenas + caixa/barril detalhados perto do spawn.
+	g.player.global_position = Vector3(g.SPAWN.x + 1.0, g.height_at(g.SPAWN.x + 1.0, g.SPAWN.z + 3.5) + 0.6, g.SPAWN.z + 3.5)
+	g.cam_yaw = -0.3
+	g.cam_dist = 7.0
+	await wait_sec(1.2)
+	await shot("01b-vale-flores-caixa.png")
 	# Andar (joystick pra frente) + conferir deslocamento e animação.
 	var p0: Vector3 = g.player.global_position
 	g.joy_vec = Vector2(0, -1)
@@ -101,6 +120,22 @@ func _ready() -> void:
 	await shot("07-chat-muse.png")
 	g._close_chat()
 	check("chat fecha", not g.chat_panel.visible)
+	# Música pelo chat: toca, troca e para sem travar.
+	g._chat_command("/musica vale")
+	await wait_sec(0.8)
+	check("musica vale toca", g.music_now == "vale" and g.music_player != null and g.music_player.playing,
+		"pos=%.1f" % (g.music_player.get_playback_position() if g.music_player else -1.0))
+	g._chat_command("/musica batalha")
+	await wait_sec(0.8)
+	check("musica batalha troca", g.music_now == "batalha" and g.music_player.playing)
+	g._chat_command("/musica parar")
+	check("musica parar", g.music_now == "" and not g.music_player.playing)
+	g._chat_command("/ I love you Barbara love")
+	await wait_sec(0.8)
+	check("comando amor barbara", g.music_now == "amor" and g.music_player.playing and g.banner_label.visible,
+		"banner=" + g.banner_label.text)
+	await shot("07b-amor-barbara.png")
+	g._chat_command("/musica parar")
 	# Mochila + loja + missão.
 	g._open_backpack()
 	await wait_sec(0.4)
