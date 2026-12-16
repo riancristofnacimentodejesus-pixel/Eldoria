@@ -206,11 +206,18 @@ var yaw_node: Node3D
 var pitch_node: Node3D
 var cam_yaw := 0.38
 var cam_pitch := 0.27
-var cam_dist := 6.9
+var cam_dist := 5.3
 var facing := Vector3(-0.37, 0.0, -0.93).normalized()
 var vel_y := 0.0
 var move_speed_now := 0.0
 var anim_time := 0.0
+var gait_phase := 0.0
+var move_blend := 0.0
+var air_blend := 0.0
+var swim_blend := 0.0
+var land_timer := 0.0
+var was_on_floor := true
+var cloud_mat: StandardMaterial3D
 
 var joy_active := false
 var joy_id := -1
@@ -246,7 +253,7 @@ var _dl_done_bytes := 0
 var _dl_total_files := 0
 var _dl_done_files := 0
 var sun_light: DirectionalLight3D
-var quality := 1  # 0 Baixa, 1 Média (padrão), 2 Alta
+var quality := 0  # 0 Baixa (padrão p/ Redmi A5), 1 Média, 2 Alta
 var quality_button: Button
 var fps_label: Label
 var cloud_nodes: Array = []
@@ -414,7 +421,7 @@ func _build_environment() -> void:
 	sun.light_color = Color(1.0, 0.94, 0.84)
 	sun.light_energy = 1.45
 	sun.shadow_enabled = true
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	sun.directional_shadow_max_distance = 60.0  # preset Média; Alta=95, Baixa=sem sombra
 	sun.directional_shadow_split_1 = 0.22
 	add_child(sun)
@@ -456,25 +463,36 @@ func _build_environment() -> void:
 func _build_clouds() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 99
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(1, 1, 1, 0.38)
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	cloud_mat = StandardMaterial3D.new()
+	cloud_mat.albedo_color = Color(1, 1, 1, 0.30)
+	cloud_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	cloud_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	cloud_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	cloud_mat.no_depth_test = false
+	var sphere := SphereMesh.new()
+	sphere.radius = 1.0
+	sphere.height = 0.42
+	sphere.radial_segments = 12
+	sphere.rings = 6
+	sphere.material = cloud_mat
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = sphere
+	mm.instance_count = 78
+	var idx := 0
 	for i in 26:
-		var mi := MeshInstance3D.new()
-		var sphere := SphereMesh.new()
-		sphere.radius = rng.randf_range(9.0, 22.0)
-		sphere.height = sphere.radius * rng.randf_range(0.32, 0.5)
-		sphere.radial_segments = 18
-		sphere.rings = 8
-		mi.mesh = sphere
-		mi.material_override = mat
-		mi.position = Vector3(rng.randf_range(-320, 320), rng.randf_range(115, 165), rng.randf_range(-340, 60))
-		mi.scale = Vector3(rng.randf_range(1.4, 2.4), 1.0, rng.randf_range(0.7, 1.1))
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		cloud_nodes.append(mi)
-		add_child(mi)
+		var center := Vector3(rng.randf_range(-320, 320), rng.randf_range(118, 165), rng.randf_range(-340, 60))
+		var base_r := rng.randf_range(10.0, 20.0)
+		for j in 3:
+			var pos := center + Vector3((j - 1) * base_r * 0.85, rng.randf_range(-1.5, 1.5), rng.randf_range(-3.0, 3.0))
+			var sc := Vector3(base_r * rng.randf_range(1.5, 2.1), base_r * 0.42, base_r * rng.randf_range(0.8, 1.05))
+			mm.set_instance_transform(idx, Transform3D(Basis.from_scale(sc), pos))
+			idx += 1
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mmi)
+	cloud_nodes.append(mmi)
 
 func _terrain_shader() -> Shader:
 	var sh := Shader.new()
@@ -1210,7 +1228,9 @@ func _physics_process(delta: float) -> void:
 	hero_visual.rotation.x = lerpf(hero_visual.rotation.x, swim_tilt, clampf(delta * 6.0, 0.0, 1.0))
 	hero_visual.position.y = lerpf(hero_visual.position.y, -0.18 if swimming else 0.0, clampf(delta * 6.0, 0.0, 1.0))
 	hero_visual.rotation.y = lerp_angle(hero_visual.rotation.y, atan2(facing.x, facing.z), clampf(delta * 12.0, 0.0, 1.0))
-	anim_time += delta * (1.0 + move_speed_now * 1.35)
+	if player.is_on_floor() and not was_on_floor and vel_y <= 0.0:
+		land_timer = 0.22
+	was_on_floor = player.is_on_floor()
 	_animate_hero(delta)
 	_update_camera(delta)
 
@@ -1292,42 +1312,100 @@ func _pose_bone_euler(key: String, angles: Vector3) -> void:
 	var q := Basis.from_euler(angles).get_rotation_quaternion() * rest.basis.get_rotation_quaternion()
 	hero_skeleton.set_bone_pose_rotation(idx, q)
 
-func _animate_hero(_delta: float) -> void:
+func _animate_hero(delta: float) -> void:
 	if hero_skeleton == null:
 		if fallback_visual != null:
 			fallback_visual.position.y = absf(sin(anim_time * 2.0)) * 0.035 * clampf(move_speed_now / 5.0, 0.0, 1.0)
 		return
+	var d := maxf(delta, 0.001)
 	var speed_factor := clampf(move_speed_now / 8.6, 0.0, 1.0)
-	var stride := sin(anim_time * 3.15)
-	var stride2 := cos(anim_time * 3.15)
-	var swing := stride * lerpf(0.04, 0.78, speed_factor)
-	var airborne := player != null and not player.is_on_floor() and not swimming
-	if airborne:
-		swing = 0.55 if vel_y > 0.0 else 0.25
-	var idle := sin(Time.get_ticks_msec() * 0.0016) * 0.025
-	_pose_bone("leg_l", Vector3.RIGHT, swing)
-	_pose_bone("leg_r", Vector3.RIGHT, -swing)
-	var knee := 0.85 if airborne else 0.0
-	_pose_bone("shin_l", Vector3.RIGHT, maxf(-stride2, 0.0) * 0.72 * speed_factor + 0.03 + knee)
-	_pose_bone("shin_r", Vector3.RIGHT, maxf(stride2, 0.0) * 0.72 * speed_factor + 0.03 + knee * 0.6)
-	_pose_bone("foot_l", Vector3.RIGHT, -swing * 0.35)
-	_pose_bone("foot_r", Vector3.RIGHT, swing * 0.35)
-	_pose_bone_euler("arm_l", Vector3(-swing * 0.72 + idle, 0.0, 1.18))
-	var attack_swing := 0.0
+	var grounded := player != null and player.is_on_floor()
+	var airborne := player != null and not grounded and not swimming
+	move_blend = move_toward(move_blend, clampf(move_speed_now / 4.6, 0.0, 1.0) if grounded else 0.0, d * 5.5)
+	air_blend = move_toward(air_blend, 1.0 if airborne else 0.0, d * 7.0)
+	swim_blend = move_toward(swim_blend, 1.0 if swimming else 0.0, d * 4.5)
+	land_timer = maxf(land_timer - d, 0.0)
+	# Fase da passada pela DISTÂNCIA percorrida: o pé não desliza no chão.
+	if grounded and move_speed_now > 0.25:
+		var cycle_len := lerpf(1.55, 2.75, speed_factor)
+		gait_phase = fmod(gait_phase + move_speed_now * d * TAU / cycle_len, TAU)
+	if swimming:
+		gait_phase = fmod(gait_phase + d * 4.6, TAU)
+	var ph := gait_phase
+	var s1 := sin(ph)
+	var c1 := cos(ph)
+	var amp := lerpf(0.42, 0.72, speed_factor) * move_blend
+	var idle := sin(Time.get_ticks_msec() * 0.0016) * 0.022
+	var land := sin(clampf(land_timer / 0.22, 0.0, 1.0) * PI) if land_timer > 0.0 else 0.0
+	# Pernas: balanço + joelho dobrando só na fase de avanço da perna.
+	var leg_l := s1 * amp
+	var leg_r := -s1 * amp
+	var knee_l := (maxf(-c1, 0.0) * lerpf(0.55, 1.05, speed_factor) + 0.04) * move_blend
+	var knee_r := (maxf(c1, 0.0) * lerpf(0.55, 1.05, speed_factor) + 0.04) * move_blend
+	# No ar: perna da frente dobrada, de trás estendida; caindo, abre os braços.
+	var air_leg_l := 0.62 if vel_y > 0.5 else 0.30
+	var air_leg_r := -0.38 if vel_y > 0.5 else 0.12
+	leg_l = lerpf(leg_l, air_leg_l, air_blend)
+	leg_r = lerpf(leg_r, air_leg_r, air_blend)
+	knee_l = lerpf(knee_l, 1.05 if vel_y > 0.5 else 0.55, air_blend)
+	knee_r = lerpf(knee_r, 0.35, air_blend)
+	# Nado: pernada alternada curta.
+	leg_l = lerpf(leg_l, s1 * 0.38, swim_blend)
+	leg_r = lerpf(leg_r, -s1 * 0.38, swim_blend)
+	knee_l = lerpf(knee_l, 0.25 + maxf(-c1, 0.0) * 0.3, swim_blend)
+	knee_r = lerpf(knee_r, 0.25 + maxf(c1, 0.0) * 0.3, swim_blend)
+	leg_l += land * 0.38
+	leg_r += land * 0.38
+	knee_l += land * 0.75
+	knee_r += land * 0.75
+	_pose_bone("leg_l", Vector3.RIGHT, leg_l)
+	_pose_bone("leg_r", Vector3.RIGHT, leg_r)
+	_pose_bone("shin_l", Vector3.RIGHT, knee_l)
+	_pose_bone("shin_r", Vector3.RIGHT, knee_r)
+	_pose_bone("foot_l", Vector3.RIGHT, -leg_l * 0.45 + knee_l * 0.18)
+	_pose_bone("foot_r", Vector3.RIGHT, -leg_r * 0.45 + knee_r * 0.18)
+	# Braços opostos às pernas, cotovelo dobrando no avanço.
+	var arm_amp := amp * 0.82
+	var arm_l_x := -s1 * arm_amp + idle
+	var arm_r_x := s1 * arm_amp - idle
+	var arm_z := lerpf(1.18, 1.02, speed_factor * move_blend)
+	var fore_l := -0.28 - maxf(s1, 0.0) * 0.45 * move_blend
+	var fore_r := -0.28 - maxf(-s1, 0.0) * 0.45 * move_blend
+	# Ataque: arma o braço atrás e corta pra frente com giro do tronco.
+	var attack_twist := 0.0
 	if attack_timer > 0.0:
-		attack_swing = sin((0.38 - attack_timer) / 0.38 * PI) * -1.9
-	_pose_bone_euler("arm_r", Vector3(swing * 0.72 - idle + attack_swing, 0.0, -1.18))
-	_pose_bone("fore_l", Vector3.RIGHT, -0.22 - maxf(stride, 0.0) * 0.35 * speed_factor)
-	_pose_bone("fore_r", Vector3.RIGHT, -0.22 - maxf(-stride, 0.0) * 0.35 * speed_factor)
-	_pose_bone("spine", Vector3.RIGHT, 0.05 + speed_factor * 0.12 + idle * 0.4)
-	_pose_bone("chest", Vector3.UP, stride * 0.07 * speed_factor)
-	_pose_bone("head", Vector3.RIGHT, -0.04 - speed_factor * 0.05)
+		var at := clampf((0.38 - attack_timer) / 0.38, 0.0, 1.0)
+		var wind := sin(clampf(at / 0.32, 0.0, 1.0) * PI * 0.5) if at < 0.32 else 0.0
+		var slash := sin(clampf((at - 0.32) / 0.68, 0.0, 1.0) * PI) if at >= 0.32 else 0.0
+		arm_r_x = lerpf(arm_r_x, 0.85, wind) + slash * -2.15
+		fore_r = lerpf(fore_r, -0.9, wind) + slash * 0.55
+		attack_twist = wind * 0.32 - slash * 0.42
+	# No ar / caindo: braços sobem e abrem.
+	arm_l_x = lerpf(arm_l_x, -0.55 if vel_y > 0.5 else -0.25, air_blend)
+	arm_r_x = lerpf(arm_r_x, -0.85 if vel_y > 0.5 else -0.45, air_blend)
+	arm_z = lerpf(arm_z, 0.55, air_blend)
+	# Nado crawl: braços girando alternados.
+	var crawl_l := sin(ph)
+	var crawl_r := sin(ph + PI)
+	arm_l_x = lerpf(arm_l_x, crawl_l * 2.4 - 0.6, swim_blend)
+	arm_r_x = lerpf(arm_r_x, crawl_r * 2.4 - 0.6, swim_blend)
+	arm_z = lerpf(arm_z, 0.92, swim_blend)
+	fore_l = lerpf(fore_l, -0.35 - maxf(cos(ph), 0.0) * 0.5, swim_blend)
+	fore_r = lerpf(fore_r, -0.35 - maxf(-cos(ph), 0.0) * 0.5, swim_blend)
+	_pose_bone_euler("arm_l", Vector3(arm_l_x, 0.0, arm_z + land * 0.25))
+	_pose_bone_euler("arm_r", Vector3(arm_r_x, 0.0, -arm_z - land * 0.25))
+	_pose_bone("fore_l", Vector3.RIGHT, fore_l)
+	_pose_bone("fore_r", Vector3.RIGHT, fore_r)
+	# Tronco: inclina correndo, gira oposto ao quadril, respira parado.
+	_pose_bone("spine", Vector3.RIGHT, 0.04 + speed_factor * 0.14 * move_blend + idle * 0.5 + land * 0.30 - swim_blend * 0.12)
+	_pose_bone("chest", Vector3.UP, s1 * 0.09 * move_blend + attack_twist)
+	_pose_bone("head", Vector3.RIGHT, -0.05 - speed_factor * 0.04 * move_blend - land * 0.12)
 	if hero_bones.has("hips"):
 		var idx: int = hero_bones["hips"]
 		var rest: Transform3D = hero_rest["hips"]
-		var bob := absf(stride2) * 0.055 * speed_factor + sin(Time.get_ticks_msec() * 0.0016) * 0.008
+		var bob := (absf(c1) - 0.62) * 0.045 * move_blend + sin(Time.get_ticks_msec() * 0.0016) * 0.006 - land * 0.085
 		hero_skeleton.set_bone_pose_position(idx, rest.origin + Vector3(0, bob, 0))
-		_pose_bone("hips", Vector3.UP, -stride * 0.06 * speed_factor)
+		_pose_bone_euler("hips", Vector3(0.0, -s1 * 0.07 * move_blend, c1 * 0.035 * move_blend))
 
 func get_fps_stats() -> Dictionary:
 	if _frame_times.is_empty():
@@ -1398,10 +1476,10 @@ func _process(_delta: float) -> void:
 		crystal.rotation.y += _delta * 0.8
 		crystal.position.y = 3.15 + sin(Time.get_ticks_msec() * 0.0018) * 0.16
 	_update_joy_visual()
-	if shot_mode != "" and shot_mode != "loading" and assets_ready and (not wait_background or background_done):
+	if shot_mode != "" and shot_mode != "loading" and assets_ready and not loading_active and (not wait_background or background_done):
 		shot_frames += 1
 		_update_camera(0.0)
-		if shot_frames == 10:
+		if shot_frames == 45:
 			_capture_shot()
 
 func _asset_path(file_name: String) -> String:
@@ -1433,48 +1511,42 @@ func _save_settings() -> void:
 	cfg.set_value("video", "quality", quality)
 	cfg.save(SETTINGS_PATH)
 
-func _density_factor(file_name: String) -> float:
-	if quality == 2:
-		return 1.0
-	match file_name:
-		"grass.glb": return 0.22 if quality == 0 else 0.5
-		"fern.glb": return 0.3 if quality == 0 else 0.6
-		"bush.glb": return 0.4 if quality == 0 else 0.7
-		"tree_b.glb": return 0.45 if quality == 0 else 0.75  # copa extra (canopy)
-		"rock.glb": return 0.7 if quality == 0 else 1.0
-		_: return 1.0  # árvores com colisão ficam todas
+func _density_factor(_file_name: String) -> float:
+	# Detalhe do mapa continua em TODA qualidade (pedido do Ryan):
+	# o preset fraco baixa resolução/sombra/efeito, nunca some com o mundo.
+	return 1.0
 
 func _apply_quality(log_it := true) -> void:
 	if quality_button != null:
 		quality_button.text = "Qualidade: " + QUALITY_NAMES[quality]
 	if sun_light != null:
 		sun_light.shadow_enabled = quality > 0
-		sun_light.directional_shadow_max_distance = 60.0 if quality == 1 else 95.0
-	var range_factor := 0.6 if quality == 0 else (1.0 if quality == 1 else 1.35)
+		sun_light.directional_shadow_max_distance = 42.0 if quality == 1 else 80.0
+	var range_factor := 0.82 if quality == 0 else (1.0 if quality == 1 else 1.35)
 	for entry in mmi_registry:
 		var mmi := entry["node"] as MultiMeshInstance3D
 		if not is_instance_valid(mmi):
 			continue
 		mmi.visibility_range_end = float(entry["base_range"]) * range_factor
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON \
-			if quality > 0 and bool(entry["base_shadow"]) \
+			if quality == 2 and bool(entry["base_shadow"]) \
 			else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var is_canopy := mmi.multimesh != null and int(entry["full_count"]) > 200 and str(entry["file"]) == "tree_b.glb"
 		var factor := _density_factor(str(entry["file"])) if (is_canopy or str(entry["file"]) != "tree_b.glb") else 1.0
 		if mmi.multimesh != null:
 			mmi.multimesh.visible_instance_count = maxi(1, int(int(entry["full_count"]) * factor))
 	for i in cloud_nodes.size():
-		(cloud_nodes[i] as MeshInstance3D).visible = quality == 2 or i % 2 == 0
+		(cloud_nodes[i] as Node3D).visible = true  # nuvem é 1 draw call (MultiMesh)
 	var vp := get_viewport()
 	if vp != null:
-		vp.scaling_3d_scale = 0.75 if quality == 0 else (0.9 if quality == 1 else 1.0)
-		vp.msaa_3d = Viewport.MSAA_DISABLED if quality == 0 else (Viewport.MSAA_2X if quality == 1 else Viewport.MSAA_4X)
+		vp.scaling_3d_scale = 0.55 if quality == 0 else (0.75 if quality == 1 else 1.0)
+		vp.msaa_3d = Viewport.MSAA_DISABLED if quality < 2 else Viewport.MSAA_2X
 	if rain_particles != null:
-		rain_particles.amount = [350, 900, 1600][quality]
+		rain_particles.amount = [220, 550, 1100][quality]
 	for i in wildlife.size():
 		var w: Dictionary = wildlife[i]
 		if is_instance_valid(w["node"]):
-			(w["node"] as Node3D).visible = quality > 0 or i % 2 == 0
+			(w["node"] as Node3D).visible = true  # fauna continua em toda qualidade
 	if log_it:
 		print("ELDORIA_QUALITY ", QUALITY_NAMES[quality])
 
@@ -2772,20 +2844,23 @@ func _update_life(delta: float) -> void:
 	var dusk := clampf(1.0 - absf(elevation) * 2.6, 0.0, 1.0)
 	if sun_light != null:
 		sun_light.rotation_degrees = Vector3(-maxf(rad_to_deg(sun_angle), -12.0), -38.0, 0.0)
-		sun_light.light_energy = lerpf(0.06, 1.45, daylight) * (1.0 - weather_rain * 0.45)
-		sun_light.light_color = Color(1.0, 0.94, 0.84).lerp(Color(1.0, 0.52, 0.3), dusk * 0.75)
+		sun_light.light_energy = lerpf(0.42, 1.45, daylight) * (1.0 - weather_rain * 0.35)
+		sun_light.light_color = Color(0.62, 0.74, 1.0).lerp(Color(1.0, 0.94, 0.84), daylight).lerp(Color(1.0, 0.52, 0.3), dusk * 0.75)
 	if sky_material != null:
-		sky_material.sky_top_color = Color(0.03, 0.06, 0.18).lerp(Color(0.16, 0.42, 0.92), daylight).lerp(Color(0.32, 0.3, 0.55), dusk * 0.45)
-		sky_material.sky_horizon_color = Color(0.1, 0.14, 0.3).lerp(Color(0.72, 0.85, 1.0), daylight).lerp(Color(0.98, 0.55, 0.32), dusk * 0.7)
+		sky_material.sky_top_color = Color(0.10, 0.16, 0.38).lerp(Color(0.16, 0.42, 0.92), daylight).lerp(Color(0.32, 0.3, 0.55), dusk * 0.45)
+		sky_material.sky_horizon_color = Color(0.24, 0.32, 0.55).lerp(Color(0.72, 0.85, 1.0), daylight).lerp(Color(0.98, 0.55, 0.32), dusk * 0.7)
 		sky_material.ground_horizon_color = sky_material.sky_horizon_color
-		sky_material.sky_energy_multiplier = lerpf(0.35, 1.25, daylight)
+		sky_material.sky_energy_multiplier = lerpf(0.85, 1.25, daylight)
 	if world_env != null:
-		world_env.ambient_light_energy = lerpf(0.3, 0.82, daylight)
-		world_env.fog_light_color = Color(0.08, 0.11, 0.24).lerp(Color(0.74, 0.84, 1.0), daylight)
+		world_env.ambient_light_energy = lerpf(0.68, 0.82, daylight)
+		world_env.tonemap_exposure = lerpf(1.28, 1.08, daylight)
+		world_env.fog_light_color = Color(0.20, 0.27, 0.48).lerp(Color(0.74, 0.84, 1.0), daylight)
 		world_env.fog_density = 0.00026 + weather_rain * 0.0011 + (1.0 - daylight) * 0.00012
+	if cloud_mat != null:
+		cloud_mat.albedo_color = Color(0.55, 0.62, 0.85, 0.16).lerp(Color(1, 1, 1, 0.30), daylight).lerp(Color(1.0, 0.72, 0.58, 0.30), dusk * 0.6)
 	for m in water_materials:
 		(m as ShaderMaterial).set_shader_parameter("sky_reflect",
-			Color(0.05, 0.1, 0.28).lerp(Color(0.45, 0.68, 0.95), daylight).lerp(Color(0.95, 0.55, 0.35), dusk * 0.55))
+			Color(0.16, 0.24, 0.48).lerp(Color(0.45, 0.68, 0.95), daylight).lerp(Color(0.95, 0.55, 0.35), dusk * 0.55))
 	# --- Clima: alterna limpo/chuva sozinho ---
 	weather_timer -= delta
 	if weather_timer <= 0.0 and force_weather == "":
@@ -2846,7 +2921,7 @@ func _update_life(delta: float) -> void:
 	# --- Passos: poeira + som ---
 	if player != null and dust_particles != null:
 		var moving := move_speed_now > 1.2 and player.is_on_floor() and not swimming
-		dust_particles.emitting = moving and quality > 0
+		dust_particles.emitting = moving
 		dust_particles.global_position = player.global_position + Vector3(0, 0.12, 0)
 		step_timer -= delta * clampf(move_speed_now / 5.2, 0.0, 1.8)
 		if moving and step_timer <= 0.0:
