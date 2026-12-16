@@ -677,3 +677,4 @@ func _ready() -> void:
 # Tentando publicar outra vez.
 # Nova tentativa de publicacao.
 # Tentando publicar mais uma vez.
+# Publicacao apos CI local conferido.
