@@ -142,6 +142,43 @@ func _ready() -> void:
 			npc_bodies += 1
 	check("cidade npcs anime perto", npc_bodies >= 5, "corpos=%d de %d" % [npc_bodies, g.npcs.size()])
 	await shot("06-cidade-npcs.png")
+	# Modelos medievais do pacote do Ryan (build 177): colocados e no chao.
+	check("modelos medievais colocados", g.medieval_props_count >= 80 and g.medieval_template != null,
+		"props=%d" % g.medieval_props_count)
+	g.player.global_position = Vector3(g.CITY_CENTER.x - 16.0, 3.6, g.CITY_CENTER.z + 22.0)
+	g.cam_yaw = 3.14
+	g.cam_pitch = 0.3
+	g.cam_dist = 5.5
+	await wait_sec(1.4)
+	await shot("06b-medieval-mesa.png")
+	g.player.global_position = Vector3(g.CITY_CENTER.x - 11.0, 3.6, g.CITY_CENTER.z - 20.0)
+	g.cam_yaw = 1.57
+	g.cam_dist = 6.5
+	await wait_sec(1.4)
+	await shot("06c-medieval-poco.png")
+	# Colisao do poco: andar contra ele nao atravessa.
+	g.player.global_position = Vector3(g.CITY_CENTER.x - 18.0, 3.6, g.CITY_CENTER.z - 15.0)
+	g.cam_yaw = 0.0
+	g.joy_vec = Vector2(0, -1)
+	await wait_sec(2.2)
+	g.joy_vec = Vector2.ZERO
+	var poco_d: float = Vector2(g.player.global_position.x - (g.CITY_CENTER.x - 18.0),
+		g.player.global_position.z - (g.CITY_CENTER.z - 20.0)).length()
+	check("colisao poco nao atravessa", poco_d > 1.2, "dist=%.2f" % poco_d)
+	g.player.global_position = Vector3(g.CITY_CENTER.x - 21.0, 3.6, g.CITY_CENTER.z - 12.0)
+	g.cam_yaw = 0.8
+	g.cam_dist = 6.5
+	await wait_sec(1.4)
+	await shot("06d-medieval-ferreiro.png")
+	g.player.global_position = Vector3(g.CITY_CENTER.x + 35.0, 3.6, g.CITY_CENTER.z - 14.0)
+	g.cam_yaw = 0.67
+	g.cam_dist = 8.0
+	await wait_sec(1.4)
+	await shot("06e-medieval-fogueira.png")
+	g.player.global_position = Vector3(g.CITY_CENTER.x - 19.0, 3.6, g.CITY_CENTER.z + 11.0)
+	g.cam_yaw = 2.0
+	await wait_sec(1.4)
+	await shot("06f-medieval-carroca.png")
 	# Chat: abre, fecha, comando livre, código, muse.
 	g.chat_panel.visible = true
 	g.chat_input.text = "ola eldoria"

@@ -125,3 +125,23 @@ original do projeto, mesma licença livre dos outros temas).
 - Cervo: "Stag" (Quaternius via Poly Pizza https://poly.pizza/m/tQdzbZ1Cmw), CC0, normais suaves recalculadas, animações originais.
 - Barco: "Medieval Cog Ship" (Mint, https://mint.gg/free-3d-models/medieval-cog-ship), CC0 1.0, texturas reduzidas.
 - Fonte da praça: "Stone Garden Fountain" (Mint, https://mint.gg/free-3d-models/stone-garden-fountain), CC0 1.0, texturas reduzidas.
+
+## Build 177 — pacote medieval enviado pelo Ryan (licença a confirmar)
+- `MedievalPackSTY.rar` (333 MB) enviado pelo Ryan pelo Google Drive em
+  2026-12-16: kit medieval em Blender (carroça, baú, poço, barril,
+  bigorna e ferramentas, mesa/cadeiras/bancos, cerca, escada, fogueira,
+  caldeirão, vasos, baldes, lanterna/tocha, porta, garrafas, livros,
+  guitarra medieval etc.) com texturas majoritariamente 4K.
+- **Não há arquivo de licença/README no pacote e a origem ainda não foi
+  confirmada.** Não afirmar licença livre. Uso atual: privado, em
+  desenvolvimento, a pedido do Ryan. Antes de qualquer publicação
+  pública/postagem, confirmar a origem/licença com o Ryan ou trocar os
+  modelos por equivalentes com licença livre verificada.
+- Otimização feita: objetos convertidos para um GLB único embutido
+  (`medieval_pack.glb`, ~3,9 MB; ~2,7 MB gzip), malhas decimadas
+  preservando silhueta (de ~1,36 milhão para ~100 mil triângulos no
+  pacote), texturas difusas reduzidas para até 768, normais para 384 e
+  texturas de rugosidade removidas (fator basta no celular). Pá e garfo
+  de fazenda ficaram fora: geometria quebrada no pacote (vértices
+  extraviados longe do objeto). Óculos misteriosos e pedras soltas
+  também fora (fora do tema / já há pedras no mapa).

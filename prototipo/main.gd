@@ -4379,6 +4379,28 @@ func _build_city() -> void:
 			for b in per_block:
 				var hx := bx + (11.0 if b == 1 else (-11.0 if per_block == 2 else rng.randf_range(-3.5, 3.5)))
 				var hz := bz + (11.0 if b == 1 else (-11.0 if per_block == 2 else rng.randf_range(-3.5, 3.5)))
+				# Auditoria casa x rua (pedido do Ryan): parede, varanda e
+				# quintal fora das avenidas e da diagonal, com faixa de
+				# grama entre o lote e o caminho de pedra.
+				var placed := false
+				for shift in [Vector2.ZERO, Vector2(9, 9), Vector2(-9, -9), Vector2(9, -9),
+						Vector2(-9, 9), Vector2(15, 0), Vector2(-15, 0), Vector2(0, 15),
+						Vector2(0, -15), Vector2(15, 15), Vector2(-15, -15),
+						Vector2(15, -15), Vector2(-15, 15)]:
+					var rx: float = hx + shift.x - CITY_CENTER.x
+					var rz: float = hz + shift.y - CITY_CENTER.z
+					if absf(rx) < 13.5 and absf(rz) < 125.0:
+						continue
+					if absf(rz) < 13.5 and absf(rx) < 125.0:
+						continue
+					if absf(rx + rz) / 1.4142 < 12.5 and absf(rx - rz) / 1.4142 < 115.0:
+						continue
+					hx += shift.x
+					hz += shift.y
+					placed = true
+					break
+				if not placed:
+					continue
 				var w := rng.randf_range(5.8, 8.6)
 				var d := rng.randf_range(5.2, 7.8)
 				var floors := 1 + (1 if rng.randf() < 0.45 else 0) + (1 if rng.randf() < 0.12 else 0)
@@ -4426,33 +4448,54 @@ func _build_city() -> void:
 		_cylinder(plaza, Vector3(0, 2.4, 0), 0.45, 3.4, stone_material, 14)
 	_add_static_cylinder(plaza, Vector3(0, 0.55, 0), 3.4, 1.1)
 	_sign(plaza, Vector3(0, 6.4, 0), CITY_NAME + " — Continente dos Reinos", Color(1.0, 0.9, 0.55))
+	# Area de mercado ao sul da praca, sobre piso proprio e fora das
+	# ruas (pedido do Ryan: tenda nao fica no caminho de pedra).
+	for floor_x in [-9.5, 9.5]:
+		_box(city, Vector3(CITY_CENTER.x + floor_x, 3.0, CITY_CENTER.z + 19.5),
+			Vector3(15.5, 0.08, 13.0), _mat(Color(0.72, 0.62, 0.47), 0.95))
+	stall_positions.clear()
+	# Bancas fundidas por material (poucos desenhos, fiscal agradece).
+	var stall_store: Dictionary = {}
 	for i in 8:
-		var ang := i * TAU / 8.0
-		var stall := Node3D.new()
-		stall.position = Vector3(cos(ang) * 13.0, 0, sin(ang) * 13.0)
-		stall.rotation.y = -ang + PI * 0.5
-		plaza.add_child(stall)
-		_box(stall, Vector3(0, 0.9, 0), Vector3(3.4, 0.18, 1.7), _mat(Color(0.55, 0.38, 0.22), 0.9))
+		var stall_x: float = [-12.0, -5.5, 5.5, 12.0][i % 4]
+		var stall_z := 16.5 if i < 4 else 22.5
+		var base := Transform3D(Basis(Vector3.UP, PI),
+			Vector3(CITY_CENTER.x + stall_x, 3.05, CITY_CENTER.z + stall_z))
+		stall_positions.append(base.origin)
+		var wood_m := _mat(Color(0.55, 0.38, 0.22), 0.9)
+		var wood_d := _mat(Color(0.4, 0.27, 0.16), 0.92)
+		_queue_box(stall_store, wood_m, base, Vector3(0, 0.9, 0), Vector3(3.4, 0.18, 1.7))
+		for plank in 5:
+			_queue_box(stall_store,
+				_mat(Color(0.48, 0.33, 0.19) if plank % 2 == 0 else Color(0.58, 0.41, 0.25), 0.92),
+				base, Vector3(-1.36 + plank * 0.68, 0.45, 0.86), Vector3(0.62, 0.9, 0.06))
 		for px in [-1.55, 1.55]:
-			_cylinder(stall, Vector3(px, 1.5, 0.7), 0.07, 3.0, _mat(Color(0.4, 0.27, 0.16)), 8)
-			_cylinder(stall, Vector3(px, 1.5, -0.7), 0.07, 3.0, _mat(Color(0.4, 0.27, 0.16)), 8)
-		var awn := _box(stall, Vector3(0, 3.05, 0), Vector3(3.9, 0.12, 2.4), _mat(HOUSE_PALETTES[i % HOUSE_PALETTES.size()][1], 0.8))
-		awn.rotation.x = 0.16
-		for c in 5:
-			var crate_col: Color = [Color(0.85, 0.3, 0.2), Color(0.95, 0.7, 0.2), Color(0.4, 0.75, 0.3), Color(0.7, 0.4, 0.85)][(i + c) % 4]
-			var fruit := MeshInstance3D.new()
-			var sm := SphereMesh.new()
-			sm.radius = 0.17
-			sm.height = 0.34
-			sm.radial_segments = 10
-			sm.rings = 6
-			sm.material = _mat(crate_col, 0.55)
-			fruit.mesh = sm
-			fruit.position = Vector3(-1.3 + c * 0.65, 1.18, rng.randf_range(-0.4, 0.4))
-			stall.add_child(fruit)
-	for i in 14:
-		var ang := i * TAU / 14.0
-		var lamp_pos := Vector3(CITY_CENTER.x + cos(ang) * 21.0, 3.0, CITY_CENTER.z + sin(ang) * 21.0)
+			_queue_cylinder(stall_store, wood_d, base, Vector3(px, 1.5, 0.7), 0.07, 3.0, 8)
+			_queue_cylinder(stall_store, wood_d, base, Vector3(px, 1.5, -0.7), 0.07, 3.0, 8)
+		var canvas_cols := [Color(0.87, 0.78, 0.62), Color(0.62, 0.28, 0.2), Color(0.42, 0.5, 0.34), Color(0.35, 0.45, 0.58)]
+		_queue_box(stall_store, _mat(canvas_cols[i % 4], 0.85), base,
+			Vector3(0, 3.05, 0), Vector3(3.9, 0.12, 2.4), Vector3(0.16, 0, 0))
+		for stripe in 4:
+			_queue_box(stall_store, _mat(Color(0.92, 0.87, 0.74), 0.85), base,
+				Vector3(-1.46 + stripe * 0.97, 3.12, 0), Vector3(0.48, 0.13, 2.42), Vector3(0.16, 0, 0))
+		for crate_i in 3:
+			var crate_x := -1.1 + crate_i * 1.1
+			_queue_box(stall_store, _mat(Color(0.5, 0.36, 0.21), 0.92), base,
+				Vector3(crate_x, 1.08, 0.15), Vector3(0.95, 0.22, 0.8))
+			for c in 4:
+				var crate_col: Color = [Color(0.85, 0.3, 0.2), Color(0.95, 0.7, 0.2), Color(0.4, 0.75, 0.3), Color(0.85, 0.55, 0.2)][(i + crate_i + c) % 4]
+				_queue_sphere(stall_store, _mat(crate_col, 0.55), base,
+					Vector3(crate_x - 0.3 + (c % 2) * 0.55, 1.26, (c / 2) * 0.34), 0.11, 1.0)
+	var market_node := Node3D.new()
+	market_node.name = "MercadoLume"
+	city.add_child(market_node)
+	_flush_parts(market_node, stall_store, "banca")
+	# Lampioes nos cantos da praca, fora das avenidas e da diagonal.
+	for lamp_rel in [Vector2(14, 7), Vector2(7, 14), Vector2(-14, 7), Vector2(-7, 14),
+			Vector2(14, -7), Vector2(7, -14), Vector2(-14, -7), Vector2(-7, -14),
+			Vector2(30, 7), Vector2(-30, 7), Vector2(30, -7), Vector2(-30, -7),
+			Vector2(7, 30), Vector2(-7, -30)]:
+		var lamp_pos := Vector3(CITY_CENTER.x + lamp_rel.x, 3.0, CITY_CENTER.z + lamp_rel.y)
 		_cylinder(city, lamp_pos + Vector3(0, 1.9, 0), 0.09, 3.8, _mat(Color(0.16, 0.16, 0.2), 0.6), 8)
 		var bulb := MeshInstance3D.new()
 		var bm := SphereMesh.new()
@@ -4485,6 +4528,169 @@ func _build_city() -> void:
 	_box(gate, Vector3(0, 9.3, 0), Vector3(13.5, 1.6, 2.6), stone_material)
 	_sign(gate, Vector3(0, 11.6, 0), CITY_NAME)
 	print("ELDORIA_CITY buildings=", buildings, " shops=", shop_i)
+	_build_medieval_props(city)
+
+# ---------- Pacote medieval do Ryan (MedievalPackSTY, build 177) ----------
+# Modelos principais do pacote que o Ryan enviou, convertidos do .blend,
+# decimados preservando silhueta e com texturas reduzidas (difusa ate
+# 768, normal 384) num GLB unico embutido. Cada modelo ja vem em escala
+# humana com a base no chao; aqui so posiciona, com alcance de desenho
+# por porte (corte de visao) e colisao nos grandes. Origem/licenca do
+# pacote ainda a confirmar com o Ryan: uso privado em desenvolvimento,
+# registrar/trocar antes de qualquer publicacao publica.
+var medieval_template: Node3D
+var stall_positions: Array[Vector3] = []
+var medieval_props_count := 0
+
+func _medieval_prop(parent: Node3D, prop_name: String, pos: Vector3, rot_y := 0.0,
+		scale_f := 1.0, tilt := Vector3.ZERO, vis := 110.0, shadow := true) -> Node3D:
+	if medieval_template == null:
+		_extract_embedded_model("medieval_pack.glb")
+		medieval_template = _load_glb_scene("medieval_pack.glb")
+	if medieval_template == null:
+		return null
+	var src := medieval_template.get_node_or_null(prop_name) as Node3D
+	if src == null:
+		print("ELDORIA_MEDIEVAL missing=", prop_name)
+		return null
+	var holder := Node3D.new()
+	holder.name = "med_" + prop_name
+	holder.position = pos
+	holder.rotation = tilt + Vector3(0, rot_y, 0)
+	holder.scale = Vector3.ONE * scale_f
+	parent.add_child(holder)
+	holder.add_child(src.duplicate())
+	_set_visibility_range(holder, vis)
+	if not shadow:
+		var stack: Array[Node] = [holder]
+		while not stack.is_empty():
+			var n: Node = stack.pop_back()
+			if n is GeometryInstance3D:
+				(n as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			for c in n.get_children():
+				stack.append(c)
+	medieval_props_count += 1
+	return holder
+
+func _build_medieval_props(city: Node3D) -> void:
+	var c := CITY_CENTER
+	var gy := 3.0  # plato da cidade
+	# Poco de pedra no canto da praca, perto das casas e do ferreiro,
+	# fora das avenidas e da diagonal, com espaco para andar ao redor.
+	_medieval_prop(city, "poco", Vector3(c.x - 18.0, gy, c.z - 20.0), 0.9, 1.12, Vector3.ZERO, 175.0)
+	_add_static_cylinder(city, Vector3(c.x - 18.0, gy + 0.55, c.z - 20.0), 1.6, 1.1)
+	_medieval_prop(city, "balde", Vector3(c.x - 15.4, gy, c.z - 17.8), 0.4, 1.1, Vector3.ZERO, 95.0)
+	_medieval_prop(city, "lanterna", Vector3(c.x - 20.6, gy, c.z - 17.6), 0.0, 1.1, Vector3.ZERO, 75.0, false)
+	_medieval_prop(city, "bau", Vector3(c.x - 21.5, gy, c.z - 22.5), -0.4, 1.15, Vector3.ZERO, 110.0)
+	# Carrocas: uma na entrada oeste, outra perto do porto.
+	_medieval_prop(city, "carroca", Vector3(c.x - 24.0, gy, c.z + 15.0), 0.5, 1.1, Vector3.ZERO, 175.0)
+	_add_static_box(city, Vector3(c.x - 24.0, gy + 0.7, c.z + 15.0), Vector3(3.4, 1.5, 1.7), Vector3(0, 0.5, 0))
+	_medieval_prop(city, "carroca", Vector3(428.0, ground_height_at(428.0, 58.0), 58.0), -0.5, 1.0, Vector3.ZERO, 175.0)
+	_add_static_box(city, Vector3(428.0, ground_height_at(428.0, 58.0) + 0.7, 58.0), Vector3(3.1, 1.4, 1.6), Vector3(0, -0.5, 0))
+	_medieval_prop(city, "bau", Vector3(c.x - 25.5, gy, c.z + 18.0), 0.9, 1.15, Vector3.ZERO, 110.0)
+	_medieval_prop(city, "bau", Vector3(c.x + 6.8, gy, c.z + 5.4), -0.6, 1.15, Vector3.ZERO, 110.0)
+	_add_static_box(city, Vector3(c.x + 6.8, gy + 0.4, c.z + 5.4), Vector3(1.3, 0.8, 0.85), Vector3(0, -0.6, 0))
+	# Bancos em volta da fonte, virados para ela.
+	var bench_spots := [Vector2(8.0, 6.0), Vector2(6.0, 8.5), Vector2(-8.0, -6.0), Vector2(-6.0, -8.5)]
+	for i in 4:
+		var bp := Vector3(c.x + bench_spots[i].x, gy, c.z + bench_spots[i].y)
+		_medieval_prop(city, "banco" if i % 2 == 0 else "banco_tronco", bp,
+			atan2(-bench_spots[i].y, bench_spots[i].x), 1.0, Vector3.ZERO, 110.0)
+	# Mesa de taverna na praca: cadeiras, garrafas, caneca, prato, vela, livros.
+	var mesa1 := Vector3(c.x - 16.0, gy, c.z + 26.5)
+	_cylinder(city, mesa1 + Vector3(0, 0.03, 0), 3.1, 0.07, _mat(Color(0.72, 0.62, 0.47), 0.95), 24)
+	_medieval_prop(city, "mesa", mesa1, 0.3, 1.12, Vector3.ZERO, 120.0)
+	_add_static_cylinder(city, mesa1 + Vector3(0, 0.4, 0), 0.85, 0.8)
+	for i in 3:
+		var ang2 := i * TAU / 3.0 + 0.5
+		_medieval_prop(city, "cadeira", mesa1 + Vector3(cos(ang2) * 1.35, 0, sin(ang2) * 1.35), -ang2 - PI * 0.5, 1.12, Vector3.ZERO, 100.0)
+	_medieval_prop(city, "banquinho", mesa1 + Vector3(1.5, 0, -0.9), 0.8, 1.0, Vector3.ZERO, 95.0)
+	var top1 := mesa1 + Vector3(0, 0.88, 0)
+	_medieval_prop(city, "garrafa1", top1 + Vector3(0.35, 0, 0.2), 0.0, 1.0, Vector3.ZERO, 70.0, false)
+	_medieval_prop(city, "garrafa3", top1 + Vector3(-0.3, 0, -0.35), 0.0, 1.0, Vector3.ZERO, 70.0, false)
+	_medieval_prop(city, "caneca", top1 + Vector3(0.05, 0, 0.45), 0.0, 1.0, Vector3.ZERO, 65.0, false)
+	_medieval_prop(city, "prato", top1 + Vector3(-0.45, 0, 0.25), 0.0, 1.0, Vector3.ZERO, 65.0, false)
+	_medieval_prop(city, "vela", top1 + Vector3(0.0, 0, -0.05), 0.0, 1.0, Vector3.ZERO, 70.0, false)
+	_medieval_prop(city, "livros", top1 + Vector3(0.5, 0, -0.4), 0.5, 1.0, Vector3.ZERO, 70.0, false)
+	# Segunda mesa a leste, com guitarra encostada no banco de tronco.
+	var mesa2 := Vector3(c.x + 25.0, gy, c.z + 13.0)
+	_medieval_prop(city, "mesa", mesa2, -0.2, 1.12, Vector3.ZERO, 120.0)
+	_add_static_cylinder(city, mesa2 + Vector3(0, 0.4, 0), 0.85, 0.8)
+	_medieval_prop(city, "cadeira", mesa2 + Vector3(-1.45, 0, 0.3), PI * 0.5, 1.12, Vector3.ZERO, 100.0)
+	_medieval_prop(city, "cadeira", mesa2 + Vector3(0.4, 0, 1.5), PI, 1.12, Vector3.ZERO, 100.0)
+	_medieval_prop(city, "banco_tronco", mesa2 + Vector3(2.6, 0, -1.2), 0.4, 1.0, Vector3.ZERO, 110.0)
+	_medieval_prop(city, "guitarra", mesa2 + Vector3(2.2, 0.06, -0.55), 0.4, 1.0, Vector3(-0.28, 0, 0), 80.0, false)
+	var top2 := mesa2 + Vector3(0, 0.88, 0)
+	_medieval_prop(city, "garrafa2", top2 + Vector3(-0.3, 0, 0.3), 0.0, 1.0, Vector3.ZERO, 70.0, false)
+	_medieval_prop(city, "lanterna", top2 + Vector3(0.4, 0, -0.2), 0.0, 1.0, Vector3.ZERO, 75.0, false)
+	_medieval_prop(city, "caneca", top2 + Vector3(0.15, 0, 0.5), 0.0, 1.0, Vector3.ZERO, 65.0, false)
+	# Canto do ferreiro: bigorna, ferramentas, barril e balde.
+	var fer := Vector3(c.x - 25.0, gy, c.z - 16.0)
+	_cylinder(city, fer + Vector3(0, 0.21, 0), 0.34, 0.42, _mat(Color(0.45, 0.32, 0.2), 0.95), 14)
+	_medieval_prop(city, "bigorna", fer + Vector3(0, 0.42, 0), 0.5, 1.35, Vector3.ZERO, 95.0)
+	_add_static_box(city, fer + Vector3(0, 0.25, 0), Vector3(0.95, 0.5, 0.5), Vector3(0, 0.5, 0))
+	_medieval_prop(city, "martelo", fer + Vector3(0.8, 0.03, 0.6), 1.1, 1.4, Vector3.ZERO, 65.0, false)
+	_medieval_prop(city, "alicate", fer + Vector3(-0.7, 0.03, 0.8), -0.4, 1.4, Vector3.ZERO, 65.0, false)
+	_medieval_prop(city, "machado", fer + Vector3(1.35, 0.05, -0.5), 0.2, 1.15, Vector3(0, 0, 0.32), 80.0, false)
+	_medieval_prop(city, "barril", fer + Vector3(1.9, 0, -0.9), 0.0, 1.0, Vector3.ZERO, 110.0)
+	_medieval_prop(city, "balde", fer + Vector3(-1.2, 0, -0.6), 0.9, 1.0, Vector3.ZERO, 95.0)
+	_medieval_prop(city, "tocha", fer + Vector3(-1.8, 0, 0.9), 0.0, 1.15, Vector3(0, 0, 0.1), 85.0, false)
+	# Fogueira com caldeirao, banco e vasos (canto de descanso).
+	var fog := Vector3(c.x + 31.0, gy, c.z - 19.0)
+	_medieval_prop(city, "fogueira", fog, 0.7, 1.0, Vector3.ZERO, 125.0)
+	_add_static_cylinder(city, fog + Vector3(0, 0.3, 0), 0.95, 0.6)
+	_medieval_prop(city, "caldeirao", fog + Vector3(1.7, 0, 0.8), 0.0, 1.0, Vector3.ZERO, 105.0)
+	_medieval_prop(city, "banco_tronco", fog + Vector3(-0.4, 0, 2.6), 0.1, 1.0, Vector3.ZERO, 110.0)
+	_medieval_prop(city, "vaso1", fog + Vector3(-2.0, 0, -0.8), 0.0, 1.0, Vector3.ZERO, 95.0)
+	_medieval_prop(city, "vaso3", fog + Vector3(-2.7, 0, 0.2), 0.0, 1.0, Vector3.ZERO, 95.0)
+	_medieval_prop(city, "ancinho", fog + Vector3(2.6, 0.05, -0.9), -0.6, 1.0, Vector3(0.3, 0, 0), 80.0, false)
+	_medieval_prop(city, "lanterna", fog + Vector3(1.1, 0, 2.2), 0.0, 1.0, Vector3.ZERO, 75.0, false)
+	# Barris e vasos junto as bancas e lojas da praca.
+	var barris := [Vector3(11.5, 0, 5.5), Vector3(12.4, 0, 4.4), Vector3(-12.0, 0, -6.0),
+		Vector3(-30.0, 0, 9.0), Vector3(34.0, 0, -8.0), Vector3(8.0, 0, -24.0)]
+	for bp2 in barris:
+		_medieval_prop(city, "barril", Vector3(c.x + bp2.x, gy, c.z + bp2.z), bp2.x * 0.37, 1.0, Vector3.ZERO, 110.0)
+	_add_static_cylinder(city, Vector3(c.x + 11.9, gy + 0.45, c.z + 5.0), 0.95, 0.9)
+	var vasos := [["vaso2", -13.0, 6.0], ["vaso1", 14.0, 9.5], ["vaso3", -18.0, -11.0], ["vaso2", 30.0, 18.0]]
+	for v in vasos:
+		_medieval_prop(city, v[0], Vector3(c.x + v[1], gy, c.z + v[2]), 0.0, 1.0, Vector3.ZERO, 95.0)
+	# Vestir as bancas com modelos medievais: prop ao lado e garrafa no balcao.
+	for i in stall_positions.size():
+		var sp: Vector3 = stall_positions[i]
+		var side_prop: String = ["barril", "bau", "vaso1", "balde"][i % 4]
+		_medieval_prop(city, side_prop, sp + Vector3(2.7, 0, 0.6), 0.4, 1.05, Vector3.ZERO, 105.0)
+		_medieval_prop(city, ["garrafa1", "garrafa2", "garrafa3", "garrafa4"][i % 4],
+			sp + Vector3(-1.35, 1.0, -0.35), 0.0, 1.0, Vector3.ZERO, 70.0, false)
+	# Porta encostada, escada apoiada e tochas no portao oeste.
+	_medieval_prop(city, "porta", Vector3(c.x - 28.2, gy + 0.02, c.z + 19.0), PI * 0.5, 1.0, Vector3.ZERO, 140.0)
+	_medieval_prop(city, "escada", Vector3(c.x + 21.0, gy + 0.05, c.z + 18.0), -0.35, 1.0, Vector3(0.24, 0, 0), 140.0)
+	_medieval_prop(city, "tocha", Vector3(241.0, gy + 2.1, 34.0), 0.0, 1.25, Vector3(0, 0, 0.18), 100.0, false)
+	_medieval_prop(city, "tocha", Vector3(251.0, gy + 2.1, 34.0), 0.0, 1.25, Vector3(0, 0, -0.18), 100.0, false)
+	_medieval_prop(city, "lanterna", Vector3(c.x - 6.0, gy, c.z - 18.0), 0.0, 1.0, Vector3.ZERO, 75.0, false)
+	# Cercas de quintal: dois trechos curtos fora das ruas.
+	for i in 5:
+		_medieval_prop(city, "cerca", Vector3(c.x - 34.0 + i * 1.16, gy, c.z + 19.0), PI * 0.5, 1.0, Vector3.ZERO, 105.0)
+	for i in 4:
+		_medieval_prop(city, "cerca", Vector3(c.x + 38.0, gy, c.z + 4.0 + i * 1.16), 0.0, 1.0, Vector3.ZERO, 105.0)
+	# Vila do vale: bau, barris, fogueira, banco, cerca e vasos.
+	var vila := Vector3(-40.0, 0, 88.0)
+	var vila_props := [
+		["bau", 6.0, 4.0, 0.5], ["barril", 7.6, 3.0, 0.0], ["barril", 8.3, 4.1, 0.0],
+		["fogueira", -2.0, 9.0, 0.3], ["banco", -2.0, 11.6, 0.0], ["vaso1", 3.0, -5.0, 0.0],
+		["balde", 5.0, 5.6, 0.0], ["lanterna", 6.0, 5.4, 0.0], ["caldeirao", -0.2, 9.8, 0.0],
+	]
+	for vp in vila_props:
+		var px: float = vila.x + vp[1]
+		var pz: float = vila.z + vp[2]
+		_medieval_prop(city, vp[0], Vector3(px, height_at(px, pz) + 0.03, pz), vp[3], 1.0, Vector3.ZERO, 115.0)
+	for i in 4:
+		var fx := vila.x - 8.0 + i * 1.16
+		_medieval_prop(city, "cerca", Vector3(fx, height_at(fx, vila.z + 13.0) + 0.03, vila.z + 13.0), PI * 0.5, 1.0, Vector3.ZERO, 105.0)
+	# Porto: barris e bau perto da doca.
+	var porto := [[442.0, 66.0, "barril"], [443.0, 67.2, "barril"], [441.2, 67.4, "bau"], [446.0, 70.0, "balde"]]
+	for pp in porto:
+		_medieval_prop(city, pp[2], Vector3(pp[0], ground_height_at(pp[0], pp[1]) + 0.03, pp[1]), 0.4, 1.0, Vector3.ZERO, 115.0)
+	print("ELDORIA_MEDIEVAL props=", medieval_props_count)
 
 # ---------- NPCs únicos (100 na cidade, pool por proximidade) ----------
 # NPCs anime detalhados: amostras VRoid CC0 (pixiv) variadas, mesma
@@ -5274,7 +5480,7 @@ func _build_expansion() -> void:
 	if expansion_built:
 		return
 	expansion_built = true
-	for embedded in ["horse_war.glb", "horse_vila.glb", "mob_sheep.glb", "guardiao_dragao.glb", "mob_deer.glb", "barco_cog.glb", "fonte_praca.glb"]:
+	for embedded in ["horse_war.glb", "horse_vila.glb", "mob_sheep.glb", "guardiao_dragao.glb", "mob_deer.glb", "barco_cog.glb", "fonte_praca.glb", "medieval_pack.glb"]:
 		_extract_embedded_model(embedded)
 	# Oceano gigante (o vale tinha só a faixa sul).
 	var ocean := MeshInstance3D.new()
@@ -5333,7 +5539,7 @@ func _build_expansion() -> void:
 		for cmd in ["/help", "/play", "/adm", "/play", "/play1", "/adm", "/play day", "/eldoria", "/item moeda 50", "/xp 120", "/codigo ELDORIA", "/muse", "/mensagem Aviso de teste", "/spawn lobo", "/list play"]:
 			_chat_command(cmd)
 		print("ELDORIA_CHAT_TEST admin=", admin_unlocked, " coins=", inventory["moedas"], " level=", level_value, " muse=", muse_companion != null, " mobs=", mobs.size())
-	if shot_mode in ["city", "horse", "boat", "world", "animwalk", "animrun", "animidle"]:
+	if shot_mode in ["city", "horse", "boat", "world", "animwalk", "animrun", "animidle", "medieval", "poco", "ferreiro", "rua", "carroca", "fogueira", "geral"]:
 		_expansion_shot_setup()
 
 func _expansion_shot_setup() -> void:
@@ -5344,6 +5550,42 @@ func _expansion_shot_setup() -> void:
 		cam_dist = 11.0
 		cam_pitch = 0.34
 		cam_dist = 9.0
+	elif shot_mode == "medieval":
+		player.global_position = Vector3(CITY_CENTER.x - 16.0, 3.6, CITY_CENTER.z + 22.0)
+		cam_yaw = 3.14
+		cam_pitch = 0.26
+		cam_dist = 5.5
+	elif shot_mode == "poco":
+		player.global_position = Vector3(CITY_CENTER.x - 11.0, 3.6, CITY_CENTER.z - 20.0)
+		cam_yaw = 1.57
+		cam_pitch = 0.26
+		cam_dist = 6.5
+	elif shot_mode == "ferreiro":
+		player.global_position = Vector3(CITY_CENTER.x - 21.0, 3.6, CITY_CENTER.z - 12.0)
+		cam_yaw = 0.8
+		cam_pitch = 0.28
+		cam_dist = 5.5
+	elif shot_mode == "rua":
+		player.global_position = Vector3(CITY_CENTER.x - 34.0, 3.6, CITY_CENTER.z)
+		cam_yaw = -1.57
+		cam_pitch = 0.3
+		cam_dist = 9.0
+	elif shot_mode == "carroca":
+		player.global_position = Vector3(CITY_CENTER.x - 19.0, 3.6, CITY_CENTER.z + 11.0)
+		cam_yaw = 2.0
+		cam_pitch = 0.3
+		cam_dist = 8.0
+	elif shot_mode == "fogueira":
+		player.global_position = Vector3(CITY_CENTER.x + 35.0, 3.6, CITY_CENTER.z - 14.0)
+		cam_yaw = 0.67
+		cam_pitch = 0.3
+		cam_dist = 6.5
+	elif shot_mode == "geral":
+		fly_mode = true
+		player.global_position = Vector3(CITY_CENTER.x - 38.0, 26.0, CITY_CENTER.z + 48.0)
+		cam_yaw = -0.67
+		cam_pitch = 0.8
+		cam_dist = 15.0
 	elif shot_mode == "horse":
 		player.global_position = horse_pos + Vector3(0, 1.9, 0)
 		mounted = "horse"
