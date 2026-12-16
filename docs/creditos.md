@@ -54,3 +54,30 @@ GitHub só publica texto) e baixados pelo manifesto de conteúdo na
 primeira abertura; o jogo decodifica e valida o sha256 do GLB.
 Animações (parado/andar/correr/pular/atacar) são procedurais por código
 sobre o rig humanoide VRoid (`J_Bip_*`).
+
+## Vida do vale (correnteza, clima, fauna e sons — manifesto v4)
+
+Todos os modelos e sons abaixo são **CC0 1.0** (domínio público, uso
+comercial e redistribuição livres), baixados prontos da internet —
+nada de placeholder. Os modelos 3D vieram com `KHR_mesh_quantization`
+obrigatório, que o Godot não importa em runtime; foram convertidos
+localmente com `@gltf-transform/cli dequantize` (mesma geometria/textura,
+sem quantização) e hospedados em `content/files/*.glb.b64`.
+
+| Asset no jogo | Fonte (página) | Licença |
+|---|---|---|
+| `bird_hummingbird.glb` (beija-flor) | 3DAssets.dev — https://3dassets.dev/assets/birds-and-flying-creatures-hummingbird-d1e7a4e3 | CC0 1.0 |
+| `bird_goldfinch.glb` (pintassilgo) | 3DAssets.dev — https://3dassets.dev/assets/birds-and-flying-creatures-goldfinch-41eb8dae | CC0 1.0 |
+| `butterfly_monarch.glb` (borboleta monarca) | 3DAssets.dev — https://3dassets.dev/assets/birds-and-flying-creatures-monarch-butterfly-afa9b12d | CC0 1.0 |
+| `flower_red.glb` (flores vermelhas) | 3DAssets.dev — https://3dassets.dev/assets/stylized-trees-and-rocks-kit-flower-red-07e8b96f | CC0 1.0 |
+| `ambience_birds.ogg` (pássaros) | OpenGameArt, "Ambient Bird Sounds" de isaiah658 — https://opengameart.org/content/ambient-bird-sounds | CC0 |
+| `ambience_rain.mp3` (chuva) | OpenGameArt, "Rain (loopable)" de Ylmir — https://opengameart.org/content/rain-loopable | CC0 |
+| `ambience_river.ogg` (rio) | OpenGameArt, "40 CC0 water / splash / slime SFX" (`loop_water_02.ogg`) — https://opengameart.org/content/40-cc0-water-splash-slime-sfx | CC0 |
+| `footstep_grass_1/2.ogg` (passos) | OpenGameArt, "Fantozzi's Footsteps (Grass/Sand & Stone)" — https://opengameart.org/content/fantozzis-footsteps-grasssand-stone | CC0 |
+
+Sem música de fundo (escolha do Ryan): só sons da natureza.
+Correnteza, ciclo dia/noite, chuva, vento na vegetação, reflexo de céu
+na água, poeira e números de dano são efeitos por código/shader do
+próprio projeto sobre esses assets. A fauna usa modelos estáticos CC0
+com voo procedural (círculos, balanço e batida do corpo inteiro) — não
+é animação esquelética.

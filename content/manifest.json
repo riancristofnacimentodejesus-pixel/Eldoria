@@ -1,5 +1,5 @@
 {
-  "version": 3,
+  "version": 4,
   "files": [
     {
       "name": "hero_male.glb",
@@ -230,6 +230,78 @@
       "url": "https://static.poly.pizza/aaf0aaa7-c244-430a-908b-2ac57567d81c.glb",
       "sha256": "c2ab966f16264b4e77de53b61a8a310028eb0a0a74ee40603dba7cf23ca3f322",
       "size": 1060940,
+      "essential": false,
+      "priority": 4
+    },
+    {
+      "name": "bird_hummingbird.glb",
+      "url": "https://raw.githubusercontent.com/riancristofnacimentodejesus-pixel/Eldoria/main/content/files/bird_hummingbird.glb.b64",
+      "sha256": "b3ac15ecbef1947aa17e711c1e328116552d5577abf2758ce77f9db90b959f75",
+      "size": 365404,
+      "essential": false,
+      "priority": 4
+    },
+    {
+      "name": "bird_goldfinch.glb",
+      "url": "https://raw.githubusercontent.com/riancristofnacimentodejesus-pixel/Eldoria/main/content/files/bird_goldfinch.glb.b64",
+      "sha256": "751fb23effa68cab8a4d67623c16ee378e81e2007116a2fffbdcd8651fa5bbae",
+      "size": 342000,
+      "essential": false,
+      "priority": 4
+    },
+    {
+      "name": "butterfly_monarch.glb",
+      "url": "https://raw.githubusercontent.com/riancristofnacimentodejesus-pixel/Eldoria/main/content/files/butterfly_monarch.glb.b64",
+      "sha256": "f72e9d15626e920695bce6d6ab1b4c4d671e3ac5bb2e87dfc558163785028559",
+      "size": 459292,
+      "essential": false,
+      "priority": 4
+    },
+    {
+      "name": "flower_red.glb",
+      "url": "https://raw.githubusercontent.com/riancristofnacimentodejesus-pixel/Eldoria/main/content/files/flower_red.glb.b64",
+      "sha256": "4b99effb72cb433fb9a7f60a889d97f617706871c7a77227b3708b0f12acaa17",
+      "size": 22092,
+      "essential": false,
+      "priority": 4
+    },
+    {
+      "name": "ambience_birds.ogg",
+      "url": "https://opengameart.org/sites/default/files/birds-isaiah658_0.ogg",
+      "sha256": "359e4e3f9da9d75aac64cede511c7e3ef8b461f9d9f8c230f8f80e44c4b3e35f",
+      "size": 544669,
+      "essential": false,
+      "priority": 4
+    },
+    {
+      "name": "ambience_rain.mp3",
+      "url": "https://opengameart.org/sites/default/files/1_7.mp3",
+      "sha256": "da5f63758a4d74e10ab9dd1b0bed62aa4c06fd960af6a7cdb83266354d75204f",
+      "size": 649507,
+      "essential": false,
+      "priority": 4
+    },
+    {
+      "name": "ambience_river.ogg",
+      "url": "https://raw.githubusercontent.com/riancristofnacimentodejesus-pixel/Eldoria/main/content/files/ambience_river.ogg.b64",
+      "sha256": "2a39d9c6d3069e94f15b092f15bcfac7de54ca1bdc7c0b9a02b151bda6f3a29d",
+      "size": 359164,
+      "essential": false,
+      "priority": 4
+    },
+    {
+      "name": "footstep_grass_1.ogg",
+      "url": "https://raw.githubusercontent.com/riancristofnacimentodejesus-pixel/Eldoria/main/content/files/footstep_grass_1.ogg.b64",
+      "sha256": "fe6ec00cbe8790be0f37540cb8db8d245ca062337b121003685b6a96700cd0ae",
+      "size": 13920,
+      "essential": false,
+      "priority": 4
+    },
+    {
+      "name": "footstep_grass_2.ogg",
+      "url": "https://raw.githubusercontent.com/riancristofnacimentodejesus-pixel/Eldoria/main/content/files/footstep_grass_2.ogg.b64",
+      "sha256": "439ffe4d6fdf38194caf87e103897354756d69607bd4e48cef923e1ade68ee70",
+      "size": 13064,
       "essential": false,
       "priority": 4
     }

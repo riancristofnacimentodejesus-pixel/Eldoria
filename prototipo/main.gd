@@ -124,11 +124,11 @@ const EMBEDDED_ASSETS := {
 	"tree_b.glb": {"sha256": "2bbb3d68b88f9d05cddcc1d6d9cd1ec83c8652eda62bc26e973dee2b870415a9", "size": 2385192, "essential": true, "priority": 1},
 	"tree_c.glb": {"sha256": "b591827c6aad32ec9fd964d878f3925c302d2a144597f1d5e84068df99b880ba", "size": 2479888, "essential": true, "priority": 1},
 	"twisted_tree.glb": {"sha256": "01c7f5b15d1df6485fd90ce050b015a2023d2717f8c7c535dd12a91cd8a81c73", "size": 3075984, "essential": true, "priority": 1},
-	"barrel_large.glb": {"sha256": "9fae6a79056241baf253fe9272dc7a7ddb174e1caf153eb5013c58a596722148", "size": 44292, "essential": true, "priority": 2},
-	"chest.glb": {"sha256": "f72fd2201cd42ad399928a0b7bcc34d5b0e6d0624aeaf824fef81852109955f8", "size": 81412, "essential": true, "priority": 2},
+	"barrel_large.glb": {"sha256": "9fae6a79056241baf253fe9272dc7a7ddb174e1caf153eb5013c58a596722148", "size": 44292, "essential": false, "priority": 4},
+	"chest.glb": {"sha256": "f72fd2201cd42ad399928a0b7bcc34d5b0e6d0624aeaf824fef81852109955f8", "size": 81412, "essential": false, "priority": 4},
 	"column.glb": {"sha256": "761adf0fcc1a86ab1c42740b7a8ad340d73982f94257e7892b2c7998f98c304e", "size": 20260, "essential": true, "priority": 2},
 	"stairs_wide.glb": {"sha256": "f3301f11a6bb6d9e64fbe625fbc2f0b61ba4f7e1de1ceba348d53c93325d4754", "size": 43372, "essential": true, "priority": 2},
-	"torch_lit.glb": {"sha256": "45fcfeb3b129722019d42aef0acae8f6c5f8f6dbdf5d3346ceea1f084b69b396", "size": 31244, "essential": true, "priority": 2},
+	"torch_lit.glb": {"sha256": "45fcfeb3b129722019d42aef0acae8f6c5f8f6dbdf5d3346ceea1f084b69b396", "size": 31244, "essential": false, "priority": 4},
 	"wall_arched.glb": {"sha256": "916a7d81b8d6ebddb069440a0f9ecb14c9c2a1e5cd7769acf2218d630bd56cb8", "size": 69124, "essential": true, "priority": 2},
 	"wall_broken.glb": {"sha256": "ee7598ef2b88aaeb7b61e46d5f1da1a059de3860b080b38b7a507ca2f461302c", "size": 69276, "essential": true, "priority": 2},
 	"wall_cracked.glb": {"sha256": "344fb9a709a51b7f04131fded75a5ad38e829d74fcf1784d848f3df0703f804c", "size": 138396, "essential": true, "priority": 2},
@@ -172,6 +172,17 @@ const ASSET_URLS := {
 	"rock_face_03_nor_gl.jpg": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rock_face_03/rock_face_03_nor_gl_1k.jpg",
 	"cobble_diff.jpg": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/grassy_cobblestone/grassy_cobblestone_diff_1k.jpg",
 	"cobble_nor.jpg": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/grassy_cobblestone/grassy_cobblestone_nor_gl_1k.jpg",
+}
+const LIFE_ASSET_URLS := {
+	"bird_hummingbird.glb": "https://raw.githubusercontent.com/riancristofnacimentodejesus-pixel/Eldoria/main/content/files/bird_hummingbird.glb.b64",
+	"bird_goldfinch.glb": "https://raw.githubusercontent.com/riancristofnacimentodejesus-pixel/Eldoria/main/content/files/bird_goldfinch.glb.b64",
+	"butterfly_monarch.glb": "https://raw.githubusercontent.com/riancristofnacimentodejesus-pixel/Eldoria/main/content/files/butterfly_monarch.glb.b64",
+	"flower_red.glb": "https://raw.githubusercontent.com/riancristofnacimentodejesus-pixel/Eldoria/main/content/files/flower_red.glb.b64",
+	"ambience_birds.ogg": "https://opengameart.org/sites/default/files/birds-isaiah658_0.ogg",
+	"ambience_rain.mp3": "https://opengameart.org/sites/default/files/1_7.mp3",
+	"ambience_river.ogg": "https://raw.githubusercontent.com/riancristofnacimentodejesus-pixel/Eldoria/main/content/files/ambience_river.ogg.b64",
+	"footstep_grass_1.ogg": "https://raw.githubusercontent.com/riancristofnacimentodejesus-pixel/Eldoria/main/content/files/footstep_grass_1.ogg.b64",
+	"footstep_grass_2.ogg": "https://raw.githubusercontent.com/riancristofnacimentodejesus-pixel/Eldoria/main/content/files/footstep_grass_2.ogg.b64",
 }
 const KAYKIT_ZIP_URL := "https://codeload.github.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0/zip/refs/heads/main"
 const KAYKIT_FILES := [
@@ -264,6 +275,30 @@ var weapon_label: Button
 var attack_timer := 0.0
 var projectiles: Array = []
 var slash_effect: MeshInstance3D
+# --- Vida do vale: correnteza, dia/noite, clima, fauna, sons, dano ---
+var sky_material: ProceduralSkyMaterial
+var world_env: Environment
+var water_materials: Array = []
+var day_time := 9.5  # horas; ciclo completo em ~8 min
+var weather_rain := 0.0  # 0 limpo .. 1 chuva forte
+var weather_target := 0.0
+var weather_timer := 100.0
+var rain_particles: GPUParticles3D
+var dust_particles: CPUParticles3D
+var wildlife: Array = []  # {node, center, radius, height, speed, phase, kind}
+var damage_numbers: Array = []  # {node, life}
+var hp_value := 92.0
+var mp_value := 78.0
+var hp_bar: ProgressBar
+var mp_bar: ProgressBar
+var step_timer := 0.0
+var step_alt := false
+var audio_birds: AudioStreamPlayer
+var audio_river: AudioStreamPlayer
+var audio_rain: AudioStreamPlayer
+var audio_steps: Array = []
+var life_built := false
+var force_weather := ""
 
 func _init() -> void:
 	noise_a.seed = 12345
@@ -288,6 +323,10 @@ func _init() -> void:
 			wait_background = true
 		elif arg.begins_with("--fps-probe="):
 			fps_probe_sec = float(arg.trim_prefix("--fps-probe="))
+		elif arg.begins_with("--time="):
+			day_time = float(arg.trim_prefix("--time="))
+		elif arg.begins_with("--weather="):
+			force_weather = arg.trim_prefix("--weather=")
 		elif arg.begins_with("--quality="):
 			var q := arg.trim_prefix("--quality=").to_lower()
 			quality = 0 if q == "baixa" else (2 if q == "alta" else 1)
@@ -358,6 +397,7 @@ func _ready() -> void:
 	_build_bridge_and_ruins_base()
 	_build_player()
 	_build_hud()
+	_build_weather_fx()
 	_apply_quality()
 	_build_loading_screen()
 	# Não renderiza o mundo 3D atrás da tela de carregamento: abertura mais
@@ -391,6 +431,7 @@ func _build_environment() -> void:
 	sm.sun_angle_max = 18.0
 	sm.sun_curve = 0.06
 	sky.sky_material = sm
+	sky_material = sm
 	env.sky = sky
 	env.background_mode = Environment.BG_SKY
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
@@ -408,6 +449,7 @@ func _build_environment() -> void:
 	env.fog_density = 0.00026
 	env.fog_sky_affect = 0.25
 	we.environment = env
+	world_env = env
 	add_child(we)
 	_build_clouds()
 
@@ -573,6 +615,8 @@ shader_type spatial;
 render_mode blend_mix, depth_prepass_alpha, cull_disabled, diffuse_lambert, specular_schlick_ggx;
 uniform vec4 deep : source_color;
 uniform vec4 shallow : source_color;
+uniform vec4 sky_reflect : source_color = vec4(0.45, 0.68, 0.95, 1.0);
+uniform float flow_speed = 0.0;
 varying vec3 wp;
 varying vec2 wuv;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -587,12 +631,18 @@ void vertex() {
 	VERTEX.y += sin(TIME * 1.4 + wp.x * 0.35 + wp.z * 0.22) * 0.035;
 }
 void fragment() {
-	float flow = vnoise(wp.xz * 0.55 + vec2(TIME * 0.22, -TIME * 0.48));
+	// Correnteza: faixas alongadas descendo o rio (uv.y cresce rio abaixo).
+	float streak = vnoise(vec2(wuv.x * 7.0, wuv.y * 22.0 - TIME * flow_speed * 2.4));
+	float streak2 = vnoise(vec2(wuv.x * 16.0 + 3.7, wuv.y * 46.0 - TIME * flow_speed * 3.6));
+	float flow = vnoise(wp.xz * 0.55 + vec2(TIME * 0.22, -TIME * (0.48 + flow_speed)));
 	float flow2 = vnoise(wp.xz * 1.7 + vec2(-TIME * 0.35, TIME * 0.18));
 	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.0);
 	vec3 col = mix(deep.rgb, shallow.rgb, flow * 0.55 + fres * 0.45);
+	// Reflexo do céu na água (fresnel): de raspão, vira espelho do céu.
+	col = mix(col, sky_reflect.rgb, clamp(fres * 0.85, 0.0, 0.85));
 	float sparkle = smoothstep(0.86, 0.99, flow2) * 0.35;
-	float foam = smoothstep(0.78, 0.98, vnoise(wp.xz * 2.6 + vec2(0.0, -TIME * 0.8))) * 0.18;
+	float foam = smoothstep(0.72, 0.97, streak) * 0.22 * flow_speed
+		+ smoothstep(0.82, 0.99, streak2) * 0.16 * flow_speed;
 	ALBEDO = col + sparkle + foam;
 	ALPHA = 0.88;
 	ROUGHNESS = 0.08;
@@ -605,10 +655,12 @@ void fragment() {
 	m.shader = sh
 	m.set_shader_parameter("deep", deep)
 	m.set_shader_parameter("shallow", shallow)
+	water_materials.append(m)
 	return m
 
 func _build_water() -> void:
 	var mat := _water_material(Color(0.015, 0.24, 0.55, 1), Color(0.12, 0.62, 0.95, 1))
+	mat.set_shader_parameter("flow_speed", 1.0)  # rio: correnteza visível
 	# Rio em fita seguindo a curva.
 	var verts := PackedVector3Array()
 	var uvs := PackedVector2Array()
@@ -922,6 +974,10 @@ func _build_hud() -> void:
 		bar.add_theme_stylebox_override("background", _panel_style(Color(0, 0, 0, 0.55), 8))
 		bar.add_theme_stylebox_override("fill", _panel_style(spec[1], 8))
 		vb.add_child(bar)
+		if spec[0] == "HP":
+			hp_bar = bar
+		else:
+			mp_bar = bar
 	status_label = Label.new()
 	status_label.text = "Preparando o Vale do Véu…"
 	status_label.position = Vector2(20, 132)
@@ -1099,6 +1155,10 @@ func _physics_process(delta: float) -> void:
 	elif in_shallow_water:
 		speed *= 0.62
 	var horizontal := wish * speed
+	# Correnteza do rio: empurra rio abaixo, forte no meio, fraca nas
+	# margens; nadando contra ou para a margem o jogador escapa.
+	if swimming or in_shallow_water:
+		horizontal += river_current_at(player.global_position) * (1.0 if swimming else 0.45)
 	if swimming:
 		var float_y := water_y - 0.82  # peito na água, cabeça fora
 		swim_boost_timer = maxf(swim_boost_timer - delta, 0.0)
@@ -1111,8 +1171,9 @@ func _physics_process(delta: float) -> void:
 		if swim_boost_timer > 0.0:
 			vel_y = 3.4
 		else:
-			# Flutuação com amortecimento: não afunda nem quica.
-			vel_y = clampf((float_y - player.global_position.y) * 3.2, -1.6, 1.9)
+			# Flutuação com amortecimento: freia a queda ao entrar na
+			# água (não afunda fundo) e sobe suave até boiar.
+			vel_y = clampf((float_y - player.global_position.y) * 4.5, -0.85, 2.2)
 	elif player.is_on_floor():
 		vel_y = -1.0
 		if jump_queued or Input.is_key_pressed(KEY_SPACE):
@@ -1132,6 +1193,13 @@ func _physics_process(delta: float) -> void:
 			if push_dir.length() > 0.01 and horizontal.length() > 0.4:
 				(collider as RigidBody3D).apply_central_impulse(
 					push_dir.normalized() * 85.0 * delta * clampf(horizontal.length() / 5.2, 0.5, 1.6))
+	# Objetos leves na água são levados pela correnteza.
+	for body in prop_bodies:
+		if is_instance_valid(body):
+			var bp := (body as RigidBody3D).global_position
+			var cur := river_current_at(bp)
+			if cur.length() > 0.05 and water_level_at(bp.x, bp.z) > bp.y - 0.7:
+				(body as RigidBody3D).apply_central_force(cur * 26.0)
 	if player.global_position.y < -4.0:
 		player.global_position = Vector3(SPAWN.x, height_at(SPAWN.x, SPAWN.z) + 0.5, SPAWN.z)
 		vel_y = 0.0
@@ -1278,6 +1346,8 @@ func get_fps_stats() -> Dictionary:
 	}
 
 func _process(_delta: float) -> void:
+	if assets_ready and not loading_active:
+		_update_life(_delta)
 	if assets_ready and _delta > 0.0:
 		_frame_times.append(_delta)
 		if _frame_times.size() > 600:
@@ -1399,6 +1469,12 @@ func _apply_quality(log_it := true) -> void:
 	if vp != null:
 		vp.scaling_3d_scale = 0.75 if quality == 0 else (0.9 if quality == 1 else 1.0)
 		vp.msaa_3d = Viewport.MSAA_DISABLED if quality == 0 else (Viewport.MSAA_2X if quality == 1 else Viewport.MSAA_4X)
+	if rain_particles != null:
+		rain_particles.amount = [350, 900, 1600][quality]
+	for i in wildlife.size():
+		var w: Dictionary = wildlife[i]
+		if is_instance_valid(w["node"]):
+			(w["node"] as Node3D).visible = quality > 0 or i % 2 == 0
 	if log_it:
 		print("ELDORIA_QUALITY ", QUALITY_NAMES[quality])
 
@@ -1570,6 +1646,9 @@ func _fallback_url(file_name: String) -> String:
 	if ASSET_URLS.has(file_name):
 		return ASSET_URLS[file_name]
 	if file_name in KAYKIT_FILES:
+		# chest.glb e a excecao no KayKit: nao tem o sufixo .gltf
+		if file_name == "chest.glb":
+			return KAYKIT_BASE_URL + "chest.glb"
 		return KAYKIT_BASE_URL + file_name.replace(".glb", ".gltf.glb")
 	return ""
 
@@ -1935,6 +2014,8 @@ func _scatter_multimesh(file_name: String, transforms: Array[Transform3D], visib
 				var tinted := (surface["mesh"].surface_get_material(0) as StandardMaterial3D).duplicate() as StandardMaterial3D
 				tinted.albedo_color *= tint
 				surface["mesh"].surface_set_material(0, tinted)
+			if file_name in ["grass.glb", "flower_red.glb", "fern.glb"]:
+				surface["mesh"].surface_set_material(0, _wind_material(surface["mesh"].surface_get_material(0)))
 			var mmi := MultiMeshInstance3D.new()
 			mmi.multimesh = mm
 			mmi.visibility_range_end = visibility_end
@@ -2078,6 +2159,7 @@ func _build_vegetation_background() -> void:
 	_scatter_group("bush", "bush.glb", _make_transforms(64, 0.75, 1.5, 505, false), 85.0, false)
 	_scatter_group("fern", "fern.glb", _make_transforms(300, 0.32, 0.58, 606, false), 60.0, false)
 	_scatter_group("grass", "grass.glb", _make_transforms(1450, 0.75, 1.45, 707, false), 50.0, false)
+	_scatter_group("flowers", "flower_red.glb", _make_transforms(320, 0.8, 1.5, 1212, false), 55.0, false)
 	if not built_groups.has("rock") and _asset_path("rock.glb") != "":
 		var rock_transforms := _make_transforms(52, 0.32, 0.95, 808, false)
 		_scatter_group("rock", "rock.glb", rock_transforms, 120.0, true)
@@ -2162,6 +2244,13 @@ func _attack() -> void:
 	if attack_timer > 0.08:
 		return
 	attack_timer = 0.38
+	if weapon_index == 1:
+		mp_value = maxf(mp_value - 6.0, 0.0)
+	var dmg: float = [18.0, 26.0, 22.0][weapon_index] * randf_range(0.85, 1.25)
+	var crit := randf() < 0.15
+	if crit:
+		dmg *= 1.8
+	_spawn_damage_number(player.global_position + Vector3(0, 1.7, 0) + facing * (2.2 if weapon_index == 0 else 5.0), int(round(dmg)), crit)
 	if weapon_index == 0:
 		if slash_effect == null:
 			slash_effect = MeshInstance3D.new()
@@ -2428,6 +2517,7 @@ func _load_assets_async() -> void:
 			var t2 := create_tween()
 			t2.tween_interval(3.5)
 			t2.tween_property(status_label, "modulate:a", 0.0, 0.8)
+	_build_wildlife_and_audio()
 	background_done = true
 	print("ELDORIA_BACKGROUND_DONE elapsed_ms=", Time.get_ticks_msec() - t0)
 	if fps_probe_sec > 0.0:
@@ -2452,3 +2542,325 @@ func _capture_shot() -> void:
 		" quality=", QUALITY_NAMES[quality], " avg_fps=", snappedf(float(st["avg_fps"]), 0.1),
 		" draw_calls=", st["draw_calls"], " primitives=", st["primitives"], " objects=", st["objects"])
 	get_tree().quit()
+
+# ================= Vida do vale =================
+# Correnteza, ciclo dia/noite, chuva/clima, vento na grama/flores,
+# pássaros e borboletas (modelos prontos CC0), número de dano, poeira
+# e som nos passos, sons da natureza (sem música) e reflexo na água.
+# Sem minimapa (escolha do Ryan). Presets controlam densidade/efeitos.
+
+## Correnteza do rio na posição: direção rio abaixo (para o oceano, +z
+## seguindo a curva), forte no meio e fraca nas margens.
+func river_current_at(pos: Vector3) -> Vector3:
+	if pos.z > 132.0:
+		return Vector3.ZERO
+	var d := absf(pos.x - river_x(pos.z))
+	if d > 4.6:
+		return Vector3.ZERO
+	var center := clampf(1.0 - (d / 4.6) * (d / 4.6), 0.0, 1.0)
+	var dx := (river_x(pos.z + 1.0) - river_x(pos.z - 1.0)) * 0.5
+	var dir := Vector3(dx, 0.0, 1.0).normalized()
+	return dir * (2.7 * center)
+
+func _wind_material(orig: Material) -> ShaderMaterial:
+	var sh := Shader.new()
+	sh.code = """
+shader_type spatial;
+render_mode diffuse_lambert, specular_disabled, cull_disabled;
+uniform vec4 albedo : source_color = vec4(1.0);
+uniform sampler2D albedo_tex : source_color, filter_linear_mipmap;
+uniform bool use_tex = false;
+uniform float sway = 0.14;
+void vertex() {
+	vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	float bend = clamp(VERTEX.y, 0.0, 1.2);
+	float w = sin(TIME * 1.9 + wp.x * 0.45 + wp.z * 0.38)
+		+ 0.55 * sin(TIME * 3.1 + wp.z * 0.9);
+	VERTEX.x += w * sway * bend;
+	VERTEX.z += cos(TIME * 1.4 + wp.x * 0.5) * sway * 0.6 * bend;
+}
+void fragment() {
+	vec4 col = albedo;
+	if (use_tex) {
+		col *= texture(albedo_tex, UV);
+	}
+	if (col.a < 0.35) {
+		discard;
+	}
+	ALBEDO = col.rgb;
+	ROUGHNESS = 0.9;
+}
+"""
+	var m := ShaderMaterial.new()
+	m.shader = sh
+	if orig is StandardMaterial3D:
+		var sm := orig as StandardMaterial3D
+		m.set_shader_parameter("albedo", sm.albedo_color)
+		if sm.albedo_texture != null:
+			m.set_shader_parameter("albedo_tex", sm.albedo_texture)
+			m.set_shader_parameter("use_tex", true)
+	return m
+
+func _build_weather_fx() -> void:
+	# Chuva: partículas seguindo o jogador (quantidade por preset).
+	rain_particles = GPUParticles3D.new()
+	rain_particles.amount = 900
+	rain_particles.lifetime = 0.85
+	rain_particles.local_coords = false
+	rain_particles.emitting = false
+	var pm := ParticleProcessMaterial.new()
+	pm.direction = Vector3(0.12, -1.0, 0.05)
+	pm.spread = 4.0
+	pm.initial_velocity_min = 17.0
+	pm.initial_velocity_max = 22.0
+	pm.gravity = Vector3(0, -9.0, 0)
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	pm.emission_box_extents = Vector3(26.0, 1.0, 26.0)
+	pm.scale_min = 0.7
+	pm.scale_max = 1.15
+	rain_particles.process_material = pm
+	var drop := QuadMesh.new()
+	drop.size = Vector2(0.02, 0.42)
+	var drop_mat := StandardMaterial3D.new()
+	drop_mat.albedo_color = Color(0.75, 0.86, 1.0, 0.5)
+	drop_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	drop_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	drop_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	drop.material = drop_mat
+	rain_particles.draw_pass_1 = drop
+	rain_particles.visibility_aabb = AABB(Vector3(-40, -25, -40), Vector3(80, 50, 80))
+	add_child(rain_particles)
+	# Poeira nos passos.
+	dust_particles = CPUParticles3D.new()
+	dust_particles.amount = 14
+	dust_particles.lifetime = 0.55
+	dust_particles.one_shot = false
+	dust_particles.emitting = false
+	dust_particles.direction = Vector3(0, 1, 0)
+	dust_particles.spread = 55.0
+	dust_particles.initial_velocity_min = 0.35
+	dust_particles.initial_velocity_max = 0.9
+	dust_particles.gravity = Vector3(0, 0.55, 0)
+	dust_particles.scale_amount_min = 0.05
+	dust_particles.scale_amount_max = 0.13
+	dust_particles.color = Color(0.82, 0.76, 0.62, 0.4)
+	var puff := SphereMesh.new()
+	puff.radius = 0.5
+	puff.height = 1.0
+	puff.radial_segments = 8
+	puff.rings = 4
+	var puff_mat := StandardMaterial3D.new()
+	puff_mat.albedo_color = Color(0.82, 0.76, 0.62, 0.35)
+	puff_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	puff_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	puff.material = puff_mat
+	dust_particles.mesh = puff
+	add_child(dust_particles)
+	if force_weather == "rain":
+		weather_target = 1.0
+		weather_rain = 1.0
+		weather_timer = 99999.0
+
+func _load_audio(file_name: String, loop: bool) -> AudioStream:
+	var path := _asset_path(file_name)
+	if path == "":
+		return null
+	var stream: AudioStream = null
+	if file_name.ends_with(".ogg"):
+		stream = AudioStreamOggVorbis.load_from_file(path)
+		if stream != null:
+			(stream as AudioStreamOggVorbis).loop = loop
+	elif file_name.ends_with(".mp3"):
+		stream = AudioStreamMP3.load_from_file(path)
+		if stream != null:
+			(stream as AudioStreamMP3).loop = loop
+	return stream
+
+func _make_player(file_name: String, volume_db: float, loop := true) -> AudioStreamPlayer:
+	var stream := _load_audio(file_name, loop)
+	if stream == null:
+		return null
+	var ap := AudioStreamPlayer.new()
+	ap.stream = stream
+	ap.volume_db = volume_db
+	add_child(ap)
+	ap.play()
+	return ap
+
+## Pássaros, borboletas e sons da natureza: modelos/sons prontos CC0
+## baixados em segundo plano (nunca travam a abertura).
+func _build_wildlife_and_audio() -> void:
+	if life_built:
+		return
+	life_built = true
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 2026
+	# Pássaros voando em círculos sobre o vale e o rio.
+	var bird_files := ["bird_hummingbird.glb", "bird_goldfinch.glb"]
+	for i in 8:
+		var scene := _load_glb_scene(bird_files[i % 2])
+		if scene == null:
+			continue
+		var holder := Node3D.new()
+		var aabb := _node_aabb(scene)
+		var target := 0.55 if i % 2 == 0 else 0.42
+		if aabb.size.length() > 0.001:
+			var s := target / maxf(aabb.size.x, aabb.size.z)
+			scene.scale = Vector3.ONE * s
+			scene.position = Vector3(-aabb.get_center().x * s, -aabb.get_center().y * s, -aabb.get_center().z * s)
+		holder.add_child(scene)
+		add_child(holder)
+		var center := Vector3(rng.randf_range(-70.0, 80.0), 0.0, rng.randf_range(-70.0, 90.0))
+		if i < 3:
+			center = Vector3(river_x(rng.randf_range(-20.0, 80.0)), 0.0, rng.randf_range(-20.0, 80.0))
+		wildlife.append({"node": holder, "center": center,
+			"radius": rng.randf_range(9.0, 26.0), "height": rng.randf_range(7.0, 15.0),
+			"speed": rng.randf_range(0.16, 0.3) * (1.0 if i % 2 == 0 else -1.0),
+			"phase": rng.randf_range(0.0, TAU), "kind": "bird"})
+	# Borboletas perto das flores e do spawn.
+	for i in 12:
+		var scene := _load_glb_scene("butterfly_monarch.glb")
+		if scene == null:
+			continue
+		var holder := Node3D.new()
+		var aabb := _node_aabb(scene)
+		if aabb.size.length() > 0.001:
+			var s := 0.34 / maxf(aabb.size.x, aabb.size.z)
+			scene.scale = Vector3.ONE * s
+			scene.position = Vector3(-aabb.get_center().x * s, -aabb.get_center().y * s, -aabb.get_center().z * s)
+		holder.add_child(scene)
+		add_child(holder)
+		var center := Vector3(SPAWN.x + rng.randf_range(-38.0, 38.0), 0.0, SPAWN.z + rng.randf_range(-38.0, 30.0))
+		wildlife.append({"node": holder, "center": center,
+			"radius": rng.randf_range(2.5, 7.0), "height": rng.randf_range(0.8, 2.0),
+			"speed": rng.randf_range(0.5, 0.95) * (1.0 if i % 2 == 0 else -1.0),
+			"phase": rng.randf_range(0.0, TAU), "kind": "butterfly"})
+	# Sons da natureza (sem música): pássaros, rio e chuva.
+	audio_birds = _make_player("ambience_birds.ogg", -17.0)
+	audio_river = _make_player("ambience_river.ogg", -30.0)
+	audio_rain = _make_player("ambience_rain.mp3", -60.0)
+	for step_name in ["footstep_grass_1.ogg", "footstep_grass_2.ogg"]:
+		var ap := _make_player(step_name, -13.0, false)
+		if ap != null:
+			ap.stop()
+			audio_steps.append(ap)
+	_apply_quality(false)
+	print("ELDORIA_LIFE wildlife=", wildlife.size(),
+		" birds_audio=", audio_birds != null, " river_audio=", audio_river != null,
+		" rain_audio=", audio_rain != null, " steps=", audio_steps.size())
+
+func _spawn_damage_number(pos: Vector3, value: int, crit: bool) -> void:
+	var label := Label3D.new()
+	label.text = str(value) + ("!" if crit else "")
+	label.font_size = 96 if crit else 72
+	label.pixel_size = 0.006
+	label.modulate = Color(1.0, 0.55, 0.2) if crit else Color(1.0, 0.92, 0.55)
+	label.outline_size = 14
+	label.outline_modulate = Color(0.15, 0.05, 0.0, 0.9)
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.no_depth_test = true
+	label.position = pos + Vector3(randf_range(-0.3, 0.3), 0.0, randf_range(-0.3, 0.3))
+	add_child(label)
+	damage_numbers.append({"node": label, "life": 0.95})
+
+func _update_life(delta: float) -> void:
+	# --- Ciclo dia/noite (~8 min o dia inteiro) ---
+	day_time = fmod(day_time + delta * (24.0 / 480.0), 24.0)
+	var sun_angle := (day_time - 6.0) / 12.0 * PI  # nasce 6h, põe 18h
+	var elevation := sin(sun_angle)
+	var daylight := clampf(elevation * 1.6 + 0.18, 0.0, 1.0)
+	var dusk := clampf(1.0 - absf(elevation) * 2.6, 0.0, 1.0)
+	if sun_light != null:
+		sun_light.rotation_degrees = Vector3(-maxf(rad_to_deg(sun_angle), -12.0), -38.0, 0.0)
+		sun_light.light_energy = lerpf(0.06, 1.45, daylight) * (1.0 - weather_rain * 0.45)
+		sun_light.light_color = Color(1.0, 0.94, 0.84).lerp(Color(1.0, 0.52, 0.3), dusk * 0.75)
+	if sky_material != null:
+		sky_material.sky_top_color = Color(0.03, 0.06, 0.18).lerp(Color(0.16, 0.42, 0.92), daylight).lerp(Color(0.32, 0.3, 0.55), dusk * 0.45)
+		sky_material.sky_horizon_color = Color(0.1, 0.14, 0.3).lerp(Color(0.72, 0.85, 1.0), daylight).lerp(Color(0.98, 0.55, 0.32), dusk * 0.7)
+		sky_material.ground_horizon_color = sky_material.sky_horizon_color
+		sky_material.sky_energy_multiplier = lerpf(0.35, 1.25, daylight)
+	if world_env != null:
+		world_env.ambient_light_energy = lerpf(0.3, 0.82, daylight)
+		world_env.fog_light_color = Color(0.08, 0.11, 0.24).lerp(Color(0.74, 0.84, 1.0), daylight)
+		world_env.fog_density = 0.00026 + weather_rain * 0.0011 + (1.0 - daylight) * 0.00012
+	for m in water_materials:
+		(m as ShaderMaterial).set_shader_parameter("sky_reflect",
+			Color(0.05, 0.1, 0.28).lerp(Color(0.45, 0.68, 0.95), daylight).lerp(Color(0.95, 0.55, 0.35), dusk * 0.55))
+	# --- Clima: alterna limpo/chuva sozinho ---
+	weather_timer -= delta
+	if weather_timer <= 0.0 and force_weather == "":
+		if weather_target > 0.5:
+			weather_target = 0.0
+			weather_timer = randf_range(100.0, 190.0)
+		else:
+			weather_target = 1.0
+			weather_timer = randf_range(45.0, 85.0)
+	weather_rain = move_toward(weather_rain, weather_target, delta * 0.14)
+	if rain_particles != null and player != null:
+		rain_particles.emitting = weather_rain > 0.08
+		rain_particles.global_position = player.global_position + Vector3(0, 13.0, 0)
+	# --- Fauna voando ---
+	var t := Time.get_ticks_msec() * 0.001
+	for w in wildlife:
+		var node := w["node"] as Node3D
+		if not is_instance_valid(node) or not node.visible:
+			continue
+		var phase := float(w["phase"]) + t * float(w["speed"])
+		var center: Vector3 = w["center"]
+		var radius := float(w["radius"])
+		var pos := center + Vector3(cos(phase) * radius, 0.0, sin(phase) * radius)
+		if w["kind"] == "bird":
+			pos.y = float(w["height"]) + sin(t * 0.9 + float(w["phase"])) * 1.1
+		else:
+			pos.y = height_at(pos.x, pos.z) + float(w["height"]) + sin(t * 3.4 + float(w["phase"]) * 3.0) * 0.28
+		var ahead := center + Vector3(cos(phase + 0.08 * signf(float(w["speed"]))) * radius, 0.0,
+			sin(phase + 0.08 * signf(float(w["speed"]))) * radius)
+		ahead.y = pos.y
+		node.global_position = pos
+		if ahead.distance_squared_to(pos) > 0.001:
+			node.look_at(ahead, Vector3.UP)
+		# Bater de asas: balanço do corpo inteiro (modelo sem rig).
+		var flap := sin(t * (13.0 if w["kind"] == "butterfly" else 7.0) + float(w["phase"]) * 5.0)
+		node.rotation.z += flap * (0.38 if w["kind"] == "butterfly" else 0.16)
+		node.position.y += absf(flap) * 0.05
+	# --- Números de dano subindo ---
+	for i in range(damage_numbers.size() - 1, -1, -1):
+		var d: Dictionary = damage_numbers[i]
+		d["life"] = float(d["life"]) - delta
+		var node := d["node"] as Label3D
+		if float(d["life"]) <= 0.0 or not is_instance_valid(node):
+			if is_instance_valid(node):
+				node.queue_free()
+			damage_numbers.remove_at(i)
+			continue
+		node.position.y += delta * 1.35
+		node.modulate.a = clampf(float(d["life"]) / 0.45, 0.0, 1.0)
+		damage_numbers[i] = d
+	# --- Vida/mana regenerando e barras ---
+	hp_value = minf(hp_value + delta * 1.1, 100.0)
+	mp_value = minf(mp_value + delta * 3.2, 100.0)
+	if hp_bar != null:
+		hp_bar.value = hp_value
+	if mp_bar != null:
+		mp_bar.value = mp_value
+	# --- Passos: poeira + som ---
+	if player != null and dust_particles != null:
+		var moving := move_speed_now > 1.2 and player.is_on_floor() and not swimming
+		dust_particles.emitting = moving and quality > 0
+		dust_particles.global_position = player.global_position + Vector3(0, 0.12, 0)
+		step_timer -= delta * clampf(move_speed_now / 5.2, 0.0, 1.8)
+		if moving and step_timer <= 0.0:
+			step_timer = 0.42
+			if not audio_steps.is_empty():
+				step_alt = not step_alt
+				var ap := audio_steps[1 if step_alt and audio_steps.size() > 1 else 0] as AudioStreamPlayer
+				ap.pitch_scale = randf_range(0.92, 1.08)
+				ap.play()
+	# --- Volumes da natureza ---
+	if audio_birds != null:
+		audio_birds.volume_db = lerpf(-34.0, -17.0, daylight) - weather_rain * 9.0
+	if audio_river != null and player != null:
+		var rd := absf(player.global_position.x - river_x(player.global_position.z))
+		audio_river.volume_db = clampf(-8.0 - rd * 0.55, -34.0, -9.0)
+	if audio_rain != null:
+		audio_rain.volume_db = lerpf(-60.0, -15.0, weather_rain)
