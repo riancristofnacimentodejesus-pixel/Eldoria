@@ -544,6 +544,37 @@ func _ready() -> void:
 	g.hero_is_female = false
 	g._build_hero_asset()
 
+
+	# Bloquear/desbloquear chat (Ryan): geral e por nome.
+	g._chat_command("/bloquear chat")
+	var linhas0: int = g.chat_lines.size()
+	g.chat_input.text = "mensagem bloqueada teste"
+	g._chat_send()
+	check("chat bloqueado geral", g.chat_blocked_all and not str(g.chat_lines[-1]).contains("mensagem bloqueada teste"), str(g.chat_lines[-1]))
+	g._chat_command("/desbloquear chat")
+	g.chat_input.text = "mensagem liberada teste"
+	g._chat_send()
+	check("chat desbloqueado geral", not g.chat_blocked_all and str(g.chat_lines[-1]).contains("mensagem liberada") or str(g.chat_lines[-2]).contains("mensagem liberada"), str(g.chat_lines[-1]))
+	g._chat_command("/bloquear chat Ryan")
+	check("bloquear chat por nome", g.chat_blocked_players.has("ryan"))
+	g._chat_command("/desbloquear chat Ryan")
+	check("desbloquear chat por nome", not g.chat_blocked_players.has("ryan"))
+
+	# Alerta admin sem censura: mensagem aparece + alerta; limpa sem alerta.
+	g._chat_receive("PlayerTeste", "oi meeerda pessoal")
+	check("alerta admin sem censura", str(g.chat_lines[-2]).contains("meeerda") and str(g.chat_lines[-1]).contains("Alerta"), str(g.chat_lines[-1]))
+	g._chat_receive("PlayerTeste", "bora jogar peito sexo")
+	check("alerta peito sexo", str(g.chat_lines[-1]).contains("Alerta"))
+	g._chat_receive("PlayerTeste", "mensagem limpa aqui")
+	check("sem alerta limpa", not str(g.chat_lines[-1]).contains("Alerta"))
+
+	# /help só admin: player comum não vê lista; admin/dev vê.
+	g.dev_admin_free = false; g.admin_unlocked = false
+	g._chat_command("/help")
+	check("help player comum vira mensagem", str(g.chat_lines[-1]) == "Você: /help", str(g.chat_lines[-1]))
+	g.dev_admin_free = true; g.admin_unlocked = true
+	g._chat_command("/help")
+	check("help admin ve comandos", str(g.chat_lines[-1]).contains("/bloquear") or str(g.chat_lines[-2]).contains("Comandos"))
 	var fails := 0
 	for r in results:
 		if r.begins_with("FAIL"):

@@ -5908,11 +5908,14 @@ var chat_lines: Array[String] = []
 # Fase de criação: comandos livres (pedido do Ryan). Na versão
 # final/online volta a sequência secreta — basta trocar para false.
 const DEV_ADMIN_FREE := true
+var dev_admin_free := DEV_ADMIN_FREE  # var p/ teste simular player comum
 var admin_unlocked := DEV_ADMIN_FREE
 var admin_seq: Array[String] = []
 var admin_seq_time := 0.0
 var fly_mode := false
-var landing_mode := false  # /dsvoar: desce devagar até pousar
+var landing_mode := false
+var chat_blocked_all := false  # /bloquear chat (sem nome): todo mundo
+var chat_blocked_players: Dictionary = {}  # /bloquear chat [nome]: só aquele player  # /dsvoar: desce devagar até pousar
 var speed_mult := 1.0
 var invincible := false
 
@@ -5996,8 +5999,59 @@ func _close_chat() -> void:
 		chat_input.release_focus()
 
 
+
+# Alerta ao admin (decisão do Ryan): NÃO censura a mensagem. Se um
+# player falar palavra da lista dele, a mensagem aparece normal e só
+# o admin recebe o alerta com nome e mensagem, pra decidir bloquear.
+const CHAT_ALERT_WORDS := ["porno", "sexo", "peito", "vagina", "buceta",
+	"bucetinha", "bucetao", "porra", "desgraca", "desgracado", "desgracada", "merda"]
+
+func _chat_normalize(word: String) -> String:
+	var accents := {"á":"a","à":"a","ã":"a","â":"a","ä":"a","é":"e","è":"e","ê":"e","ë":"e",
+		"í":"i","ì":"i","î":"i","ó":"o","ò":"o","õ":"o","ô":"o","ö":"o","ú":"u","ù":"u","û":"u",
+		"ç":"c","ñ":"n","0":"o","1":"i","3":"e","4":"a","5":"s","7":"t","@":"a","$":"s","!":"i"}
+	var out := ""
+	for ch in word.to_lower():
+		var c: String = accents.get(ch, ch)
+		if c >= "a" and c <= "z":
+			if out == "" or out[out.length() - 1] != c:
+				out += c
+	return out
+
+func _chat_has_alert_word(text: String) -> bool:
+	var tokens: Array = []
+	var cur := ""
+	for ch in text:
+		var is_word := ch.to_lower() != ch.to_upper() or (ch >= "0" and ch <= "9") or ch in "@$!.-_*"
+		if is_word:
+			cur += ch
+		elif cur != "":
+			tokens.append(cur); cur = ""
+	if cur != "":
+		tokens.append(cur)
+	# letras espaçadas juntas também contam
+	var singles := ""
+	for t in tokens:
+		if _chat_normalize(t).length() == 1:
+			singles += t
+		else:
+			if singles.length() >= 4:
+				tokens.append(singles)
+			singles = ""
+	if singles.length() >= 4:
+		tokens.append(singles)
+	for t in tokens:
+		var norm := _chat_normalize(t)
+		for w in CHAT_ALERT_WORDS:
+			var b := _chat_normalize(w)
+			if norm == b or norm == b + "s":
+				return true
+	return false
+
 func _chat_receive(author: String, text: String) -> void:
 	chat_lines.append(author + ": " + text)
+	if author not in ["Sistema", "Admin"] and (admin_unlocked or dev_admin_free) and _chat_has_alert_word(text):
+		chat_lines.append("Admin: ⚠️ Alerta: %s falou \"%s\" — se quiser: /bloquear chat %s ou /ban %s" % [author, text, author, author])
 	while chat_lines.size() > 40:
 		chat_lines.pop_front()
 	if chat_history != null:
@@ -6067,7 +6121,10 @@ func _chat_send() -> void:
 	if text == "":
 		return
 	if text.begins_with("/"):
-		_chat_command(text)
+		_chat_command(text)  # comandos (admin) funcionam mesmo bloqueado
+		return
+	if chat_blocked_all or chat_blocked_players.has("voce") or chat_blocked_players.has("ryan"):
+		_chat_receive("Sistema", "🔒 Chat bloqueado pelo admin")
 		return
 	_chat_receive("Você", text)
 	# Resposta ambiente de NPC próximo (local; online virá de jogadores).
@@ -6081,23 +6138,47 @@ func _chat_command(text: String) -> void:
 	# Ordem exata; qualquer erro reinicia a sequência.
 	var secret := ["/play", "/play1", "/adm", "/play day", "/eldoria"]
 	var full := text.strip_edges().to_lower()
-	if not DEV_ADMIN_FREE and full == secret[admin_seq.size()]:
+	if not dev_admin_free and full == secret[admin_seq.size()]:
 		admin_seq.append(full)
 		if admin_seq.size() == secret.size():
 			admin_unlocked = true
 			admin_seq.clear()
-			_chat_receive("Sistema", "👑 Modo admin desbloqueado. Comandos: /voar /dsvoar /tp /tempo /clima /vida /mana /velocidade /invencivel /spawn")
+			_chat_receive("Sistema", "👑 Modo admin desbloqueado. Comandos: /voar /dsvoar /bloquear chat [nome] /desbloquear chat [nome] /tp /tempo /clima /vida /mana /velocidade /invencivel /spawn")
 		return  # silencioso durante a sequência
 	admin_seq.clear()
-	if not DEV_ADMIN_FREE and full in secret:
+	if not dev_admin_free and full in secret:
 		# Errou a ordem, mas recomeça se for o primeiro comando.
 		if full == secret[0]:
 			admin_seq.append(full)
 		return
 	if cmd == "/help":
+		if not admin_unlocked and not dev_admin_free:
+			# Player comum: /help é só uma mensagem normal no chat.
+			_chat_receive("Você", text)
+			return
 		_chat_receive("Sistema", "Comandos: /help, /mensagem [player] [texto], /adm help [texto], /codigo [código], /muse, /musica [vale|cidade|batalha|abertura|parar]")
 		if admin_unlocked:
-			_chat_receive("Admin", "/voar /dsvoar /tp /tempo /clima /vida /mana /velocidade /invencivel /spawn /item /xp /curar /matar /chuva /sol /montar /list play /ban /clear /kill /fill /texte /mensagem [aviso]")
+			_chat_receive("Admin", "/voar /dsvoar /bloquear chat [nome] /desbloquear chat [nome] /tp /tempo /clima /vida /mana /velocidade /invencivel /spawn /item /xp /curar /matar /chuva /sol /montar /list play /ban /clear /kill /fill /texte /mensagem [aviso]")
+		return
+	if cmd in ["/bloquear", "/desbloquear"]:
+		var bloquear := cmd == "/bloquear"
+		if parts.size() < 2 or parts[1].to_lower() != "chat":
+			_chat_receive("Sistema", "Uso: /bloquear chat [nome] ou /desbloquear chat [nome] — sem nome vale pra todo mundo")
+			return
+		var alvo := " ".join(parts.slice(2)).strip_edges()
+		if alvo == "":
+			chat_blocked_all = bloquear
+			if not bloquear:
+				chat_blocked_players.clear()
+			_chat_receive("Sistema", "🔒 Chat bloqueado pelo admin" if bloquear else "🔓 Chat liberado pelo admin")
+			_show_banner("🔒 Chat bloqueado pelo admin" if bloquear else "🔓 Chat liberado!")
+		else:
+			var chave := alvo.to_lower()
+			if bloquear:
+				chat_blocked_players[chave] = true
+			else:
+				chat_blocked_players.erase(chave)
+			_chat_receive("Sistema", ("🔒 Chat de %s bloqueado pelo admin" % alvo) if bloquear else ("🔓 Chat de %s liberado pelo admin" % alvo))
 		return
 	# Comando especial criado pelo Ryan para a Barbara/Babi 💖
 	if full in ["/ i love you barbara love", "/i love you barbara love",
@@ -6295,7 +6376,7 @@ func _chat_command(text: String) -> void:
 				_show_banner("🧪 Efeito de poção para todos!")
 				_chat_receive("Admin", "🧪 Efeito aplicado (vida/mana cheias, velocidade x1.6)")
 		_:
-			_chat_receive("Admin", "Comandos: /voar /dsvoar /tp /tempo /clima /vida /mana /velocidade /invencivel /spawn /item /xp /curar /matar /chuva /sol /montar — /help lista tudo")
+			_chat_receive("Admin", "Comandos: /voar /dsvoar /bloquear chat [nome] /desbloquear chat [nome] /tp /tempo /clima /vida /mana /velocidade /invencivel /spawn /item /xp /curar /matar /chuva /sol /montar — /help lista tudo")
 
 var xp_value := 0
 var level_value := 1
