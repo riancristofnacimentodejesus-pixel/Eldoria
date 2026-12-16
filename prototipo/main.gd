@@ -297,8 +297,11 @@ var swimming := false
 var swim_boost_timer := 0.0
 var in_shallow_water := false
 var _frame_times: Array[float] = []
+var _frame_time_sum := 0.0
+var _frame_worst := 0.001
 var _fps_log_timer := 0.0
 var _fps_label_timer := 0.0
+var _dyn_res_timer := 0.0
 var shot_mode := ""
 var shot_out := ""
 var shot_frames := 0
@@ -338,6 +341,7 @@ var audio_river: AudioStreamPlayer
 var audio_rain: AudioStreamPlayer
 var audio_steps: Array = []
 var life_built := false
+var _life_env_timer := 0.0
 var force_weather := ""
 
 func _init() -> void:
@@ -635,15 +639,15 @@ func _terrain_shader() -> Shader:
 	sh.code = """
 shader_type spatial;
 render_mode cull_disabled, diffuse_lambert_wrap, specular_schlick_ggx;
-uniform sampler2D grass_diff : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
-uniform sampler2D grass_nor : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
-uniform sampler2D forest_diff : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
-uniform sampler2D forest_nor : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
-uniform sampler2D rock_diff : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
-uniform sampler2D rock_nor : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
-uniform sampler2D cliff_diff : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
-uniform sampler2D cobble_diff : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
-uniform sampler2D cobble_nor : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D grass_diff : source_color, repeat_enable, filter_linear_mipmap;
+uniform sampler2D grass_nor : hint_normal, repeat_enable, filter_linear_mipmap;
+uniform sampler2D forest_diff : source_color, repeat_enable, filter_linear_mipmap;
+uniform sampler2D forest_nor : hint_normal, repeat_enable, filter_linear_mipmap;
+uniform sampler2D rock_diff : source_color, repeat_enable, filter_linear_mipmap;
+uniform sampler2D rock_nor : hint_normal, repeat_enable, filter_linear_mipmap;
+uniform sampler2D cliff_diff : source_color, repeat_enable, filter_linear_mipmap;
+uniform sampler2D cobble_diff : source_color, repeat_enable, filter_linear_mipmap;
+uniform sampler2D cobble_nor : hint_normal, repeat_enable, filter_linear_mipmap;
 uniform bool low_quality = false;
 varying vec3 wp;
 varying vec3 wn;
@@ -1570,6 +1574,12 @@ func _physics_process(delta: float) -> void:
 	if player.global_position.y < -4.0:
 		player.global_position = Vector3(SPAWN.x, height_at(SPAWN.x, SPAWN.z) + 0.5, SPAWN.z)
 		vel_y = 0.0
+	elif mounted == "" and not fly_mode and not swimming:
+		# Trava anti-queda: chunk ainda construindo não vira buraco.
+		var gh := ground_height_at(player.global_position.x, player.global_position.z)
+		if gh > 0.2 and player.global_position.y < gh - 2.2:
+			player.global_position.y = gh + 0.1
+			vel_y = 0.0
 	move_speed_now = Vector2(player.velocity.x, player.velocity.z).length()
 	if wish.length() > 0.12:
 		facing = facing.slerp(wish.normalized(), clampf(delta * 10.0, 0.0, 1.0)).normalized()
@@ -1799,15 +1809,10 @@ func _animate_hero(delta: float) -> void:
 
 func get_fps_stats() -> Dictionary:
 	if _frame_times.is_empty():
-		return {"avg_fps": 0.0, "min_fps": 0.0, "draw_calls": 0, "primitives": 0}
-	var total := 0.0
-	var worst := 0.0
-	for t in _frame_times:
-		total += t
-		worst = maxf(worst, t)
+		return {"avg_fps": 0.0, "min_fps": 0.0, "draw_calls": 0, "primitives": 0, "objects": 0}
 	return {
-		"avg_fps": _frame_times.size() / maxf(total, 0.001),
-		"min_fps": 1.0 / maxf(worst, 0.001),
+		"avg_fps": _frame_times.size() / maxf(_frame_time_sum, 0.001),
+		"min_fps": 1.0 / maxf(_frame_worst, 0.001),
 		"draw_calls": RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
 		"primitives": RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME),
 		"objects": RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_OBJECTS_IN_FRAME),
@@ -1850,15 +1855,20 @@ func _process(_delta: float) -> void:
 		_update_expansion(_delta)
 	if assets_ready and _delta > 0.0:
 		_frame_times.append(_delta)
-		if _frame_times.size() > 600:
-			_frame_times.pop_front()
+		_frame_time_sum += _delta
+		_frame_worst = maxf(_frame_worst * 0.995, _delta)
+		if _frame_times.size() > 240:
+			_frame_time_sum -= _frame_times[0]
+			_frame_times.remove_at(0)
 		_fps_log_timer += _delta
 		_fps_label_timer += _delta
+		_dyn_res_timer += _delta
 		if _fps_label_timer > 0.5 and fps_label != null:
 			_fps_label_timer = 0.0
 			var s := get_fps_stats()
 			fps_label.text = "%d FPS" % int(round(float(s["avg_fps"])))
-		if _fps_log_timer > 2.0 and _frame_times.size() > 40:
+		if _dyn_res_timer > 1.0 and _frame_times.size() > 40:
+			_dyn_res_timer = 0.0
 			# Resolução dinâmica: segura o FPS sem sumir detalhe nenhum.
 			var avg: float = float(get_fps_stats()["avg_fps"])
 			var vp2 := get_viewport()
@@ -1992,6 +2002,7 @@ func _apply_quality(log_it := true) -> void:
 		if not is_instance_valid(mmi):
 			continue
 		mmi.visibility_range_end = float(entry["base_range"]) * range_factor
+		mmi.visibility_range_begin = float(entry.get("base_begin", 0.0)) * range_factor
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON \
 			if quality == 2 and bool(entry["base_shadow"]) \
 			else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -2527,6 +2538,226 @@ func _place_asset(file_name: String, pos: Vector3, target_height: float, rot_y :
 		scene.position = Vector3(-aabb.get_center().x * s, -aabb.position.y * s, -aabb.get_center().z * s)
 	return holder
 
+
+## Fiscal de performance: funde superfícies do mesmo material (e mesmo
+## esqueleto) num modelo só. Herói/NPC VRoid vêm com 65–131 primitivas;
+## fundidas viram ~14–17 draw calls, com o MESMO visual e skinning.
+## Só funde instâncias com transform identidade e sem blend shapes;
+## o resto fica intacto.
+func _merge_model_surfaces(root: Node3D) -> void:
+	var mis: Array = []
+	var stack: Array[Node] = [root]
+	while not stack.is_empty():
+		var node: Node = stack.pop_back()
+		if node is MeshInstance3D:
+			mis.append(node)
+		for child in node.get_children():
+			stack.append(child)
+	var groups: Dictionary = {}
+	for mi_v in mis:
+		var mi := mi_v as MeshInstance3D
+		if mi.mesh == null or mi.mesh.get_blend_shape_count() > 0:
+			continue
+		if not mi.transform.is_equal_approx(Transform3D.IDENTITY):
+			continue
+		for surf_i in mi.mesh.get_surface_count():
+			var mat: Material = mi.get_surface_override_material(surf_i)
+			if mat == null:
+				mat = mi.mesh.surface_get_material(surf_i)
+			if mat == null:
+				mat = mi.material_override
+			var key := str(mi.skeleton) + "|" + str(mat.get_instance_id() if mat != null else 0)
+			if not groups.has(key):
+				groups[key] = {"mat": mat, "parts": []}
+			(groups[key]["parts"] as Array).append([mi, surf_i])
+	var merged_surfaces: Dictionary = {}  # instance_id -> {surf_i: true}
+	for key in groups:
+		var parts: Array = groups[key]["parts"]
+		if parts.size() < 2:
+			continue
+		var verts := PackedVector3Array()
+		var normals := PackedVector3Array()
+		var tangents := PackedFloat32Array()
+		var colors := PackedColorArray()
+		var uvs := PackedVector2Array()
+		var uv2s := PackedVector2Array()
+		var bones := PackedInt32Array()
+		var weights := PackedFloat32Array()
+		var indices := PackedInt32Array()
+		var has_tangent := true
+		var has_color := true
+		var has_uv2 := true
+		var has_skin := true
+		for part in parts:
+			var arrs: Array = (part[0] as MeshInstance3D).mesh.surface_get_arrays(int(part[1]))
+			if arrs[Mesh.ARRAY_TANGENT] == null:
+				has_tangent = false
+			if arrs[Mesh.ARRAY_COLOR] == null:
+				has_color = false
+			if arrs[Mesh.ARRAY_TEX_UV2] == null:
+				has_uv2 = false
+			if arrs[Mesh.ARRAY_BONES] == null or arrs[Mesh.ARRAY_WEIGHTS] == null:
+				has_skin = false
+		for part in parts:
+			var mi := part[0] as MeshInstance3D
+			var arrs: Array = mi.mesh.surface_get_arrays(int(part[1]))
+			var pv: PackedVector3Array = arrs[Mesh.ARRAY_VERTEX]
+			var offset := verts.size()
+			verts.append_array(pv)
+			if arrs[Mesh.ARRAY_NORMAL] != null:
+				normals.append_array(arrs[Mesh.ARRAY_NORMAL])
+			else:
+				for i in pv.size():
+					normals.append(Vector3.UP)
+			if has_tangent:
+				tangents.append_array(arrs[Mesh.ARRAY_TANGENT])
+			if has_color:
+				colors.append_array(arrs[Mesh.ARRAY_COLOR])
+			if arrs[Mesh.ARRAY_TEX_UV] != null:
+				uvs.append_array(arrs[Mesh.ARRAY_TEX_UV])
+			else:
+				for i in pv.size():
+					uvs.append(Vector2.ZERO)
+			if has_uv2:
+				uv2s.append_array(arrs[Mesh.ARRAY_TEX_UV2])
+			if has_skin:
+				bones.append_array(arrs[Mesh.ARRAY_BONES])
+				weights.append_array(arrs[Mesh.ARRAY_WEIGHTS])
+			if arrs[Mesh.ARRAY_INDEX] != null:
+				for idx in arrs[Mesh.ARRAY_INDEX]:
+					indices.append(offset + int(idx))
+			else:
+				for i in pv.size():
+					indices.append(offset + i)
+			if not merged_surfaces.has(mi.get_instance_id()):
+				merged_surfaces[mi.get_instance_id()] = {}
+			merged_surfaces[mi.get_instance_id()][int(part[1])] = true
+		var arrays: Array = []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = verts
+		arrays[Mesh.ARRAY_NORMAL] = normals
+		if has_tangent:
+			arrays[Mesh.ARRAY_TANGENT] = tangents
+		if has_color:
+			arrays[Mesh.ARRAY_COLOR] = colors
+		arrays[Mesh.ARRAY_TEX_UV] = uvs
+		if has_uv2:
+			arrays[Mesh.ARRAY_TEX_UV2] = uv2s
+		if has_skin:
+			arrays[Mesh.ARRAY_BONES] = bones
+			arrays[Mesh.ARRAY_WEIGHTS] = weights
+		arrays[Mesh.ARRAY_INDEX] = indices
+		var merged := ArrayMesh.new()
+		merged.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		merged.surface_set_material(0, groups[key]["mat"])
+		var first_mi := parts[0][0] as MeshInstance3D
+		var extra := MeshInstance3D.new()
+		extra.mesh = merged
+		extra.skeleton = first_mi.skeleton
+		extra.skin = first_mi.skin
+		extra.cast_shadow = first_mi.cast_shadow
+		extra.visibility_range_end = first_mi.visibility_range_end
+		first_mi.get_parent().add_child(extra)
+	# Reconstrói cada instância original só com o que não foi fundido;
+	# se fundiu tudo, ela sai de cena (a fundida já está no lugar).
+	for mi_v in mis:
+		var mi3 := mi_v as MeshInstance3D
+		if not merged_surfaces.has(mi3.get_instance_id()):
+			continue
+		var gone: Dictionary = merged_surfaces[mi3.get_instance_id()]
+		var keep: Array = []
+		for surf_i in mi3.mesh.get_surface_count():
+			if not gone.has(surf_i):
+				keep.append(surf_i)
+		if keep.is_empty():
+			if mi3.get_parent() != null:
+				mi3.get_parent().remove_child(mi3)
+			mi3.queue_free()
+		else:
+			var rebuilt := ArrayMesh.new()
+			for surf_i in keep:
+				rebuilt.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,
+					mi3.mesh.surface_get_arrays(surf_i))
+				var mat3: Material = mi3.get_surface_override_material(surf_i)
+				if mat3 == null:
+					mat3 = mi3.mesh.surface_get_material(surf_i)
+				rebuilt.surface_set_material(rebuilt.get_surface_count() - 1, mat3)
+			mi3.mesh = rebuilt
+			for surf_i in rebuilt.get_surface_count():
+				mi3.set_surface_override_material(surf_i, null)
+
+## Alcance de desenho por tamanho: bicho pequeno longe nem entra no
+## desenho (de perto continua igual). Não remove nada do mundo.
+## Fiscal: versão leve de uma malha por agrupamento de vértices
+## (detalhe por distância). Perto continua o modelo completo; longe,
+## a mesma silhueta com bem menos triângulos. Nada some do mapa.
+func _simplified_mesh(mesh: Mesh, surface: int, cell: float) -> ArrayMesh:
+	var arrs: Array = mesh.surface_get_arrays(surface)
+	var pv: PackedVector3Array = arrs[Mesh.ARRAY_VERTEX]
+	var pn: PackedVector3Array = arrs[Mesh.ARRAY_NORMAL] if arrs[Mesh.ARRAY_NORMAL] != null else PackedVector3Array()
+	var pu: PackedVector2Array = arrs[Mesh.ARRAY_TEX_UV] if arrs[Mesh.ARRAY_TEX_UV] != null else PackedVector2Array()
+	var pc: PackedColorArray = arrs[Mesh.ARRAY_COLOR] if arrs[Mesh.ARRAY_COLOR] != null else PackedColorArray()
+	var cluster_of: Dictionary = {}
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var colors := PackedColorArray()
+	var remap := PackedInt32Array()
+	remap.resize(pv.size())
+	for i in pv.size():
+		var v := pv[i]
+		var key := Vector3i(floori(v.x / cell), floori(v.y / cell), floori(v.z / cell))
+		if cluster_of.has(key):
+			remap[i] = int(cluster_of[key])
+		else:
+			remap[i] = verts.size()
+			cluster_of[key] = verts.size()
+			verts.append(v)
+			normals.append(pn[i] if i < pn.size() else Vector3.UP)
+			uvs.append(pu[i] if i < pu.size() else Vector2.ZERO)
+			if pc.size() == pv.size():
+				colors.append(pc[i])
+	var indices := PackedInt32Array()
+	var seen: Dictionary = {}
+	var src: Array = []
+	if arrs[Mesh.ARRAY_INDEX] != null:
+		src = arrs[Mesh.ARRAY_INDEX]
+	else:
+		for i in pv.size():
+			src.append(i)
+	for t in range(0, src.size() - 2, 3):
+		var a := remap[int(src[t])]
+		var b := remap[int(src[t + 1])]
+		var c := remap[int(src[t + 2])]
+		if a == b or b == c or a == c:
+			continue
+		var tri_key := str(mini(a, mini(b, c))) + "," + str(maxi(a, maxi(b, c))) + "," + str(a + b + c)
+		if seen.has(tri_key):
+			continue
+		seen[tri_key] = true
+		indices.append_array([a, b, c])
+	var arrays: Array = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	if colors.size() == verts.size():
+		arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var out := ArrayMesh.new()
+	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	out.surface_set_material(0, mesh.surface_get_material(surface))
+	return out
+
+func _set_visibility_range(root: Node3D, range_end: float) -> void:
+	var stack: Array[Node] = [root]
+	while not stack.is_empty():
+		var node: Node = stack.pop_back()
+		if node is GeometryInstance3D:
+			(node as GeometryInstance3D).visibility_range_end = range_end
+		for child in node.get_children():
+			stack.append(child)
+
 func _extract_surfaces(root: Node3D) -> Array:
 	var surfaces: Array = []
 	var stack: Array = [[root, Transform3D.IDENTITY]]
@@ -2553,14 +2784,39 @@ func _extract_surfaces(root: Node3D) -> Array:
 			stack.append([child, child_xf])
 	return surfaces
 
+var _surface_cache: Dictionary = {}
+var _simple_cache: Dictionary = {}
+
+## Malha simplificada com cache por arquivo/superfície (LOD longe).
+func _cached_simple(file_name: String, surf_index: int, src_mesh: Mesh) -> ArrayMesh:
+	var key := file_name + "#" + str(surf_index)
+	if _simple_cache.has(key):
+		return (_simple_cache[key] as ArrayMesh).duplicate() as ArrayMesh
+	var cell := src_mesh.get_aabb().size.length() * 0.045
+	var simple := _simplified_mesh(src_mesh, 0, maxf(cell, 0.05))
+	simple.surface_set_material(0, src_mesh.surface_get_material(0))
+	_simple_cache[key] = simple
+	return simple.duplicate() as ArrayMesh
+
+## Superfícies extraídas de um modelo, com cache: chunk novo não
+## reabre nem reprocessa o mesmo .glb toda vez (carregar sem travar).
+func _cached_surfaces(file_name: String) -> Array:
+	if _surface_cache.has(file_name):
+		return _surface_cache[file_name]
+	var scene := _load_glb_scene(file_name)
+	if scene == null:
+		return []
+	var surfaces := _extract_surfaces(scene)
+	scene.queue_free()
+	_surface_cache[file_name] = surfaces
+	return surfaces
+
 func _scatter_multimesh(file_name: String, transforms: Array[Transform3D], visibility_end: float, shadows: bool, tint := Color.WHITE, only_material := "") -> void:
 	if transforms.is_empty():
 		return
-	var scene := _load_glb_scene(file_name)
-	if scene == null:
+	var surfaces := _cached_surfaces(file_name)
+	if surfaces.is_empty():
 		return
-	var surfaces := _extract_surfaces(scene)
-	scene.queue_free()
 	# Divide em quadrantes para o Android descartar floresta fora da tela.
 	var chunks: Dictionary = {}
 	for xf in transforms:
@@ -2568,41 +2824,64 @@ func _scatter_multimesh(file_name: String, transforms: Array[Transform3D], visib
 		if not chunks.has(key):
 			chunks[key] = []
 		chunks[key].append(xf)
+	# Detalhe por distância (regra do Ryan): perto modelo completo,
+	# longe a mesma silhueta simplificada. Só p/ vegetação grande.
+	var lod_dist := 46.0 if visibility_end > 55.0 else 0.0
 	for key in chunks:
 		var list: Array = chunks[key]
-		for surface in surfaces:
+		for surf_idx in surfaces.size():
+			var surface: Dictionary = surfaces[surf_idx]
 			if only_material != "":
 				var mat0: Material = surface["mesh"].surface_get_material(0)
 				if mat0 == null or not mat0.resource_name.to_lower().contains(only_material):
 					continue
-			var mm := MultiMesh.new()
-			mm.transform_format = MultiMesh.TRANSFORM_3D
-			mm.mesh = surface["mesh"]
-			mm.instance_count = list.size()
-			for i in list.size():
-				mm.set_instance_transform(i, list[i] * surface["transform"])
-			if file_name == "rock.glb" and rock_texture != null and surface["mesh"].surface_get_material(0) is StandardMaterial3D:
-				var rocky := (surface["mesh"].surface_get_material(0) as StandardMaterial3D).duplicate() as StandardMaterial3D
-				rocky.albedo_texture = rock_texture
-				rocky.albedo_color = Color(1.0, 0.98, 0.94)
-				rocky.uv1_scale = Vector3(0.6, 0.6, 0.6)
-				surface["mesh"].surface_set_material(0, rocky)
-			if tint != Color.WHITE and surface["mesh"].surface_get_material(0) is StandardMaterial3D:
-				var tinted := (surface["mesh"].surface_get_material(0) as StandardMaterial3D).duplicate() as StandardMaterial3D
-				tinted.albedo_color *= tint
-				surface["mesh"].surface_set_material(0, tinted)
-			if file_name in ["grass.glb", "flower_red.glb", "fern.glb"]:
-				surface["mesh"].surface_set_material(0, _wind_material(surface["mesh"].surface_get_material(0)))
-			var mmi := MultiMeshInstance3D.new()
-			mmi.multimesh = mm
-			mmi.visibility_range_end = visibility_end
-			mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
-			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			mmi.set_meta("group", file_name)
-			add_child(mmi)
-			mmi_registry.append({"node": mmi, "file": file_name,
-				"base_range": visibility_end, "base_shadow": shadows,
-				"full_count": list.size()})
+			# Duplica (barato, arrays compartilhados) p/ tintura/wind
+			# não vazarem para o cache compartilhado entre grupos.
+			var full_mesh: Mesh = (surface["mesh"] as Mesh).duplicate()
+			var mesh_variants: Array = [[full_mesh, 0.0, visibility_end]]
+			if lod_dist > 0.0:
+				var simple := _cached_simple(file_name, surf_idx, surface["mesh"])
+				mesh_variants = [[full_mesh, 0.0, lod_dist], [simple, lod_dist * 0.94, visibility_end]]
+			for variant in mesh_variants:
+				var mm := MultiMesh.new()
+				mm.transform_format = MultiMesh.TRANSFORM_3D
+				mm.mesh = variant[0]
+				mm.instance_count = list.size()
+				var bounds := AABB()
+				var first_b := true
+				for i in list.size():
+					var xf2: Transform3D = list[i] * surface["transform"]
+					mm.set_instance_transform(i, xf2)
+					var inst_aabb: AABB = xf2 * (variant[0] as Mesh).get_aabb()
+					bounds = inst_aabb if first_b else bounds.merge(inst_aabb)
+					first_b = false
+				# AABB certo do quadrante: o corte de visão descarta de
+				# verdade o que está atrás/fora da câmera.
+				mm.custom_aabb = bounds
+				if file_name == "rock.glb" and rock_texture != null and variant[0].surface_get_material(0) is StandardMaterial3D:
+					var rocky := (variant[0].surface_get_material(0) as StandardMaterial3D).duplicate() as StandardMaterial3D
+					rocky.albedo_texture = rock_texture
+					rocky.albedo_color = Color(1.0, 0.98, 0.94)
+					rocky.uv1_scale = Vector3(0.6, 0.6, 0.6)
+					variant[0].surface_set_material(0, rocky)
+				if tint != Color.WHITE and variant[0].surface_get_material(0) is StandardMaterial3D:
+					var tinted := (variant[0].surface_get_material(0) as StandardMaterial3D).duplicate() as StandardMaterial3D
+					tinted.albedo_color *= tint
+					variant[0].surface_set_material(0, tinted)
+				if file_name in ["grass.glb", "flower_red.glb", "fern.glb"]:
+					variant[0].surface_set_material(0, _wind_material(variant[0].surface_get_material(0)))
+				var mmi := MultiMeshInstance3D.new()
+				mmi.multimesh = mm
+				mmi.custom_aabb = bounds
+				mmi.visibility_range_begin = float(variant[1])
+				mmi.visibility_range_end = float(variant[2])
+				mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+				mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				mmi.set_meta("group", file_name)
+				add_child(mmi)
+				mmi_registry.append({"node": mmi, "file": file_name,
+					"base_range": float(variant[2]), "base_begin": float(variant[1]),
+					"base_shadow": shadows, "full_count": list.size()})
 	_apply_quality(false)
 
 func _valid_scatter(x: float, z: float, allow_steep := false) -> bool:
@@ -2805,6 +3084,7 @@ func _build_hero_asset() -> bool:
 	holder.name = "Vivi" if hero_is_female else "HeroiMoletom"
 	hero_visual.add_child(holder)
 	holder.add_child(scene)
+	_merge_model_surfaces(scene)
 	var aabb := _node_aabb(scene)
 	if aabb.size.y > 0.001:
 		var s := (1.62 if hero_is_female else 1.72) / aabb.size.y
@@ -3124,6 +3404,7 @@ func _load_assets_async() -> void:
 	print("ELDORIA_BACKGROUND_DONE elapsed_ms=", Time.get_ticks_msec() - t0)
 	if fps_probe_sec > 0.0:
 		_frame_times.clear()
+		_frame_time_sum = 0.0
 		await get_tree().create_timer(fps_probe_sec).timeout
 		var s := get_fps_stats()
 		print("ELDORIA_FPS_PROBE quality=", QUALITY_NAMES[quality],
@@ -3310,6 +3591,8 @@ func _build_wildlife_and_audio() -> void:
 			var s := target / maxf(aabb.size.x, aabb.size.z)
 			scene.scale = Vector3.ONE * s
 			scene.position = Vector3(-aabb.get_center().x * s, -aabb.get_center().y * s, -aabb.get_center().z * s)
+		_merge_model_surfaces(scene)
+		_set_visibility_range(scene, 85.0)
 		holder.add_child(scene)
 		add_child(holder)
 		var center := Vector3(rng.randf_range(-70.0, 80.0), 0.0, rng.randf_range(-70.0, 90.0))
@@ -3330,6 +3613,8 @@ func _build_wildlife_and_audio() -> void:
 			var s := 0.34 / maxf(aabb.size.x, aabb.size.z)
 			scene.scale = Vector3.ONE * s
 			scene.position = Vector3(-aabb.get_center().x * s, -aabb.get_center().y * s, -aabb.get_center().z * s)
+		_merge_model_surfaces(scene)
+		_set_visibility_range(scene, 42.0)
 		holder.add_child(scene)
 		add_child(holder)
 		var center := Vector3(SPAWN.x + rng.randf_range(-38.0, 38.0), 0.0, SPAWN.z + rng.randf_range(-38.0, 30.0))
@@ -3368,29 +3653,34 @@ func _spawn_damage_number(pos: Vector3, value: int, crit: bool) -> void:
 func _update_life(delta: float) -> void:
 	# --- Ciclo dia/noite (~8 min o dia inteiro) ---
 	day_time = fmod(day_time + delta * (24.0 / 480.0), 24.0)
-	var sun_angle := (day_time - 6.0) / 12.0 * PI  # nasce 6h, põe 18h
-	var elevation := sin(sun_angle)
-	var daylight := clampf(elevation * 1.6 + 0.18, 0.0, 1.0)
-	var dusk := clampf(1.0 - absf(elevation) * 2.6, 0.0, 1.0)
-	if sun_light != null:
-		sun_light.rotation_degrees = Vector3(-maxf(rad_to_deg(sun_angle), -12.0), -38.0, 0.0)
-		sun_light.light_energy = lerpf(0.58, 1.45, daylight) * (1.0 - weather_rain * 0.35)
-		sun_light.light_color = Color(0.62, 0.74, 1.0).lerp(Color(1.0, 0.94, 0.84), daylight).lerp(Color(1.0, 0.52, 0.3), dusk * 0.75)
-	if sky_material != null:
-		sky_material.sky_top_color = Color(0.10, 0.16, 0.38).lerp(Color(0.16, 0.42, 0.92), daylight).lerp(Color(0.32, 0.3, 0.55), dusk * 0.45)
-		sky_material.sky_horizon_color = Color(0.24, 0.32, 0.55).lerp(Color(0.72, 0.85, 1.0), daylight).lerp(Color(0.98, 0.55, 0.32), dusk * 0.7)
-		sky_material.ground_horizon_color = sky_material.sky_horizon_color
-		sky_material.sky_energy_multiplier = lerpf(0.85, 1.25, daylight)
-	if world_env != null:
-		world_env.ambient_light_energy = lerpf(1.12, 0.82, daylight)
-		world_env.tonemap_exposure = lerpf(1.58, 1.08, daylight)
-		world_env.fog_light_color = Color(0.20, 0.27, 0.48).lerp(Color(0.74, 0.84, 1.0), daylight)
-		world_env.fog_density = 0.00026 + weather_rain * 0.0011 + (1.0 - daylight) * 0.00012
-	if cloud_mat != null:
-		cloud_mat.albedo_color = Color(0.55, 0.62, 0.85, 0.16).lerp(Color(1, 1, 1, 0.30), daylight).lerp(Color(1.0, 0.72, 0.58, 0.30), dusk * 0.6)
-	for m in water_materials:
-		(m as ShaderMaterial).set_shader_parameter("sky_reflect",
-			Color(0.16, 0.24, 0.48).lerp(Color(0.45, 0.68, 0.95), daylight).lerp(Color(0.95, 0.55, 0.35), dusk * 0.55))
+	_life_env_timer -= delta
+	var env_tick := _life_env_timer <= 0.0
+	if env_tick:
+		_life_env_timer = 0.1
+	var daylight := clampf(sin((day_time - 6.0) / 12.0 * PI) * 1.6 + 0.18, 0.0, 1.0)
+	if env_tick:
+		var sun_angle := (day_time - 6.0) / 12.0 * PI  # nasce 6h, põe 18h
+		var elevation := sin(sun_angle)
+		var dusk := clampf(1.0 - absf(elevation) * 2.6, 0.0, 1.0)
+		if sun_light != null:
+			sun_light.rotation_degrees = Vector3(-maxf(rad_to_deg(sun_angle), -12.0), -38.0, 0.0)
+			sun_light.light_energy = lerpf(0.58, 1.45, daylight) * (1.0 - weather_rain * 0.35)
+			sun_light.light_color = Color(0.62, 0.74, 1.0).lerp(Color(1.0, 0.94, 0.84), daylight).lerp(Color(1.0, 0.52, 0.3), dusk * 0.75)
+		if sky_material != null:
+			sky_material.sky_top_color = Color(0.10, 0.16, 0.38).lerp(Color(0.16, 0.42, 0.92), daylight).lerp(Color(0.32, 0.3, 0.55), dusk * 0.45)
+			sky_material.sky_horizon_color = Color(0.24, 0.32, 0.55).lerp(Color(0.72, 0.85, 1.0), daylight).lerp(Color(0.98, 0.55, 0.32), dusk * 0.7)
+			sky_material.ground_horizon_color = sky_material.sky_horizon_color
+			sky_material.sky_energy_multiplier = lerpf(0.85, 1.25, daylight)
+		if world_env != null:
+			world_env.ambient_light_energy = lerpf(1.12, 0.82, daylight)
+			world_env.tonemap_exposure = lerpf(1.58, 1.08, daylight)
+			world_env.fog_light_color = Color(0.20, 0.27, 0.48).lerp(Color(0.74, 0.84, 1.0), daylight)
+			world_env.fog_density = 0.00026 + weather_rain * 0.0011 + (1.0 - daylight) * 0.00012
+		if cloud_mat != null:
+			cloud_mat.albedo_color = Color(0.55, 0.62, 0.85, 0.16).lerp(Color(1, 1, 1, 0.30), daylight).lerp(Color(1.0, 0.72, 0.58, 0.30), dusk * 0.6)
+		for m in water_materials:
+			(m as ShaderMaterial).set_shader_parameter("sky_reflect",
+				Color(0.16, 0.24, 0.48).lerp(Color(0.45, 0.68, 0.95), daylight).lerp(Color(0.95, 0.55, 0.35), dusk * 0.55))
 	# --- Clima: alterna limpo/chuva sozinho ---
 	weather_timer -= delta
 	if weather_timer <= 0.0 and force_weather == "":
@@ -3408,8 +3698,14 @@ func _update_life(delta: float) -> void:
 	var t := Time.get_ticks_msec() * 0.001
 	for w in wildlife:
 		var node := w["node"] as Node3D
-		if not is_instance_valid(node) or not node.visible:
+		if not is_instance_valid(node):
 			continue
+		if player != null:
+			var wdist := player.global_position.distance_squared_to(w["center"])
+			var wlimit := 110.0 if w["kind"] == "bird" else 55.0
+			node.visible = wdist < wlimit * wlimit
+			if not node.visible:
+				continue
 		var phase := float(w["phase"]) + t * float(w["speed"])
 		var center: Vector3 = w["center"]
 		var radius := float(w["radius"])
@@ -3444,9 +3740,9 @@ func _update_life(delta: float) -> void:
 	# --- Vida/mana regenerando e barras ---
 	hp_value = minf(hp_value + delta * 1.1, 100.0)
 	mp_value = minf(mp_value + delta * 3.2, 100.0)
-	if hp_bar != null:
+	if env_tick and hp_bar != null:
 		hp_bar.value = hp_value
-	if mp_bar != null:
+	if env_tick and mp_bar != null:
 		mp_bar.value = mp_value
 	# --- Passos: poeira + som ---
 	if player != null and dust_particles != null:
@@ -3462,12 +3758,12 @@ func _update_life(delta: float) -> void:
 				ap.pitch_scale = randf_range(0.92, 1.08)
 				ap.play()
 	# --- Volumes da natureza ---
-	if audio_birds != null:
+	if env_tick and audio_birds != null:
 		audio_birds.volume_db = lerpf(-34.0, -17.0, daylight) - weather_rain * 9.0 + lerpf(-24.0, 0.0, cfg_vol_ambiente)
-	if audio_river != null and player != null:
+	if env_tick and audio_river != null and player != null:
 		var rd := absf(player.global_position.x - river_x(player.global_position.z))
 		audio_river.volume_db = clampf(-8.0 - rd * 0.55, -34.0, -9.0) + lerpf(-24.0, 0.0, cfg_vol_ambiente)
-	if audio_rain != null:
+	if env_tick and audio_rain != null:
 		audio_rain.volume_db = lerpf(-60.0, -15.0, weather_rain) + lerpf(-24.0, 0.0, cfg_vol_ambiente)
 
 # ================= Expansão do mundo (continentes / chunks) =================
@@ -3488,6 +3784,8 @@ var expansion_built := false
 var npcs: Array = []  # dados de 100 NPCs únicos da cidade
 var npc_pool: Array = []  # nós ativos (pool por proximidade)
 var npc_timer := 0.0
+var npc_flip := false
+var npc_active: Array = []  # indices com corpo em cena
 var mobs: Array = []
 var mob_scene_cache: Dictionary = {}
 var horse_node: Node3D
@@ -3585,10 +3883,14 @@ func _update_chunks(delta: float) -> void:
 				chunk_queue.append(wanted[key])
 		chunk_queue.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
 			return Vector2(a - pc).length_squared() < Vector2(b - pc).length_squared())
-	# Constrói no máximo 2 chunks por frame: sem travar a abertura.
-	for i in mini(2, chunk_queue.size()):
+	# Constrói chunks com orçamento de tempo por frame: rápido o
+	# bastante p/ não cair em buraco, sem travar o frame inteiro.
+	var budget_start := Time.get_ticks_usec()
+	while not chunk_queue.is_empty():
 		var c: Vector2i = chunk_queue.pop_front()
 		_build_chunk(c.x, c.y)
+		if Time.get_ticks_usec() - budget_start > 5000:
+			break
 
 func _build_chunk(cx: int, cz: int) -> void:
 	var key := str(cx) + "," + str(cz)
@@ -3619,10 +3921,12 @@ func _build_chunk(cx: int, cz: int) -> void:
 			var x := x0 + ix * step
 			var z := z0 + iz * step
 			var h := heights[iz * (seg + 1) + ix]
-			var hx := world_height_at(x + 2.0, z) - world_height_at(x - 2.0, z)
-			var hz := world_height_at(x, z + 2.0) - world_height_at(x, z - 2.0)
+			# Normal da própria grade de alturas (fiscal: antes eram
+			# 4 chamadas extras de height_at por vértice do chunk).
+			var hx := heights[iz * (seg + 1) + mini(ix + 1, seg)] - heights[iz * (seg + 1) + maxi(ix - 1, 0)]
+			var hz := heights[mini(iz + 1, seg) * (seg + 1) + ix] - heights[maxi(iz - 1, 0) * (seg + 1) + ix]
 			verts.append(Vector3(x, h, z))
-			normals.append(Vector3(-hx / 4.0, 1.0, -hz / 4.0).normalized())
+			normals.append(Vector3(-hx / (2.0 * step), 1.0, -hz / (2.0 * step)).normalized())
 			var sand := 0.0
 			if h < 0.8 or x > 640.0:
 				sand = 1.0
@@ -3700,27 +4004,44 @@ func _scatter_chunk_vegetation(root: Node3D, cx: int, cz: int) -> void:
 		return
 	var files := ["tree_a.glb", "tree_b.glb", "pine.glb"] if not desert else ["twisted_tree.glb"]
 	var file_name: String = files[absi(cx * 3 + cz) % files.size()]
-	var scene := _load_glb_scene(file_name)
-	if scene == null:
+	var surfaces := _cached_surfaces(file_name)
+	if surfaces.is_empty():
 		return
-	var aabb := _node_aabb(scene)
+	var aabb := AABB()
+	var first_a := true
+	for surf0 in surfaces:
+		var sa: AABB = surf0["transform"] * (surf0["mesh"] as Mesh).get_aabb()
+		aabb = sa if first_a else aabb.merge(sa)
+		first_a = false
 	var target_h := 9.5 if file_name != "pine.glb" else 12.0
 	var base_scale := target_h / maxf(aabb.size.y, 0.01)
-	for surf in _extract_surfaces(scene):
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = surf["mesh"]
-		mm.instance_count = transforms.size()
-		for i in transforms.size():
-			var t := transforms[i]
-			var local := Transform3D(Basis.from_scale(Vector3.ONE * base_scale), Vector3(-aabb.get_center().x * base_scale, -aabb.position.y * base_scale, -aabb.get_center().z * base_scale))
-			mm.set_instance_transform(i, t * local * surf["transform"])
-		var mmi := MultiMeshInstance3D.new()
-		mmi.multimesh = mm
-		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mmi.visibility_range_end = 620.0
-		root.add_child(mmi)
-	scene.queue_free()
+	for surf_idx in surfaces.size():
+		var surf: Dictionary = surfaces[surf_idx]
+		var src_mesh: Mesh = surf["mesh"]
+		var simple := _cached_simple(file_name, surf_idx, src_mesh)
+		for variant in [[src_mesh, 0.0, 46.0], [simple, 43.0, 330.0]]:
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.mesh = variant[0]
+			mm.instance_count = transforms.size()
+			var bounds := AABB()
+			var first_b := true
+			for i in transforms.size():
+				var t := transforms[i]
+				var local := Transform3D(Basis.from_scale(Vector3.ONE * base_scale), Vector3(-aabb.get_center().x * base_scale, -aabb.position.y * base_scale, -aabb.get_center().z * base_scale))
+				var xf2: Transform3D = t * local * surf["transform"]
+				mm.set_instance_transform(i, xf2)
+				var inst_aabb: AABB = xf2 * (variant[0] as Mesh).get_aabb()
+				bounds = inst_aabb if first_b else bounds.merge(inst_aabb)
+				first_b = false
+			mm.custom_aabb = bounds
+			var mmi := MultiMeshInstance3D.new()
+			mmi.multimesh = mm
+			mmi.custom_aabb = bounds
+			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mmi.visibility_range_begin = float(variant[1])
+			mmi.visibility_range_end = float(variant[2])
+			root.add_child(mmi)
 	# Troncos sólidos só nos chunks perto do jogador (colisão barata).
 	if player != null and Vector2(player.global_position.x, player.global_position.z).distance_to(center) < 150.0:
 		for t in transforms:
@@ -4203,6 +4524,7 @@ func _npc_anime_body(data: Dictionary) -> Node3D:
 			# Modelo ainda baixando em segundo plano: sem corpo feio de
 			# reserva — o pool tenta de novo quando o arquivo chegar.
 			return null
+		_merge_model_surfaces(fresh)
 		npc_scene_cache[file_name] = fresh
 		model = fresh.duplicate() as Node3D
 	if model == null:
@@ -4328,14 +4650,22 @@ func _build_npcs() -> void:
 func _update_npcs(delta: float) -> void:
 	if npcs.is_empty():
 		return
+	# Fiscal: a lógica dos 100 NPCs roda em metades alternadas (cada
+	# um pensa a cada 2 frames com delta dobrado); quem tem corpo em
+	# cena anda suave todo frame. Longe ninguém percebe, perto não muda.
+	npc_flip = not npc_flip
 	var rng_points := [Vector3(CITY_CENTER.x, 3.0, CITY_CENTER.z), Vector3(246, 3.0, 34), Vector3(420, 3.0, 70)]
 	for i in npcs.size():
 		var n: Dictionary = npcs[i]
+		var has_body: bool = n["node"] != null
+		if not has_body and (i % 2 == 0) != npc_flip:
+			continue
+		var step := delta if has_body else delta * 2.0
 		var pos: Vector3 = n["pos"]
 		var target: Vector3 = n["target"]
 		if float(n["wait"]) > 0.0:
-			n["wait"] = float(n["wait"]) - delta
-		elif pos.distance_to(target) < 1.2:
+			n["wait"] = float(n["wait"]) - step
+		elif pos.distance_squared_to(target) < 1.44:
 			var pick := randf()
 			if pick < 0.55:
 				var ang := randf_range(0.0, TAU)
@@ -4349,7 +4679,7 @@ func _update_npcs(delta: float) -> void:
 		else:
 			var dir := (target - pos)
 			dir.y = 0.0
-			pos += dir.normalized() * float(n["speed"]) * delta
+			pos += dir.normalized() * float(n["speed"]) * step
 			n["pos"] = pos
 			n["yaw"] = atan2(dir.x, dir.z)
 		npcs[i] = n
@@ -4357,16 +4687,16 @@ func _update_npcs(delta: float) -> void:
 	if npc_timer <= 0.0:
 		npc_timer = 0.8
 		_refresh_npc_pool()
-	# Anima corpos ativos com Idle/Walk de verdade (sem cápsula longe:
-	# NPC fora do raio simplesmente ainda não entrou em cena).
-	for i in npcs.size():
+	# Anima só os corpos ativos (pool), não varre os 100.
+	for i in npc_active:
 		var n: Dictionary = npcs[i]
 		if n["node"] == null or not is_instance_valid(n["node"]):
 			continue
 		var pos: Vector3 = n["pos"]
 		var moving := float(n["wait"]) <= 0.0
 		var node := n["node"] as Node3D
-		node.visible = camera == null or player == null or player.global_position.distance_to(pos) < 12.0 or camera.is_position_in_frustum(pos + Vector3(0, 1.2, 0))
+		var dist_p := player.global_position.distance_to(pos) if player != null else 0.0
+		node.visible = camera == null or player == null or dist_p < 12.0 or camera.is_position_in_frustum(pos + Vector3(0, 1.2, 0))
 		if not node.visible:
 			continue
 		node.global_position = pos
@@ -4378,7 +4708,7 @@ func _update_npcs(delta: float) -> void:
 				node.set_meta("anim_state", want)
 				ap.play(want, 0.25)
 			if ap != null:
-				ap.speed_scale = (clampf(float(n["speed"]) / 2.1, 0.55, 1.0) if moving else 1.0) * (0.45 if player != null and player.global_position.distance_to(pos) > 34.0 else 1.0)
+				ap.speed_scale = (clampf(float(n["speed"]) / 2.1, 0.55, 1.0) if moving else 1.0) * (0.45 if dist_p > 34.0 else 1.0)
 
 func _refresh_npc_pool() -> void:
 	if player == null:
@@ -4389,13 +4719,19 @@ func _refresh_npc_pool() -> void:
 	order.sort_custom(func(a: Array, b: Array) -> bool: return float(a[0]) < float(b[0]))
 	var active_max: int = [7, 11, 16][quality]
 	nearest_npc = {}
+	npc_active.clear()
 	for rank in order.size():
 		var i: int = order[rank][1]
 		var n: Dictionary = npcs[i]
 		var dist := sqrt(float(order[rank][0]))
 		if rank == 0 and dist < 4.0:
 			nearest_npc = n
-		var should: bool = rank < active_max and dist < float([52.0, 72.0, 95.0][quality])
+		# Histerese: quem já tem corpo fica um pouco mais (evita
+		# criar/apagar corpo VRoid toda hora na borda do pool).
+		var has_body: bool = n["node"] != null
+		var rank_max := active_max + (3 if has_body else 0)
+		var dist_max := float([52.0, 72.0, 95.0][quality]) * (1.3 if has_body else 1.0)
+		var should: bool = rank < rank_max and dist < dist_max
 		if should and n["node"] == null:
 			var node := _npc_anime_body(n)
 			if node != null:
@@ -4408,6 +4744,9 @@ func _refresh_npc_pool() -> void:
 				(n["node"] as Node3D).queue_free()
 			n["node"] = null
 			npcs[i] = n
+	for i in npcs.size():
+		if npcs[i]["node"] != null:
+			npc_active.append(i)
 	if talk_button != null:
 		talk_button.visible = not nearest_npc.is_empty()
 
@@ -4422,6 +4761,7 @@ func _mob_visual(kind: String, tint: Color) -> Node3D:
 	else:
 		var fresh := _load_glb_scene(file_name)
 		if fresh != null:
+			_merge_model_surfaces(fresh)
 			mob_scene_cache[kind] = fresh
 			model = fresh.duplicate() as Node3D
 	if model != null:
@@ -4433,11 +4773,13 @@ func _mob_visual(kind: String, tint: Color) -> Node3D:
 		var holder := Node3D.new()
 		model.scale = Vector3.ONE * s
 		model.position = Vector3(-aabb.get_center().x * s * unit, -aabb.position.y * s * unit, -aabb.get_center().z * s * unit)
+		var mob_range: float = {"rabbit": 55.0, "chicken": 55.0, "fox": 75.0, "sheep": 90.0, "wolf": 95.0, "deer": 110.0, "horse": 140.0, "horse_vila": 140.0}.get(kind, 90.0)
 		var stack2: Array[Node] = [model]
 		while not stack2.is_empty():
 			var nd: Node = stack2.pop_back()
 			if nd is MeshInstance3D:
 				(nd as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				(nd as MeshInstance3D).visibility_range_end = mob_range
 			for ch in nd.get_children():
 				stack2.append(ch)
 		holder.add_child(model)
@@ -4588,8 +4930,10 @@ func _build_mobs() -> void:
 	print("ELDORIA_MOBS total=", mobs.size())
 
 func _update_mobs(delta: float) -> void:
+	var base_delta := delta
 	var t := Time.get_ticks_msec() * 0.001
 	for i in mobs.size():
+		delta = base_delta
 		var m: Dictionary = mobs[i]
 		var node := m["node"] as Node3D
 		if not is_instance_valid(node):
@@ -4607,8 +4951,17 @@ func _update_mobs(delta: float) -> void:
 		var dist_player := player.global_position.distance_to(pos) if player != null else 999.0
 		# Corte de visão (ideia do Ryan): fora do campo da câmera, desliga.
 		node.visible = dist_player < 150.0 and (camera == null or dist_player < 14.0 or camera.is_position_in_frustum(pos + Vector3(0, 1.0, 0)))
-		if not node.visible:
-			continue
+		# Longe ou fora da tela: pensa a ~5 Hz (delta acumulado, o
+		# bicho continua andando o mesmo tanto, só decide menos vezes).
+		var step := delta
+		if not node.visible or dist_player > 55.0:
+			m["acc"] = float(m.get("acc", 0.0)) + delta
+			if float(m["acc"]) < 0.2:
+				mobs[i] = m
+				continue
+			step = float(m["acc"])
+			m["acc"] = 0.0
+			delta = step
 		if node.has_meta("anim"):
 			var spd_now := 0.0
 			_play_mob_anim(node, "Gallop" if dist_player < 7.0 and m["kind"] in ["rabbit", "deer", "chicken"] else ("Walk" if float(m["wait"]) <= 0.0 else "Idle"))
