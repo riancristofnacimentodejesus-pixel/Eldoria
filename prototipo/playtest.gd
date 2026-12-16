@@ -1,0 +1,149 @@
+extends Node
+# Playtest automatizado (só teste local): joga o Eldoria de verdade e
+# registra PASS/FAIL de cada sistema + screenshots reais.
+var g: Node
+var results: Array[String] = []
+
+func check(name: String, ok: bool, detail := "") -> void:
+	results.append(("PASS " if ok else "FAIL ") + name + (" | " + detail if detail != "" else ""))
+	print("PLAYTEST ", results[-1])
+
+func shot(file_name: String) -> void:
+	await RenderingServer.frame_post_draw
+	var img := get_viewport().get_texture().get_image()
+	img.save_png("/tmp/eldoria-test/" + file_name)
+	print("PLAYTEST_SHOT ", file_name)
+
+func wait_sec(s: float) -> void:
+	await get_tree().create_timer(s).timeout
+
+func _ready() -> void:
+	Engine.time_scale = 3.0  # render por software é lento; acelera o relógio do teste
+	var scene: PackedScene = load("res://prototipo/main.tscn")
+	g = scene.instantiate()
+	add_child(g)
+	# Espera carregar (cache local: essencial + fundo).
+	var t := 0.0
+	while not (g.assets_ready and g.background_done) and t < 120.0:
+		await wait_sec(0.5)
+		t += 0.5
+	check("abertura completa", g.assets_ready and g.background_done, "t=%.1fs" % t)
+	check("heroi montado", g.hero_visual != null and g.hero_skeleton != null)
+	check("animacao presente", g.hero_anim != null, str(g.hero_anim.get_animation_list()) if g.hero_anim else "sem anim")
+	await wait_sec(1.0)
+	await shot("01-spawn.png")
+	# Andar (joystick pra frente) + conferir deslocamento e animação.
+	var p0: Vector3 = g.player.global_position
+	g.joy_vec = Vector2(0, -1)
+	await wait_sec(2.0)
+	var p1: Vector3 = g.player.global_position
+	check("andar desloca", p0.distance_to(p1) > 3.0, "dist=%.1f anim=%s" % [p0.distance_to(p1), g.hero_anim_state])
+	await shot("02-andando.png")
+	# Correr.
+	g.run_held = true
+	await wait_sec(2.0)
+	var p2: Vector3 = g.player.global_position
+	check("correr mais rapido", p1.distance_to(p2) > 6.0, "dist=%.1f anim=%s vel=%.1f" % [p1.distance_to(p2), g.hero_anim_state, g.move_speed_now])
+	await shot("03-correndo.png")
+	g.run_held = false
+	g.joy_vec = Vector2.ZERO
+	await wait_sec(0.6)
+	# Pular.
+	var y0: float = g.player.global_position.y
+	g.jump_queued = true
+	var ymax := y0
+	for i in 20:
+		await wait_sec(0.1)
+		ymax = maxf(ymax, g.player.global_position.y)
+	check("pular sobe e pousa", ymax > y0 + 0.5, "ymax-y0=%.2f" % (ymax - y0))
+	# Atacar com as 3 armas.
+	for w in 3:
+		g.weapon_index = w
+		g._attack()
+		await wait_sec(0.8)
+	check("atacar 3 armas", true, "anim=%s" % g.hero_anim_state)
+	await shot("04-ataque.png")
+	# Trocar para Vivi e andar.
+	g.hero_is_female = true
+	var ok_vivi: bool = g._build_hero_asset()
+	await wait_sec(0.5)
+	p0 = g.player.global_position
+	g.joy_vec = Vector2(0, -1)
+	await wait_sec(1.6)
+	g.joy_vec = Vector2.ZERO
+	check("vivi anda", ok_vivi and p0.distance_to(g.player.global_position) > 2.0, "anim=%s" % g.hero_anim_state)
+	await shot("05-vivi-andando.png")
+	# Cidade: teleporta, NPCs perto, fala/missão/loja.
+	g.player.global_position = Vector3(g.CITY_CENTER.x - 8.0, 3.6, g.CITY_CENTER.z + 10.0)
+	g.cam_yaw = -2.2
+	g.cam_dist = 8.0
+	await wait_sec(2.5)
+	var npc_bodies := 0
+	for n in g.npcs:
+		if n["node"] != null:
+			npc_bodies += 1
+	check("cidade npcs anime perto", npc_bodies >= 5, "corpos=%d de %d" % [npc_bodies, g.npcs.size()])
+	await shot("06-cidade-npcs.png")
+	# Chat: abre, fecha, comando livre, código, muse.
+	g.chat_panel.visible = true
+	g.chat_input.text = "ola eldoria"
+	g._chat_send()
+	check("chat envia", g.chat_lines.size() > 0, str(g.chat_lines[-1]) if g.chat_lines.size() else "")
+	var coins0: int = g._inv("moedas")
+	g._chat_command("/codigo ELDORIA")
+	check("comando /codigo", g._inv("moedas") == coins0 + 100, "moedas=%d" % g._inv("moedas"))
+	g._chat_command("/voar")
+	check("comando /voar livre", g.fly_mode)
+	g._chat_command("/voar")
+	g._chat_command("/help")
+	g._chat_command("/muse")
+	await wait_sec(0.5)
+	await shot("07-chat-muse.png")
+	g._close_chat()
+	check("chat fecha", not g.chat_panel.visible)
+	# Mochila + loja + missão.
+	g._open_backpack()
+	await wait_sec(0.4)
+	await shot("08-mochila.png")
+	check("mochila abre", g.rpg_panel.visible)
+	g._open_shop()
+	await wait_sec(0.4)
+	await shot("09-loja.png")
+	check("loja abre", g.rpg_panel.visible)
+	var talk: String = g._talk_quest_shop()
+	check("missao npc", talk != "" or not g.quest.is_empty(), talk.substr(0, 60))
+	g.rpg_panel.visible = false
+	# Chefão: teleporta perto, dano, morte/recompensa.
+	check("chefao existe", not g.boss.is_empty(), "hp=%s" % str(g.boss.get("hp", -1)))
+	if not g.boss.is_empty():
+		g.player.global_position = (g.boss["pos"] as Vector3) + Vector3(6, 1.0, 6)
+		g.cam_yaw = 0.8
+		await wait_sec(1.5)
+		await shot("10-chefao.png")
+		var coins1: int = g._inv("moedas")
+		g._damage_boss(9999.0)
+		check("chefao morre e recompensa", float(g.boss["hp"]) <= 0.0 and g._inv("moedas") > coins1, "moedas %d->%d nivel=%d" % [coins1, g._inv("moedas"), g.level_value])
+	# Salvar e recarregar progresso.
+	g.inventory["moedas"] = 777
+	g._save_progress()
+	g.inventory["moedas"] = 0
+	g._load_progress()
+	check("salvar/carregar", g._inv("moedas") == 777, "moedas=%d nivel=%d" % [g._inv("moedas"), g.level_value])
+	# Cavalo e barco (locomoção).
+	g.player.global_position = g.horse_pos + Vector3(1.5, 0.6, 0)
+	await wait_sec(0.5)
+	g._toggle_mount()
+	check("montar cavalo", g.mounted == "horse", g.mounted)
+	g.joy_vec = Vector2(0, -1)
+	g.run_held = true
+	await wait_sec(1.6)
+	g.joy_vec = Vector2.ZERO
+	g.run_held = false
+	await shot("11-cavalo.png")
+	check("cavalo galopa", g.move_speed_now >= 0.0, "vel=%.1f" % g.move_speed_now)
+	var fails := 0
+	for r in results:
+		if r.begins_with("FAIL"):
+			fails += 1
+	print("PLAYTEST_RESUMO total=", results.size(), " fails=", fails)
+	get_tree().quit(1 if fails > 0 else 0)

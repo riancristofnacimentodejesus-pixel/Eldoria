@@ -426,12 +426,83 @@ func _ready() -> void:
 	_build_weather_fx()
 	_apply_quality()
 	_build_loading_screen()
+	_build_opening_video()
 	# Não renderiza o mundo 3D atrás da tela de carregamento: abertura mais
 	# rápida e download sem disputar CPU/GPU com a cena.
 	get_viewport().disable_3d = true
 	_load_assets_async()
 	if shot_mode == "loading":
 		_loading_shot()
+
+# ---------- Abertura em vídeo (pedido do Ryan) ----------
+# Vídeo em tela cheia por cima do carregamento, com botão Pular.
+# Não trava a abertura: o mundo carrega atrás; se o vídeo falhar,
+# some sozinho. NOTA: vídeo de terceiros (edit de anime) — trocar
+# por abertura própria antes de lançamento público.
+var opening_layer: CanvasLayer
+var opening_player: VideoStreamPlayer
+
+func _build_opening_video() -> void:
+	if shot_mode != "" and shot_mode != "abertura":
+		return
+	var ogv_path := "user://abertura.ogv"
+	if not FileAccess.file_exists(ogv_path):
+		var b64_path := "res://content/files/abertura.ogv.gz.b64"
+		if not FileAccess.file_exists(b64_path):
+			print("ELDORIA_ABERTURA sem arquivo, pulando")
+			return
+		var decoded := Marshalls.base64_to_raw(FileAccess.get_file_as_string(b64_path))
+		decoded = decoded.decompress_dynamic(16 * 1024 * 1024, FileAccess.COMPRESSION_GZIP)
+		if decoded.size() < 1024:
+			print("ELDORIA_ABERTURA decode falhou, pulando")
+			return
+		var out := FileAccess.open(ogv_path, FileAccess.WRITE)
+		if out == null:
+			return
+		out.store_buffer(decoded)
+		out.close()
+	var stream := VideoStreamTheora.new()
+	stream.file = ogv_path
+	opening_layer = CanvasLayer.new()
+	opening_layer.layer = 50
+	add_child(opening_layer)
+	var bg := ColorRect.new()
+	bg.color = Color.BLACK
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	opening_layer.add_child(bg)
+	opening_player = VideoStreamPlayer.new()
+	opening_player.stream = stream
+	opening_player.expand = true
+	opening_player.set_anchors_preset(Control.PRESET_FULL_RECT)
+	opening_layer.add_child(opening_player)
+	var title := Label.new()
+	title.text = "ELDORIA"
+	title.add_theme_font_size_override("font_size", 54)
+	title.add_theme_color_override("font_color", Color(1.0, 0.92, 0.7))
+	title.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
+	title.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	title.position = Vector2(-110, -110)
+	opening_layer.add_child(title)
+	var skip := Button.new()
+	skip.text = "Pular ▸"
+	skip.add_theme_font_size_override("font_size", 24)
+	skip.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	skip.position = Vector2(-170, -80)
+	skip.size = Vector2(140, 52)
+	skip.pressed.connect(_close_opening_video)
+	opening_layer.add_child(skip)
+	opening_player.finished.connect(_close_opening_video)
+	opening_player.play()
+	print("ELDORIA_ABERTURA tocando")
+	# Segurança: nunca fica preso na abertura.
+	get_tree().create_timer(24.0).timeout.connect(_close_opening_video)
+
+func _close_opening_video() -> void:
+	if opening_layer != null and is_instance_valid(opening_layer):
+		opening_layer.queue_free()
+		opening_layer = null
+		opening_player = null
+		print("ELDORIA_ABERTURA fechada")
 
 func _build_environment() -> void:
 	var sun := DirectionalLight3D.new()
@@ -1525,7 +1596,7 @@ func _process(_delta: float) -> void:
 			fps_label.text = "%d FPS" % int(round(float(s["avg_fps"])))
 		if _fps_log_timer > 2.0 and _frame_times.size() > 40:
 			# Resolução dinâmica: segura o FPS sem sumir detalhe nenhum.
-			var avg := get_fps_stats()["avg_fps"]
+			var avg: float = float(get_fps_stats()["avg_fps"])
 			var vp2 := get_viewport()
 			var cap := 0.55 if quality == 0 else (0.75 if quality == 1 else 1.0)
 			if avg < 24.0 and vp2.scaling_3d_scale > 0.42:
@@ -3357,7 +3428,7 @@ func _house_window(store: Dictionary, base: Transform3D, center: Vector3, rot_y:
 	_queue_box(store, trim, frame, Vector3(0, -0.74, 0.12), Vector3(1.24, 0.14, 0.30))
 	# Venezianas coloridas abertas, com ripas.
 	for side in [-1.0, 1.0]:
-		var sx := side * 0.78
+		var sx: float = float(side) * 0.78
 		_queue_box(store, shutter, frame, Vector3(sx, 0, 0.10), Vector3(0.42, 1.28, 0.07), Vector3(0, side * 0.22, 0))
 		for r in 4:
 			_queue_box(store, shutter, frame, Vector3(sx, -0.45 + r * 0.3, 0.16), Vector3(0.36, 0.07, 0.04), Vector3(0, side * 0.22, 0))
@@ -3879,7 +3950,7 @@ func _refresh_npc_pool() -> void:
 	for i in npcs.size():
 		order.append([player.global_position.distance_squared_to(npcs[i]["pos"]), i])
 	order.sort_custom(func(a: Array, b: Array) -> bool: return float(a[0]) < float(b[0]))
-	var active_max := [10, 14, 18][quality]
+	var active_max: int = [10, 14, 18][quality]
 	nearest_npc = {}
 	for rank in order.size():
 		var i: int = order[rank][1]
@@ -3887,7 +3958,7 @@ func _refresh_npc_pool() -> void:
 		var dist := sqrt(float(order[rank][0]))
 		if rank == 0 and dist < 4.0:
 			nearest_npc = n
-		var should := rank < active_max and dist < [70.0, 85.0, 100.0][quality]
+		var should: bool = rank < active_max and dist < float([70.0, 85.0, 100.0][quality])
 		if should and n["node"] == null:
 			var node := _npc_anime_body(n)
 			if node != null:
@@ -5131,7 +5202,7 @@ func _damage_mob(m: Dictionary, dmg: float) -> void:
 		kills_by_kind[kind] = int(kills_by_kind.get(kind, 0)) + 1
 		var coins := randi_range(2, 7)
 		inventory["moedas"] = _inv("moedas") + coins
-		var drop := {"wolf": "couro", "deer": "couro", "sheep": "couro", "rabbit": "erva", "chicken": "erva", "fox": "couro"}.get(kind, "")
+		var drop: String = str({"wolf": "couro", "deer": "couro", "sheep": "couro", "rabbit": "erva", "chicken": "erva", "fox": "couro"}.get(kind, ""))
 		if drop != "":
 			inventory[drop] = _inv(drop) + 1
 		_show_status("Derrotou %s! +%d moedas, +1 %s" % [_mob_name(kind), coins, drop])
@@ -5150,8 +5221,8 @@ func _quest_progress() -> int:
 
 func _talk_quest_shop() -> String:
 	# Retorna texto extra de missão/loja ao falar com o NPC.
-	var role: String = nearest_npc["role"]
-	var giver: String = nearest_npc["name"]
+	var role: String = str(nearest_npc.get("role", "morador"))
+	var giver: String = str(nearest_npc.get("name", "Morador"))
 	if not quest.is_empty() and str(quest.get("giver", "")) == giver:
 		if _quest_progress() >= int(quest["need"]):
 			var reward := int(quest["reward"])
@@ -5181,7 +5252,7 @@ func _open_shop() -> void:
 	_rpg_panel_build()
 	if rpg_panel == null:
 		return
-	rpg_title.text = "🛒 Loja de %s — 🪙 %d" % [nearest_npc["name"], _inv("moedas")]
+	rpg_title.text = "🛒 Loja de %s — 🪙 %d" % [str(nearest_npc.get("name", "Lume do Porto")), _inv("moedas")]
 	_rpg_clear()
 	var goods := [
 		["🧪 Poção de Vida", "pocoes", 15], ["🍎 Maçã", "macas", 5],
