@@ -476,12 +476,12 @@ var opening_player: VideoStreamPlayer
 func _build_opening_video() -> bool:
 	if shot_mode != "" and shot_mode != "abertura":
 		return false
-	var ogv_path := "user://abertura_v3.ogv"
+	var ogv_path := "user://abertura_v4.ogv"
 	if not FileAccess.file_exists(ogv_path):
 		# Abertura em 3 partes (limite de envio); o jogo junta na 1ª vez.
 		var b64_text := ""
 		for part_i in 3:
-			var part_path := "res://content/files/abertura_v3_part" + str(part_i) + ".b64"
+			var part_path := "res://content/files/abertura_v4_part" + str(part_i) + ".b64"
 			if not FileAccess.file_exists(part_path):
 				print("ELDORIA_ABERTURA sem parte ", part_i, ", pulando")
 				return false
@@ -937,7 +937,9 @@ func _build_bridge_and_ruins_base() -> void:
 	cobble_material = StandardMaterial3D.new()
 	cobble_material.albedo_color = Color(1.02, 0.98, 0.92)
 	cobble_material.roughness = 0.95
-	cobble_material.uv1_scale = Vector3(0.5, 0.5, 0.5)
+	cobble_material.uv1_scale = Vector3(0.45, 0.45, 0.45)
+	cobble_material.uv1_triplanar = true
+	cobble_material.albedo_color = Color(1.18, 1.12, 1.02)
 	var cx := river_x(BRIDGE_Z)
 	var bridge := Node3D.new()
 	bridge.position = Vector3(cx, 0.0, BRIDGE_Z)
@@ -1057,7 +1059,8 @@ func _build_player() -> void:
 	camera = Camera3D.new()
 	camera.fov = 58.0
 	camera.far = 6500.0  # horizonte dos continentes
-	camera.position = Vector3(0, 0, cam_dist)
+	camera.position = Vector3(0, 0, spring.get_hit_length())
+	camera.near = 0.08
 	spring.add_child(camera)
 	_update_camera(0.0)
 
@@ -1471,7 +1474,7 @@ func _physics_process(delta: float) -> void:
 		player.global_position = boat_pos + Vector3(0, 1.55, 0)
 		player.velocity = Vector3.ZERO
 		facing = facing.slerp(boat_dir, clampf(delta * 4.0, 0.0, 1.0)).normalized()
-		hero_visual.rotation.y = lerp_angle(hero_visual.rotation.y, atan2(facing.x, facing.z), clampf(delta * 8.0, 0.0, 1.0))
+		hero_visual.rotation.y = lerp_angle(hero_visual.rotation.y, atan2(facing.x, facing.z) + PI, clampf(delta * 8.0, 0.0, 1.0))
 		move_speed_now = boat_speed
 		_update_camera(delta)
 		return
@@ -1581,7 +1584,7 @@ func _physics_process(delta: float) -> void:
 	hero_visual.rotation.x = lerpf(hero_visual.rotation.x, swim_tilt + fly_tilt, clampf(delta * 5.0, 0.0, 1.0))
 	hero_visual.rotation.z = fly_bank
 	hero_visual.position.y = lerpf(hero_visual.position.y, 1.22 if mounted == "horse" else (-0.18 if swimming else 0.0), clampf(delta * 6.0, 0.0, 1.0))
-	hero_visual.rotation.y = lerp_angle(hero_visual.rotation.y, atan2(facing.x, facing.z), clampf(delta * 12.0, 0.0, 1.0))
+	hero_visual.rotation.y = lerp_angle(hero_visual.rotation.y, atan2(facing.x, facing.z) + PI, clampf(delta * 12.0, 0.0, 1.0))
 	if player.is_on_floor() and not was_on_floor and vel_y <= 0.0:
 		land_timer = 0.22
 	was_on_floor = player.is_on_floor()
@@ -1611,7 +1614,7 @@ func _update_camera(delta: float) -> void:
 	yaw_node.global_position = target if delta == 0.0 else yaw_node.global_position.lerp(target, clampf(delta * 18.0, 0.0, 1.0))
 	yaw_node.rotation.y = cam_yaw
 	pitch_node.rotation.x = -cam_pitch
-	spring.spring_length = cam_dist
+	spring.spring_length = cam_dist + (2.6 if fly_mode else 0.0)
 	camera.position = Vector3(0, 0, cam_dist)
 	camera.rotation = Vector3.ZERO
 
@@ -1692,7 +1695,7 @@ func _hero_anim_update(delta: float) -> void:
 		hero_anim_state = want
 		var anim := hero_anim.get_animation(want)
 		if anim != null:
-			anim.loop_mode = Animation.LOOP_NONE if want in ["Attack", "Magic", "Bow", "Jump"] else Animation.LOOP_LINEAR
+			anim.loop_mode = Animation.LOOP_NONE if want in ["Attack", "Magic", "Bow"] else Animation.LOOP_LINEAR
 		hero_anim.play(want, 0.18)
 	hero_anim.speed_scale = spd
 
@@ -1811,6 +1814,9 @@ func get_fps_stats() -> Dictionary:
 	}
 
 var opening_log_timer := 0.0
+var opening_last_pos := -1.0
+var opening_stall := 0.0
+var opening_stall_tries := 0
 
 func _process(_delta: float) -> void:
 	if not world_started:
@@ -1820,6 +1826,24 @@ func _process(_delta: float) -> void:
 				opening_log_timer = 0.0
 				print("ELDORIA_ABERTURA pos=", snappedf(opening_player.stream_position, 0.1),
 					" tocando=", opening_player.is_playing())
+			# Anti-congelamento: se o vídeo parar de avançar no celular
+			# fraco, empurra pra frente; se travar de novo, vai direto
+			# pro carregamento — nunca tela morta.
+			var pos_now: float = opening_player.stream_position
+			if opening_last_pos >= 0.0 and pos_now <= opening_last_pos + 0.01 and pos_now < 20.5:
+				opening_stall += _delta
+			else:
+				opening_stall = 0.0
+			opening_last_pos = pos_now
+			if opening_stall > 2.5:
+				opening_stall = 0.0
+				opening_stall_tries += 1
+				print("ELDORIA_ABERTURA travou em ", snappedf(pos_now, 0.1), " tentativa ", opening_stall_tries)
+				if opening_stall_tries >= 2:
+					_close_opening_video()
+				else:
+					opening_player.stream_position = pos_now + 0.6
+					opening_player.play()
 		return
 	if assets_ready and not loading_active:
 		_update_life(_delta)
@@ -2457,23 +2481,26 @@ func _load_glb_scene(file_name: String) -> Node3D:
 	return scene as Node3D
 
 func _node_aabb(root: Node3D) -> AABB:
+	# Acumula transformações dos pais mesmo fora da árvore: modelos com
+	# armature em escala 100 (Poly Pizza) viravam gigantes sem isso.
 	var result := AABB()
 	var first := true
-	var stack: Array[Node] = [root]
+	var stack: Array = [[root, Transform3D.IDENTITY]]
 	while not stack.is_empty():
-		var node: Node = stack.pop_back()
+		var entry: Array = stack.pop_back()
+		var node: Node = entry[0]
+		var xf: Transform3D = entry[1]
+		if node is Node3D and node != root:
+			xf = xf * (node as Node3D).transform
 		if node is MeshInstance3D:
-			var mi := node as MeshInstance3D
-			var local := mi.get_aabb()
-			var xf := root.global_transform.affine_inverse() * mi.global_transform if root.is_inside_tree() and mi.is_inside_tree() else mi.transform
-			var transformed := xf * local
+			var transformed := xf * (node as MeshInstance3D).get_aabb()
 			if first:
 				result = transformed
 				first = false
 			else:
 				result = result.merge(transformed)
 		for child in node.get_children():
-			stack.append(child)
+			stack.append([child, xf])
 	return result
 
 func _place_asset(file_name: String, pos: Vector3, target_height: float, rot_y := 0.0, parent: Node3D = null) -> Node3D:
@@ -2685,17 +2712,17 @@ func _build_vegetation_essential() -> void:
 		if built_groups.has(spec[0]) or _asset_path(spec[1]) == "":
 			continue
 		var transforms := _make_transforms(spec[2], spec[3], spec[4], spec[5], true)
-		_scatter_group(spec[0], spec[1], transforms, 175.0, true, spec[6])
+		_scatter_group(spec[0], spec[1], transforms, 135.0, true, spec[6])
 		_add_trunk_colliders(transforms)
 	# Massa de copa escura entre as árvores detalhadas: fecha a floresta
 	# como na foto-conceito sem multiplicar árvores caras.
 	if not built_groups.has("canopy") and _asset_path("tree_b.glb") != "":
-		var canopy := _make_transforms(240, 1.5, 2.3, 1111, true)
+		var canopy := _make_transforms(170, 1.5, 2.3, 1111, true)
 		for i in canopy.size():
 			var xf := canopy[i]
 			xf.origin.y += 0.4
 			canopy[i] = xf
-		_scatter_group("canopy", "tree_b.glb", canopy, 115.0, true, Color(0.58, 0.88, 0.58), "leaves")
+		_scatter_group("canopy", "tree_b.glb", canopy, 88.0, true, Color(0.58, 0.88, 0.58), "leaves")
 	# Árvore ancestral torta junto às ruínas, como referência visual do Ryan.
 	if not built_groups.has("twisted_ruins") and _asset_path("twisted_tree.glb") != "":
 		built_groups["twisted_ruins"] = true
@@ -3355,8 +3382,8 @@ func _update_life(delta: float) -> void:
 		sky_material.ground_horizon_color = sky_material.sky_horizon_color
 		sky_material.sky_energy_multiplier = lerpf(0.85, 1.25, daylight)
 	if world_env != null:
-		world_env.ambient_light_energy = lerpf(0.92, 0.82, daylight)
-		world_env.tonemap_exposure = lerpf(1.42, 1.08, daylight)
+		world_env.ambient_light_energy = lerpf(1.12, 0.82, daylight)
+		world_env.tonemap_exposure = lerpf(1.58, 1.08, daylight)
 		world_env.fog_light_color = Color(0.20, 0.27, 0.48).lerp(Color(0.74, 0.84, 1.0), daylight)
 		world_env.fog_density = 0.00026 + weather_rain * 0.0011 + (1.0 - daylight) * 0.00012
 	if cloud_mat != null:
@@ -3527,7 +3554,7 @@ func ground_height_at(x: float, z: float) -> float:
 	return height_at(x, z) if absf(x) <= 180.0 and absf(z) <= 180.0 else world_height_at(x, z)
 
 func _chunk_radius() -> int:
-	return [7, 9, 11][quality]
+	return [5, 7, 9][quality]  # Baixa 320 m de chunks: longe o bastante, sem fritar o Redmi
 
 func _update_chunks(delta: float) -> void:
 	if player == null or not expansion_built:
@@ -4034,7 +4061,7 @@ func _build_city() -> void:
 				var w := rng.randf_range(5.8, 8.6)
 				var d := rng.randf_range(5.2, 7.8)
 				var floors := 1 + (1 if rng.randf() < 0.45 else 0) + (1 if rng.randf() < 0.12 else 0)
-				var rot_y: float = [0.0, PI * 0.5, PI, -PI * 0.5][rng.randi_range(0, 3)] + rng.randf_range(-0.38, 0.38)
+				var rot_y: float = [0.0, PI * 0.5, PI, -PI * 0.5][rng.randi_range(0, 3)] + rng.randf_range(-0.14, 0.14)
 				var is_shop := shop_i < shops.size() and (gx + gz) % 2 == 0 and b == 0
 				var origin := Vector3(hx, 2.75, hz)
 				var total_h := _build_house_detailed(house_store, rng, origin, rot_y, w, d, floors, is_shop)
@@ -4052,7 +4079,7 @@ func _build_city() -> void:
 	print("ELDORIA_HOUSES buildings=", buildings)
 	# Avenidas de pedra cruzando a praça + calçadas: cidade com rua de
 	# verdade, não só gramado entre casas (barato: 4 caixas achatadas).
-	var road_mat := _mat(Color(0.58, 0.52, 0.44), 0.95)
+	var road_mat: Material = cobble_material if cobble_material != null else _mat(Color(0.62, 0.56, 0.47), 0.95)
 	_box(city, Vector3(CITY_CENTER.x, 3.04, CITY_CENTER.z), Vector3(250.0, 0.10, 7.0), road_mat)
 	_box(city, Vector3(CITY_CENTER.x, 3.04, CITY_CENTER.z), Vector3(7.0, 0.10, 250.0), road_mat)
 	var diag := _box(city, Vector3(CITY_CENTER.x - 55.0, 3.03, CITY_CENTER.z + 55.0), Vector3(150.0, 0.10, 5.5), road_mat)
@@ -4063,10 +4090,20 @@ func _build_city() -> void:
 	var plaza := Node3D.new()
 	plaza.position = Vector3(CITY_CENTER.x, 3.0, CITY_CENTER.z)
 	city.add_child(plaza)
-	_cylinder(plaza, Vector3(0, 0.55, 0), 4.6, 1.1, stone_material, 24)
-	_add_static_cylinder(plaza, Vector3(0, 0.55, 0), 4.6, 1.1)
-	_cylinder(plaza, Vector3(0, 1.15, 0), 4.1, 0.18, _mat(Color(0.15, 0.5, 0.9), 0.15), 24)
-	_cylinder(plaza, Vector3(0, 2.4, 0), 0.45, 3.4, stone_material, 14)
+	_extract_embedded_model("fonte_praca.glb")
+	var fonte := _load_glb_scene("fonte_praca.glb")
+	if fonte != null:
+		var faabb := _node_aabb(fonte)
+		var fs := 5.6 / maxf(faabb.size.y, 0.01)
+		fonte.scale = Vector3.ONE * fs
+		fonte.position = Vector3(-faabb.get_center().x * fs, -faabb.position.y * fs, -faabb.get_center().z * fs)
+		plaza.add_child(fonte)
+		_cylinder(plaza, Vector3(0, 1.32, 0), 3.1, 0.16, _mat(Color(0.15, 0.5, 0.9), 0.15), 24)
+	else:
+		_cylinder(plaza, Vector3(0, 0.55, 0), 4.6, 1.1, stone_material, 24)
+		_cylinder(plaza, Vector3(0, 1.15, 0), 4.1, 0.18, _mat(Color(0.15, 0.5, 0.9), 0.15), 24)
+		_cylinder(plaza, Vector3(0, 2.4, 0), 0.45, 3.4, stone_material, 14)
+	_add_static_cylinder(plaza, Vector3(0, 0.55, 0), 3.4, 1.1)
 	_sign(plaza, Vector3(0, 6.4, 0), CITY_NAME + " — Continente dos Reinos", Color(1.0, 0.9, 0.55))
 	for i in 8:
 		var ang := i * TAU / 8.0
@@ -4333,7 +4370,7 @@ func _update_npcs(delta: float) -> void:
 		if not node.visible:
 			continue
 		node.global_position = pos
-		node.rotation.y = lerp_angle(node.rotation.y, float(n.get("yaw", 0.0)), clampf(delta * 6.0, 0.0, 1.0))
+		node.rotation.y = lerp_angle(node.rotation.y, float(n.get("yaw", 0.0)) + PI, clampf(delta * 6.0, 0.0, 1.0))
 		if node.has_meta("anim"):
 			var ap := node.get_meta("anim") as AnimationPlayer
 			var want := "Walk" if moving else "Idle"
@@ -4341,7 +4378,7 @@ func _update_npcs(delta: float) -> void:
 				node.set_meta("anim_state", want)
 				ap.play(want, 0.25)
 			if ap != null:
-				ap.speed_scale = clampf(float(n["speed"]) / 2.1, 0.55, 1.0) if moving else 1.0
+				ap.speed_scale = (clampf(float(n["speed"]) / 2.1, 0.55, 1.0) if moving else 1.0) * (0.45 if player != null and player.global_position.distance_to(pos) > 34.0 else 1.0)
 
 func _refresh_npc_pool() -> void:
 	if player == null:
@@ -4350,7 +4387,7 @@ func _refresh_npc_pool() -> void:
 	for i in npcs.size():
 		order.append([player.global_position.distance_squared_to(npcs[i]["pos"]), i])
 	order.sort_custom(func(a: Array, b: Array) -> bool: return float(a[0]) < float(b[0]))
-	var active_max: int = [10, 14, 18][quality]
+	var active_max: int = [7, 11, 16][quality]
 	nearest_npc = {}
 	for rank in order.size():
 		var i: int = order[rank][1]
@@ -4358,7 +4395,7 @@ func _refresh_npc_pool() -> void:
 		var dist := sqrt(float(order[rank][0]))
 		if rank == 0 and dist < 4.0:
 			nearest_npc = n
-		var should: bool = rank < active_max and dist < float([70.0, 85.0, 100.0][quality])
+		var should: bool = rank < active_max and dist < float([52.0, 72.0, 95.0][quality])
 		if should and n["node"] == null:
 			var node := _npc_anime_body(n)
 			if node != null:
@@ -4654,22 +4691,19 @@ func _build_locomotion_and_items() -> void:
 		"target": vila_pos, "wait": 2.0, "hp": 60.0, "phase": 1.3, "yaw": 2.4, "dead": 0.0})
 	# Barco na praia ao sul (doca simples) para cruzar o oceano.
 	boat_node = Node3D.new()
-	var boat_model := _load_glb_scene("boat_sailship.glb")
+	_extract_embedded_model("barco_cog.glb")
+	var boat_model := _load_glb_scene("barco_cog.glb")
 	if boat_model != null:
 		var baabb := _node_aabb(boat_model)
-		var bs2 := 9.0 / maxf(baabb.size.z * 100.0, 0.01)
+		var bs2 := 10.5 / maxf(baabb.size.z, 0.01)
 		boat_model.scale = Vector3.ONE * bs2
-		boat_model.position = Vector3(-baabb.get_center().x * bs2 * 100.0, -baabb.position.y * bs2 * 100.0 - 0.4, -baabb.get_center().z * bs2 * 100.0)
+		boat_model.position = Vector3(-baabb.get_center().x * bs2, -baabb.position.y * bs2 - 0.55, -baabb.get_center().z * bs2)
 		boat_node.add_child(boat_model)
-	var hull_m := _mat(Color(0.45, 0.28, 0.15), 0.85)
-	_box(boat_node, Vector3(0, 0.55, 0), Vector3(2.6, 1.0, 7.2), hull_m)
-	var bow := _box(boat_node, Vector3(0, 0.75, 4.1), Vector3(1.7, 1.1, 1.8), hull_m)
-	bow.rotation.y = PI * 0.25
-	_box(boat_node, Vector3(0, 1.12, 0), Vector3(2.3, 0.16, 6.6), _mat(Color(0.66, 0.48, 0.3), 0.9))
-	_cylinder(boat_node, Vector3(0, 4.0, 0.4), 0.11, 6.4, _mat(Color(0.4, 0.27, 0.16), 0.9), 10)
-	var sail := _box(boat_node, Vector3(0, 4.5, 0.15), Vector3(0.08, 4.4, 3.4), _mat(Color(0.96, 0.93, 0.85), 0.85))
-	sail.rotation.y = 0.0
-	_box(boat_node, Vector3(0, 7.35, 0.4), Vector3(0.06, 0.7, 1.5), _mat(Color(0.7, 0.18, 0.2), 0.8))
+	else:
+		var hull_m := _mat(Color(0.45, 0.28, 0.15), 0.85)
+		_box(boat_node, Vector3(0, 0.55, 0), Vector3(2.6, 1.0, 7.2), hull_m)
+		_cylinder(boat_node, Vector3(0, 4.0, 0.4), 0.11, 6.4, _mat(Color(0.4, 0.27, 0.16), 0.9), 10)
+		_box(boat_node, Vector3(0, 4.5, 0.15), Vector3(0.08, 4.4, 3.4), _mat(Color(0.96, 0.93, 0.85), 0.85))
 	boat_pos.y = 0.05
 	boat_node.global_position = boat_pos
 	add_child(boat_node)
@@ -4869,8 +4903,6 @@ func _update_expansion(delta: float) -> void:
 ## esperando download, nem sem internet.
 func _extract_embedded_model(file_name: String) -> void:
 	var dest := CONTENT_FILES_DIR + file_name
-	if FileAccess.file_exists(dest):
-		return
 	var b64_path := "res://content/files/" + file_name + ".gz.b64"
 	if not FileAccess.file_exists(b64_path):
 		return
@@ -4889,7 +4921,7 @@ func _build_expansion() -> void:
 	if expansion_built:
 		return
 	expansion_built = true
-	for embedded in ["horse_war.glb", "horse_vila.glb", "mob_sheep.glb"]:
+	for embedded in ["horse_war.glb", "horse_vila.glb", "mob_sheep.glb", "guardiao_dragao.glb", "mob_deer.glb", "barco_cog.glb", "fonte_praca.glb"]:
 		_extract_embedded_model(embedded)
 	# Oceano gigante (o vale tinha só a faixa sul).
 	var ocean := MeshInstance3D.new()
@@ -5799,15 +5831,26 @@ func _open_shop() -> void:
 
 # ---------- Chefão do vale ----------
 func _build_boss() -> void:
-	var node := _mob_visual("wolf", Color(0.25, 0.18, 0.38))
-	if node == null:
-		return
-	node.scale = Vector3.ONE * 2.7
+	_extract_embedded_model("guardiao_dragao.glb")
+	var node := Node3D.new()
+	var dragon := _load_glb_scene("guardiao_dragao.glb")
+	if dragon != null:
+		var daabb := _node_aabb(dragon)
+		var ds := 7.5 / maxf(daabb.size.y, 0.01)
+		dragon.scale = Vector3.ONE * ds
+		dragon.position = Vector3(-daabb.get_center().x * ds, -daabb.position.y * ds, -daabb.get_center().z * ds)
+		node.add_child(dragon)
+	else:
+		var fallback := _mob_visual("wolf", Color(0.25, 0.18, 0.38))
+		if fallback == null:
+			return
+		fallback.scale = Vector3.ONE * 2.7
+		node.add_child(fallback)
 	var pos := Vector3(RUINS.x + 26.0, 0, RUINS.z + 18.0)
 	pos.y = ground_height_at(pos.x, pos.z)
 	node.global_position = pos
 	add_child(node)
-	_sign(node, Vector3(0, 2.6, 0), "👑 GUARDIÃO DO VÉU — chefão do vale", Color(1.0, 0.55, 0.5))
+	_sign(node, Vector3(0, 8.6, 0), "👑 GUARDIÃO DO VÉU — chefão do vale", Color(1.0, 0.55, 0.5))
 	boss = {"node": node, "pos": pos, "home": pos, "hp": 950.0, "max_hp": 950.0, "dead": 0.0, "attack_cd": 0.0, "yaw": 0.0}
 
 func _damage_boss(dmg: float) -> void:
@@ -5859,8 +5902,10 @@ func _update_boss(delta: float) -> void:
 		_play_mob_anim(node, "Idle")
 	pos.y = ground_height_at(pos.x, pos.z)
 	boss["pos"] = pos
-	node.global_position = pos
+	var hover := 0.55 + sin(Time.get_ticks_msec() * 0.0016) * 0.35
+	node.global_position = pos + Vector3(0, hover, 0)
 	node.rotation.y = lerp_angle(node.rotation.y, float(boss["yaw"]), clampf(delta * 4.0, 0.0, 1.0))
+	node.rotation.x = lerpf(node.rotation.x, 0.16 if dist < 42.0 and dist > 3.4 else 0.0, clampf(delta * 3.0, 0.0, 1.0))
 
 func _update_rpg(delta: float) -> void:
 	_update_boss(delta)

@@ -100,6 +100,37 @@ func _ready() -> void:
 	g.joy_vec = Vector2.ZERO
 	check("vivi anda", ok_vivi and p0.distance_to(g.player.global_position) > 2.0, "anim=%s" % g.hero_anim_state)
 	await shot("05-vivi-andando.png")
+	# Orientação de lado (Ryan: corpo virado): câmera ao sul, andar p/ direita
+	# da tela e depois p/ esquerda; rosto/joelhos têm de apontar p/ onde anda.
+	for who in ["vivi", "heroi"]:
+		if who == "heroi":
+			g.hero_is_female = false
+			g._build_hero_asset()
+			await wait_sec(0.5)
+		g.player.global_position = Vector3(g.SPAWN.x, g.height_at(g.SPAWN.x, g.SPAWN.z) + 0.6, g.SPAWN.z)
+		g.cam_yaw = 0.0
+		g.cam_pitch = 0.18
+		g.cam_dist = 5.0
+		g.joy_vec = Vector2(1, 0)
+		for fi in 3:
+			await wait_sec(0.45)
+			await shot("05b-%s-lado-direita-%d.png" % [who, fi])
+		var px0: float = g.player.global_position.x
+		g.joy_vec = Vector2(-1, 0)
+		for fi in 2:
+			await wait_sec(0.45)
+			await shot("05c-%s-lado-esquerda-%d.png" % [who, fi])
+		g.joy_vec = Vector2.ZERO
+		check("orientacao lado " + who, g.player.global_position.x < px0, "dx=%.1f facing=%s" % [g.player.global_position.x - px0, str(g.facing)])
+	# Nado sem T-pose: lago, animação Swim tocando.
+	g.player.global_position = Vector3(74.0, 0.4, -30.0)
+	g.cam_yaw = 0.6
+	g.cam_dist = 6.0
+	g.joy_vec = Vector2(0, -1)
+	await wait_sec(1.6)
+	await shot("05d-nadando.png")
+	check("nado animacao", g.swimming and g.hero_anim_state == "Swim", "swim=%s anim=%s" % [g.swimming, g.hero_anim_state])
+	g.joy_vec = Vector2.ZERO
 	# Cidade: teleporta, NPCs perto, fala/missão/loja.
 	g.player.global_position = Vector3(g.CITY_CENTER.x - 8.0, 3.6, g.CITY_CENTER.z + 10.0)
 	g.cam_yaw = -2.2
@@ -286,6 +317,18 @@ func _ready() -> void:
 	g.cam_dist = 8.0
 	await wait_sec(1.8)
 	await shot("15-cidade-noite.png")
+	g.day_time = 10.0
+	g.player.global_position = Vector3(g.CITY_CENTER.x - 7.0, 3.6, g.CITY_CENTER.z + 9.0)
+	g.cam_yaw = -0.7
+	g.cam_pitch = 0.3
+	g.cam_dist = 8.0
+	await wait_sec(1.4)
+	await shot("15b-praca-fonte.png")
+	g.player.global_position = g.boat_pos + Vector3(6.0, 2.0, 8.0)
+	g.cam_yaw = 0.7
+	g.cam_dist = 11.0
+	await wait_sec(1.2)
+	await shot("15c-barco.png")
 	g.day_time = 10.0
 	# Cavalo e barco (locomoção).
 	g.player.global_position = g.horse_pos + Vector3(1.5, 0.6, 0)
