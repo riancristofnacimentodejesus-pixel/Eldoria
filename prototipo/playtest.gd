@@ -648,6 +648,20 @@ func _ready() -> void:
 	var st_lake: Dictionary = g.get_fps_stats()
 	print("PLAYTEST_PERF lago draw=", st_lake["draw_calls"], " prim=", st_lake["primitives"])
 	await shot("33-lago-perf.png")
+
+	# /tp [player] [player destino] (Ryan): admin teleporta um ate o outro.
+	g.simulated_players["Fulano"] = Vector3(g.SPAWN.x, g.height_at(g.SPAWN.x, g.SPAWN.z) + 0.6, g.SPAWN.z)
+	g.player.global_position = Vector3(g.CITY_CENTER.x - 18.0, 4.2, g.CITY_CENTER.z + 18.0)
+	g._chat_command("/tp Fulano Ryan")
+	var fulano_pos: Vector3 = g.simulated_players["Fulano"]
+	check("tp player ate player", fulano_pos.distance_to(g.player.global_position) < 3.0,
+		"fulano=%s ryan=%s" % [str(fulano_pos), str(g.player.global_position)])
+	g._chat_command("/tp vale")
+	check("tp antigo lugar", g.player.global_position.distance_to(Vector3(g.SPAWN.x, g.player.global_position.y, g.SPAWN.z)) < 2.0,
+		"pos=%s" % str(g.player.global_position))
+	g._chat_command("/tp Ryan Fulano")
+	check("tp ryan ate fulano", g.player.global_position.distance_to(fulano_pos) < 3.5,
+		"pos=%s fulano=%s" % [str(g.player.global_position), str(fulano_pos)])
 	var fails := 0
 	for r in results:
 		if r.begins_with("FAIL"):

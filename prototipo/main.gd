@@ -5949,7 +5949,8 @@ var admin_seq_time := 0.0
 var fly_mode := false
 var landing_mode := false
 var chat_blocked_all := false  # /bloquear chat (sem nome): todo mundo
-var chat_blocked_players: Dictionary = {}  # /bloquear chat [nome]: só aquele player  # /dsvoar: desce devagar até pousar
+var chat_blocked_players: Dictionary = {}
+var simulated_players: Dictionary = {}  # nome -> Vector3 (teste offline; online usa o servidor)  # /bloquear chat [nome]: só aquele player  # /dsvoar: desce devagar até pousar
 var speed_mult := 1.0
 var invincible := false
 
@@ -6165,6 +6166,34 @@ func _chat_send() -> void:
 	if not nearest_npc.is_empty():
 		_chat_receive(str(nearest_npc["name"]), str(nearest_npc["line"]))
 
+## Acha player pelo nome: voce/Ryan, player simulado/online ou NPC da cidade.
+func _tp_find(nome: String) -> Dictionary:
+	var chave := _chat_normalize(nome.strip_edges().to_lower())
+	if chave in ["ryan", "voce", "eu", "admin"]:
+		return {"kind": "player", "name": "Ryan", "pos": player.global_position}
+	for k in simulated_players.keys():
+		if _chat_normalize(str(k).to_lower()) == chave:
+			return {"kind": "sim", "name": str(k), "pos": simulated_players[k]}
+	for i in npcs.size():
+		var full := _chat_normalize(str(npcs[i]["name"]).to_lower())
+		var first := full.split(" ")[0]
+		if chave == full or chave == first:
+			return {"kind": "npc", "name": str(npcs[i]["name"]), "pos": npcs[i]["pos"], "index": i}
+	return {}
+
+func _tp_move(alvo: Dictionary, destino: Vector3) -> void:
+	if alvo["kind"] == "player":
+		player.global_position = destino
+		vel_y = 0.0
+	elif alvo["kind"] == "sim":
+		simulated_players[str(alvo["name"])] = destino
+	elif alvo["kind"] == "npc":
+		var i: int = alvo["index"]
+		npcs[i]["pos"] = destino
+		npcs[i]["target"] = destino
+		if npcs[i]["node"] != null and is_instance_valid(npcs[i]["node"]):
+			(npcs[i]["node"] as Node3D).global_position = destino
+
 func _chat_command(text: String) -> void:
 	var parts := text.split(" ", false)
 	var cmd := parts[0].to_lower()
@@ -6177,7 +6206,7 @@ func _chat_command(text: String) -> void:
 		if admin_seq.size() == secret.size():
 			admin_unlocked = true
 			admin_seq.clear()
-			_chat_receive("Sistema", "👑 Modo admin desbloqueado. Comandos: /voar /dsvoar /bloquear chat [nome] /desbloquear chat [nome] /tp /tempo /clima /vida /mana /velocidade /invencivel /spawn")
+			_chat_receive("Sistema", "👑 Modo admin desbloqueado. Comandos: /voar /dsvoar /bloquear chat [nome] /desbloquear chat [nome] /tp [player] [destino] /tempo /clima /vida /mana /velocidade /invencivel /spawn")
 		return  # silencioso durante a sequência
 	admin_seq.clear()
 	if not dev_admin_free and full in secret:
@@ -6192,7 +6221,7 @@ func _chat_command(text: String) -> void:
 			return
 		_chat_receive("Sistema", "Comandos: /help, /mensagem [player] [texto], /adm help [texto], /codigo [código], /muse, /musica [vale|cidade|batalha|abertura|parar]")
 		if admin_unlocked:
-			_chat_receive("Admin", "/voar /dsvoar /bloquear chat [nome] /desbloquear chat [nome] /tp /tempo /clima /vida /mana /velocidade /invencivel /spawn /item /xp /curar /matar /chuva /sol /montar /list play /ban /clear /kill /fill /texte /mensagem [aviso]")
+			_chat_receive("Admin", "/voar /dsvoar /bloquear chat [nome] /desbloquear chat [nome] /tp [player] [destino] /tempo /clima /vida /mana /velocidade /invencivel /spawn /item /xp /curar /matar /chuva /sol /montar /list play /ban /clear /kill /fill /texte /mensagem [aviso]")
 		return
 	if cmd in ["/bloquear", "/desbloquear"]:
 		var bloquear := cmd == "/bloquear"
@@ -6288,6 +6317,25 @@ func _chat_command(text: String) -> void:
 			else:
 				_chat_receive("Admin", "Você já está no chão. /voar para voar.")
 		"/tp":
+			# /tp [player] [player destino]: teleporta o primeiro ate o segundo.
+			# /tp [lugar|player] ou /tp X Z: teleporta voce mesmo (antigo).
+			var args := parts.slice(1)
+			var feito := false
+			if args.size() >= 2 and not (args[0].is_valid_float() and args[1].is_valid_float()):
+				for split_i in range(1, args.size()):
+					var nome_a := " ".join(args.slice(0, split_i))
+					var nome_b := " ".join(args.slice(split_i))
+					var alvo_a := _tp_find(nome_a)
+					var alvo_b := _tp_find(nome_b)
+					if not alvo_a.is_empty() and not alvo_b.is_empty():
+						var destino: Vector3 = alvo_b["pos"]
+						destino.y = ground_height_at(destino.x, destino.z) + 0.6
+						_tp_move(alvo_a, destino + Vector3(1.2, 0, 0))
+						_chat_receive("Admin", "Teleportou %s ate %s ✨" % [alvo_a["name"], alvo_b["name"]])
+						feito = true
+						break
+			if feito:
+				return
 			var dest := ""
 			if parts.size() > 1:
 				dest = parts[1].to_lower()
@@ -6299,12 +6347,16 @@ func _chat_command(text: String) -> void:
 				player.global_position = Vector3(RUINS.x + 16.0, height_at(RUINS.x + 16.0, RUINS.z) + 0.6, RUINS.z)
 			elif dest == "porto":
 				player.global_position = Vector3(430.0, 4.0, 74.0)
-			elif parts.size() >= 3:
+			elif parts.size() >= 3 and parts[1].is_valid_float() and parts[2].is_valid_float():
 				var tx := float(parts[1])
 				var tz := float(parts[2])
 				player.global_position = Vector3(tx, ground_height_at(tx, tz) + 1.0, tz)
+			elif parts.size() > 1 and not _tp_find(" ".join(args)).is_empty():
+				var alvo := _tp_find(" ".join(args))
+				var destino2: Vector3 = alvo["pos"]
+				player.global_position = destino2 + Vector3(1.2, 0.6, 0)
 			else:
-				_chat_receive("Admin", "Uso: /tp cidade|vale|ruinas|porto ou /tp X Z")
+				_chat_receive("Admin", "Uso: /tp [player] [player destino], /tp cidade|vale|ruinas|porto, /tp [player] ou /tp X Z")
 				return
 			vel_y = 0.0
 			_chat_receive("Admin", "Teleportado ✨")
@@ -6410,7 +6462,7 @@ func _chat_command(text: String) -> void:
 				_show_banner("🧪 Efeito de poção para todos!")
 				_chat_receive("Admin", "🧪 Efeito aplicado (vida/mana cheias, velocidade x1.6)")
 		_:
-			_chat_receive("Admin", "Comandos: /voar /dsvoar /bloquear chat [nome] /desbloquear chat [nome] /tp /tempo /clima /vida /mana /velocidade /invencivel /spawn /item /xp /curar /matar /chuva /sol /montar — /help lista tudo")
+			_chat_receive("Admin", "Comandos: /voar /dsvoar /bloquear chat [nome] /desbloquear chat [nome] /tp [player] [destino] /tempo /clima /vida /mana /velocidade /invencivel /spawn /item /xp /curar /matar /chuva /sol /montar — /help lista tudo")
 
 var xp_value := 0
 var level_value := 1
